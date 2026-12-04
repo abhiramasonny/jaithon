@@ -17,17 +17,14 @@ pub class Path2D {
     pub static let PLAIN: bool = false
     pub var header: Header
     pub var poses: list[Pose2D]
-    fn init(
-        self,
-        header: Header? = null,
-        poses: list[Pose2D]? = null,
-    ) {
+
+    fn init(self, header: Header? = null, poses: list[Pose2D]? = null) {
         self.header = header ?? Header()
         self.poses = poses ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Path2D) { return false }
+        if not other is Path2D { return false }
         return self.header == other.header and self.poses == other.poses
     }
 
@@ -95,19 +92,15 @@ pub class Pose2D32 {
     pub var x: float
     pub var y: float
     pub var theta: float
-    fn init(
-        self,
-        x: float = 0.0,
-        y: float = 0.0,
-        theta: float = 0.0,
-    ) {
+
+    fn init(self, x: float = 0.0, y: float = 0.0, theta: float = 0.0) {
         self.x = x
         self.y = y
         self.theta = theta
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Pose2D32) { return false }
+        if not other is Pose2D32 { return false }
         return self.x == other.x and self.y == other.y and self.theta == other.theta
     }
 
@@ -161,17 +154,14 @@ pub class Pose2DStamped {
     pub static let PLAIN: bool = false
     pub var header: Header
     pub var pose: Pose2D
-    fn init(
-        self,
-        header: Header? = null,
-        pose: Pose2D? = null,
-    ) {
+
+    fn init(self, header: Header? = null, pose: Pose2D? = null) {
         self.header = header ?? Header()
         self.pose = pose ?? Pose2D()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Pose2DStamped) { return false }
+        if not other is Pose2DStamped { return false }
         return self.header == other.header and self.pose == other.pose
     }
 
@@ -181,19 +171,40 @@ pub class Pose2DStamped {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.pose.x, self.pose.y, self.pose.theta]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.pose.x,
+            self.pose.y,
+            self.pose.theta,
+        ]
         return _pack(1, "iISddd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.pose.x, self.pose.y, self.pose.theta]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.pose.x,
+            self.pose.y,
+            self.pose.theta,
+        ]
         return _pack(0, "iISddd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.pose.x, self.pose.y, self.pose.theta]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.pose.x,
+            self.pose.y,
+            self.pose.theta,
+        ]
         _wpack("iISddd", v1)
     }
 
@@ -227,19 +238,15 @@ pub class Twist2D {
     pub var x: float
     pub var y: float
     pub var theta: float
-    fn init(
-        self,
-        x: float = 0.0,
-        y: float = 0.0,
-        theta: float = 0.0,
-    ) {
+
+    fn init(self, x: float = 0.0, y: float = 0.0, theta: float = 0.0) {
         self.x = x
         self.y = y
         self.theta = theta
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Twist2D) { return false }
+        if not other is Twist2D { return false }
         return self.x == other.x and self.y == other.y and self.theta == other.theta
     }
 
@@ -295,19 +302,15 @@ pub class Twist2D32 {
     pub var x: float
     pub var y: float
     pub var theta: float
-    fn init(
-        self,
-        x: float = 0.0,
-        y: float = 0.0,
-        theta: float = 0.0,
-    ) {
+
+    fn init(self, x: float = 0.0, y: float = 0.0, theta: float = 0.0) {
         self.x = x
         self.y = y
         self.theta = theta
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Twist2D32) { return false }
+        if not other is Twist2D32 { return false }
         return self.x == other.x and self.y == other.y and self.theta == other.theta
     }
 
@@ -361,17 +364,14 @@ pub class Twist2DStamped {
     pub static let PLAIN: bool = false
     pub var header: Header
     pub var velocity: Twist2D
-    fn init(
-        self,
-        header: Header? = null,
-        velocity: Twist2D? = null,
-    ) {
+
+    fn init(self, header: Header? = null, velocity: Twist2D? = null) {
         self.header = header ?? Header()
         self.velocity = velocity ?? Twist2D()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Twist2DStamped) { return false }
+        if not other is Twist2DStamped { return false }
         return self.header == other.header and self.velocity == other.velocity
     }
 
@@ -381,19 +381,40 @@ pub class Twist2DStamped {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.velocity.x, self.velocity.y, self.velocity.theta]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.velocity.x,
+            self.velocity.y,
+            self.velocity.theta,
+        ]
         return _pack(1, "iISddd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.velocity.x, self.velocity.y, self.velocity.theta]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.velocity.x,
+            self.velocity.y,
+            self.velocity.theta,
+        ]
         return _pack(0, "iISddd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.velocity.x, self.velocity.y, self.velocity.theta]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.velocity.x,
+            self.velocity.y,
+            self.velocity.theta,
+        ]
         _wpack("iISddd", v1)
     }
 
@@ -414,7 +435,10 @@ pub class Twist2DStamped {
         var pos = p
         let r0 = _unpack("iISddd", b, pos, m)
         pos = r0[6]
-        return (Twist2DStamped(Header(Time(r0[0], r0[1]), r0[2]), Twist2D(r0[3], r0[4], r0[5])), pos)
+        return (
+            Twist2DStamped(Header(Time(r0[0], r0[1]), r0[2]), Twist2D(r0[3], r0[4], r0[5])),
+            pos
+        )
     }
 }
 

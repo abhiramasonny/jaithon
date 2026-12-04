@@ -1,0 +1,7 @@
+image: ramp.pgm
+mode: scale
+resolution: 0.05
+origin: [-1.5, 2.25, 0.3]
+negate: 1
+occupied_thresh: 0.9
+free_thresh: 0.1

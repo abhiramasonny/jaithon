@@ -21,10 +21,11 @@ pub class Constants {
     pub static let DEFAULT_DISCONNECT_TIMEOUT: float = 2.0
     pub static let DEFAULT_HEARTBEAT_PERIOD: float = 1.0
     pub static let DISABLE_HEARTBEAT_TIMEOUT_PARAM: str = "/bond_disable_heartbeat_timeout"
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Constants) { return false }
+        if not other is Constants { return false }
         return true
     }
 
@@ -79,6 +80,7 @@ pub class Status {
     pub var active: bool
     pub var heartbeat_timeout: float
     pub var heartbeat_period: float
+
     fn init(
         self,
         header: Header? = null,
@@ -86,7 +88,7 @@ pub class Status {
         instance_id: str = "",
         active: bool = false,
         heartbeat_timeout: float = 0.0,
-        heartbeat_period: float = 0.0,
+        heartbeat_period: float = 0.0
     ) {
         self.header = header ?? Header()
         self.id = id
@@ -97,8 +99,13 @@ pub class Status {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Status) { return false }
-        return self.header == other.header and self.id == other.id and self.instance_id == other.instance_id and self.active == other.active and self.heartbeat_timeout == other.heartbeat_timeout and self.heartbeat_period == other.heartbeat_period
+        if not other is Status { return false }
+        return self.header == other.header and
+            self.id == other.id and
+            self.instance_id == other.instance_id and
+            self.active == other.active and
+            self.heartbeat_timeout == other.heartbeat_timeout and
+            self.heartbeat_period == other.heartbeat_period
     }
 
     fn __repr__(self) -> str {
@@ -107,19 +114,46 @@ pub class Status {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.id, self.instance_id, self.active, self.heartbeat_timeout, self.heartbeat_period]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.id,
+            self.instance_id,
+            self.active,
+            self.heartbeat_timeout,
+            self.heartbeat_period,
+        ]
         return _pack(1, "iISSS?ff", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.id, self.instance_id, self.active, self.heartbeat_timeout, self.heartbeat_period]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.id,
+            self.instance_id,
+            self.active,
+            self.heartbeat_timeout,
+            self.heartbeat_period,
+        ]
         return _pack(0, "iISSS?ff", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.id, self.instance_id, self.active, self.heartbeat_timeout, self.heartbeat_period]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.id,
+            self.instance_id,
+            self.active,
+            self.heartbeat_timeout,
+            self.heartbeat_period,
+        ]
         _wpack("iISSS?ff", v1)
     }
 

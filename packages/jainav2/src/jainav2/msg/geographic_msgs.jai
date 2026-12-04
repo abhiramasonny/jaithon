@@ -22,20 +22,18 @@ pub class GeoPoint {
     pub var latitude: float
     pub var longitude: float
     pub var altitude: float
-    fn init(
-        self,
-        latitude: float = 0.0,
-        longitude: float = 0.0,
-        altitude: float = 0.0,
-    ) {
+
+    fn init(self, latitude: float = 0.0, longitude: float = 0.0, altitude: float = 0.0) {
         self.latitude = latitude
         self.longitude = longitude
         self.altitude = altitude
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GeoPoint) { return false }
-        return self.latitude == other.latitude and self.longitude == other.longitude and self.altitude == other.altitude
+        if not other is GeoPoint { return false }
+        return self.latitude == other.latitude and
+            self.longitude == other.longitude and
+            self.altitude == other.altitude
     }
 
     fn __repr__(self) -> str {
@@ -89,17 +87,14 @@ pub class BoundingBox {
     pub static let NATIVE_SIZE: int = 48
     pub var min_pt: GeoPoint
     pub var max_pt: GeoPoint
-    fn init(
-        self,
-        min_pt: GeoPoint? = null,
-        max_pt: GeoPoint? = null,
-    ) {
+
+    fn init(self, min_pt: GeoPoint? = null, max_pt: GeoPoint? = null) {
         self.min_pt = min_pt ?? GeoPoint()
         self.max_pt = max_pt ?? GeoPoint()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is BoundingBox) { return false }
+        if not other is BoundingBox { return false }
         return self.min_pt == other.min_pt and self.max_pt == other.max_pt
     }
 
@@ -109,19 +104,40 @@ pub class BoundingBox {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.min_pt.latitude, self.min_pt.longitude, self.min_pt.altitude, self.max_pt.latitude, self.max_pt.longitude, self.max_pt.altitude]
+        let v: list[any] = [
+            self.min_pt.latitude,
+            self.min_pt.longitude,
+            self.min_pt.altitude,
+            self.max_pt.latitude,
+            self.max_pt.longitude,
+            self.max_pt.altitude,
+        ]
         return _pack(2, "dddddd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.min_pt.latitude, self.min_pt.longitude, self.min_pt.altitude, self.max_pt.latitude, self.max_pt.longitude, self.max_pt.altitude]
+        let v: list[any] = [
+            self.min_pt.latitude,
+            self.min_pt.longitude,
+            self.min_pt.altitude,
+            self.max_pt.latitude,
+            self.max_pt.longitude,
+            self.max_pt.altitude,
+        ]
         return _pack(0, "dddddd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.min_pt.latitude, self.min_pt.longitude, self.min_pt.altitude, self.max_pt.latitude, self.max_pt.longitude, self.max_pt.altitude]
+        let v1: list[any] = [
+            self.min_pt.latitude,
+            self.min_pt.longitude,
+            self.min_pt.altitude,
+            self.max_pt.latitude,
+            self.max_pt.longitude,
+            self.max_pt.altitude,
+        ]
         _wpack("dddddd", v1)
     }
 
@@ -154,17 +170,14 @@ pub class GeoPose {
     pub static let NATIVE_SIZE: int = 56
     pub var position: GeoPoint
     pub var orientation: Quaternion
-    fn init(
-        self,
-        position: GeoPoint? = null,
-        orientation: Quaternion? = null,
-    ) {
+
+    fn init(self, position: GeoPoint? = null, orientation: Quaternion? = null) {
         self.position = position ?? GeoPoint()
         self.orientation = orientation ?? Quaternion()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GeoPose) { return false }
+        if not other is GeoPose { return false }
         return self.position == other.position and self.orientation == other.orientation
     }
 
@@ -174,19 +187,43 @@ pub class GeoPose {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.position.latitude, self.position.longitude, self.position.altitude, self.orientation.x, self.orientation.y, self.orientation.z, self.orientation.w]
+        let v: list[any] = [
+            self.position.latitude,
+            self.position.longitude,
+            self.position.altitude,
+            self.orientation.x,
+            self.orientation.y,
+            self.orientation.z,
+            self.orientation.w,
+        ]
         return _pack(2, "ddddddd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.position.latitude, self.position.longitude, self.position.altitude, self.orientation.x, self.orientation.y, self.orientation.z, self.orientation.w]
+        let v: list[any] = [
+            self.position.latitude,
+            self.position.longitude,
+            self.position.altitude,
+            self.orientation.x,
+            self.orientation.y,
+            self.orientation.z,
+            self.orientation.w,
+        ]
         return _pack(0, "ddddddd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.position.latitude, self.position.longitude, self.position.altitude, self.orientation.x, self.orientation.y, self.orientation.z, self.orientation.w]
+        let v1: list[any] = [
+            self.position.latitude,
+            self.position.longitude,
+            self.position.altitude,
+            self.orientation.x,
+            self.orientation.y,
+            self.orientation.z,
+            self.orientation.w,
+        ]
         _wpack("ddddddd", v1)
     }
 
@@ -218,17 +255,14 @@ pub class GeoPoseStamped {
     pub static let PLAIN: bool = false
     pub var header: Header
     pub var pose: GeoPose
-    fn init(
-        self,
-        header: Header? = null,
-        pose: GeoPose? = null,
-    ) {
+
+    fn init(self, header: Header? = null, pose: GeoPose? = null) {
         self.header = header ?? Header()
         self.pose = pose ?? GeoPose()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GeoPoseStamped) { return false }
+        if not other is GeoPoseStamped { return false }
         return self.header == other.header and self.pose == other.pose
     }
 
@@ -238,32 +272,71 @@ pub class GeoPoseStamped {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.pose.position.latitude, self.pose.position.longitude, self.pose.position.altitude, self.pose.orientation.x, self.pose.orientation.y, self.pose.orientation.z, self.pose.orientation.w]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.pose.position.latitude,
+            self.pose.position.longitude,
+            self.pose.position.altitude,
+            self.pose.orientation.x,
+            self.pose.orientation.y,
+            self.pose.orientation.z,
+            self.pose.orientation.w,
+        ]
         return _pack(1, "iISddddddd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.pose.position.latitude, self.pose.position.longitude, self.pose.position.altitude, self.pose.orientation.x, self.pose.orientation.y, self.pose.orientation.z, self.pose.orientation.w]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.pose.position.latitude,
+            self.pose.position.longitude,
+            self.pose.position.altitude,
+            self.pose.orientation.x,
+            self.pose.orientation.y,
+            self.pose.orientation.z,
+            self.pose.orientation.w,
+        ]
         return _pack(0, "iISddddddd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.pose.position.latitude, self.pose.position.longitude, self.pose.position.altitude, self.pose.orientation.x, self.pose.orientation.y, self.pose.orientation.z, self.pose.orientation.w]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.pose.position.latitude,
+            self.pose.position.longitude,
+            self.pose.position.altitude,
+            self.pose.orientation.x,
+            self.pose.orientation.y,
+            self.pose.orientation.z,
+            self.pose.orientation.w,
+        ]
         _wpack("iISddddddd", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> GeoPoseStamped {
         let r0 = _unpack("iISddddddd", data, 4, 1)
-        return GeoPoseStamped(Header(Time(r0[0], r0[1]), r0[2]), GeoPose(GeoPoint(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])))
+        return GeoPoseStamped(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            GeoPose(GeoPoint(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> GeoPoseStamped {
         let r0 = _unpack("iISddddddd", data, 0, 0)
-        return GeoPoseStamped(Header(Time(r0[0], r0[1]), r0[2]), GeoPose(GeoPoint(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])))
+        return GeoPoseStamped(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            GeoPose(GeoPoint(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -271,7 +344,16 @@ pub class GeoPoseStamped {
         var pos = p
         let r0 = _unpack("iISddddddd", b, pos, m)
         pos = r0[10]
-        return (GeoPoseStamped(Header(Time(r0[0], r0[1]), r0[2]), GeoPose(GeoPoint(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))), pos)
+        return (
+            GeoPoseStamped(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                GeoPose(
+                    GeoPoint(r0[3], r0[4], r0[5]),
+                    Quaternion(r0[6], r0[7], r0[8], r0[9])
+                )
+            ),
+            pos
+        )
     }
 }
 
@@ -282,17 +364,14 @@ pub class GeoPath {
     pub static let PLAIN: bool = false
     pub var header: Header
     pub var poses: list[GeoPoseStamped]
-    fn init(
-        self,
-        header: Header? = null,
-        poses: list[GeoPoseStamped]? = null,
-    ) {
+
+    fn init(self, header: Header? = null, poses: list[GeoPoseStamped]? = null) {
         self.header = header ?? Header()
         self.poses = poses ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GeoPath) { return false }
+        if not other is GeoPath { return false }
         return self.header == other.header and self.poses == other.poses
     }
 
@@ -358,17 +437,14 @@ pub class GeoPointStamped {
     pub static let PLAIN: bool = false
     pub var header: Header
     pub var position: GeoPoint
-    fn init(
-        self,
-        header: Header? = null,
-        position: GeoPoint? = null,
-    ) {
+
+    fn init(self, header: Header? = null, position: GeoPoint? = null) {
         self.header = header ?? Header()
         self.position = position ?? GeoPoint()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GeoPointStamped) { return false }
+        if not other is GeoPointStamped { return false }
         return self.header == other.header and self.position == other.position
     }
 
@@ -378,19 +454,40 @@ pub class GeoPointStamped {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.position.latitude, self.position.longitude, self.position.altitude]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.position.latitude,
+            self.position.longitude,
+            self.position.altitude,
+        ]
         return _pack(1, "iISddd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.position.latitude, self.position.longitude, self.position.altitude]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.position.latitude,
+            self.position.longitude,
+            self.position.altitude,
+        ]
         return _pack(0, "iISddd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.position.latitude, self.position.longitude, self.position.altitude]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.position.latitude,
+            self.position.longitude,
+            self.position.altitude,
+        ]
         _wpack("iISddd", v1)
     }
 
@@ -411,7 +508,10 @@ pub class GeoPointStamped {
         var pos = p
         let r0 = _unpack("iISddd", b, pos, m)
         pos = r0[6]
-        return (GeoPointStamped(Header(Time(r0[0], r0[1]), r0[2]), GeoPoint(r0[3], r0[4], r0[5])), pos)
+        return (
+            GeoPointStamped(Header(Time(r0[0], r0[1]), r0[2]), GeoPoint(r0[3], r0[4], r0[5])),
+            pos
+        )
     }
 }
 
@@ -423,17 +523,14 @@ pub class GeoPoseWithCovariance {
     pub static let NATIVE_SIZE: int = 344
     pub var pose: GeoPose
     pub var covariance: list[float]
-    fn init(
-        self,
-        pose: GeoPose? = null,
-        covariance: list[float]? = null,
-    ) {
+
+    fn init(self, pose: GeoPose? = null, covariance: list[float]? = null) {
         self.pose = pose ?? GeoPose()
         self.covariance = covariance ?? [0.0] * 36
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GeoPoseWithCovariance) { return false }
+        if not other is GeoPoseWithCovariance { return false }
         return self.pose == other.pose and self.covariance == other.covariance
     }
 
@@ -443,32 +540,65 @@ pub class GeoPoseWithCovariance {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.pose.position.latitude, self.pose.position.longitude, self.pose.position.altitude, self.pose.orientation.x, self.pose.orientation.y, self.pose.orientation.z, self.pose.orientation.w, self.covariance]
+        let v: list[any] = [
+            self.pose.position.latitude,
+            self.pose.position.longitude,
+            self.pose.position.altitude,
+            self.pose.orientation.x,
+            self.pose.orientation.y,
+            self.pose.orientation.z,
+            self.pose.orientation.w,
+            self.covariance,
+        ]
         return _pack(2, "ddddddd36d", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.pose.position.latitude, self.pose.position.longitude, self.pose.position.altitude, self.pose.orientation.x, self.pose.orientation.y, self.pose.orientation.z, self.pose.orientation.w, self.covariance]
+        let v: list[any] = [
+            self.pose.position.latitude,
+            self.pose.position.longitude,
+            self.pose.position.altitude,
+            self.pose.orientation.x,
+            self.pose.orientation.y,
+            self.pose.orientation.z,
+            self.pose.orientation.w,
+            self.covariance,
+        ]
         return _pack(0, "ddddddd36d", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.pose.position.latitude, self.pose.position.longitude, self.pose.position.altitude, self.pose.orientation.x, self.pose.orientation.y, self.pose.orientation.z, self.pose.orientation.w, self.covariance]
+        let v1: list[any] = [
+            self.pose.position.latitude,
+            self.pose.position.longitude,
+            self.pose.position.altitude,
+            self.pose.orientation.x,
+            self.pose.orientation.y,
+            self.pose.orientation.z,
+            self.pose.orientation.w,
+            self.covariance,
+        ]
         _wpack("ddddddd36d", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> GeoPoseWithCovariance {
         let r0 = _unpack("ddddddd36d", data, 4, 1)
-        return GeoPoseWithCovariance(GeoPose(GeoPoint(r0[0], r0[1], r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])), r0[7])
+        return GeoPoseWithCovariance(
+            GeoPose(GeoPoint(r0[0], r0[1], r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])),
+            r0[7]
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> GeoPoseWithCovariance {
         let r0 = _unpack("ddddddd36d", data, 0, 0)
-        return GeoPoseWithCovariance(GeoPose(GeoPoint(r0[0], r0[1], r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])), r0[7])
+        return GeoPoseWithCovariance(
+            GeoPose(GeoPoint(r0[0], r0[1], r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])),
+            r0[7]
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -476,7 +606,16 @@ pub class GeoPoseWithCovariance {
         var pos = p
         let r0 = _unpack("ddddddd36d", b, pos, m)
         pos = r0[8]
-        return (GeoPoseWithCovariance(GeoPose(GeoPoint(r0[0], r0[1], r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])), r0[7]), pos)
+        return (
+            GeoPoseWithCovariance(
+                GeoPose(
+                    GeoPoint(r0[0], r0[1], r0[2]),
+                    Quaternion(r0[3], r0[4], r0[5], r0[6])
+                ),
+                r0[7]
+            ),
+            pos
+        )
     }
 }
 
@@ -487,17 +626,14 @@ pub class GeoPoseWithCovarianceStamped {
     pub static let PLAIN: bool = false
     pub var header: Header
     pub var pose: GeoPoseWithCovariance
-    fn init(
-        self,
-        header: Header? = null,
-        pose: GeoPoseWithCovariance? = null,
-    ) {
+
+    fn init(self, header: Header? = null, pose: GeoPoseWithCovariance? = null) {
         self.header = header ?? Header()
         self.pose = pose ?? GeoPoseWithCovariance()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GeoPoseWithCovarianceStamped) { return false }
+        if not other is GeoPoseWithCovarianceStamped { return false }
         return self.header == other.header and self.pose == other.pose
     }
 
@@ -507,32 +643,86 @@ pub class GeoPoseWithCovarianceStamped {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.pose.pose.position.latitude, self.pose.pose.position.longitude, self.pose.pose.position.altitude, self.pose.pose.orientation.x, self.pose.pose.orientation.y, self.pose.pose.orientation.z, self.pose.pose.orientation.w, self.pose.covariance]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.pose.pose.position.latitude,
+            self.pose.pose.position.longitude,
+            self.pose.pose.position.altitude,
+            self.pose.pose.orientation.x,
+            self.pose.pose.orientation.y,
+            self.pose.pose.orientation.z,
+            self.pose.pose.orientation.w,
+            self.pose.covariance,
+        ]
         return _pack(1, "iISddddddd36d", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.pose.pose.position.latitude, self.pose.pose.position.longitude, self.pose.pose.position.altitude, self.pose.pose.orientation.x, self.pose.pose.orientation.y, self.pose.pose.orientation.z, self.pose.pose.orientation.w, self.pose.covariance]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.pose.pose.position.latitude,
+            self.pose.pose.position.longitude,
+            self.pose.pose.position.altitude,
+            self.pose.pose.orientation.x,
+            self.pose.pose.orientation.y,
+            self.pose.pose.orientation.z,
+            self.pose.pose.orientation.w,
+            self.pose.covariance,
+        ]
         return _pack(0, "iISddddddd36d", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.pose.pose.position.latitude, self.pose.pose.position.longitude, self.pose.pose.position.altitude, self.pose.pose.orientation.x, self.pose.pose.orientation.y, self.pose.pose.orientation.z, self.pose.pose.orientation.w, self.pose.covariance]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.pose.pose.position.latitude,
+            self.pose.pose.position.longitude,
+            self.pose.pose.position.altitude,
+            self.pose.pose.orientation.x,
+            self.pose.pose.orientation.y,
+            self.pose.pose.orientation.z,
+            self.pose.pose.orientation.w,
+            self.pose.covariance,
+        ]
         _wpack("iISddddddd36d", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> GeoPoseWithCovarianceStamped {
         let r0 = _unpack("iISddddddd36d", data, 4, 1)
-        return GeoPoseWithCovarianceStamped(Header(Time(r0[0], r0[1]), r0[2]), GeoPoseWithCovariance(GeoPose(GeoPoint(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])), r0[10]))
+        return GeoPoseWithCovarianceStamped(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            GeoPoseWithCovariance(
+                GeoPose(
+                    GeoPoint(r0[3], r0[4], r0[5]),
+                    Quaternion(r0[6], r0[7], r0[8], r0[9])
+                ),
+                r0[10]
+            )
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> GeoPoseWithCovarianceStamped {
         let r0 = _unpack("iISddddddd36d", data, 0, 0)
-        return GeoPoseWithCovarianceStamped(Header(Time(r0[0], r0[1]), r0[2]), GeoPoseWithCovariance(GeoPose(GeoPoint(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])), r0[10]))
+        return GeoPoseWithCovarianceStamped(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            GeoPoseWithCovariance(
+                GeoPose(
+                    GeoPoint(r0[3], r0[4], r0[5]),
+                    Quaternion(r0[6], r0[7], r0[8], r0[9])
+                ),
+                r0[10]
+            )
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -540,7 +730,19 @@ pub class GeoPoseWithCovarianceStamped {
         var pos = p
         let r0 = _unpack("iISddddddd36d", b, pos, m)
         pos = r0[11]
-        return (GeoPoseWithCovarianceStamped(Header(Time(r0[0], r0[1]), r0[2]), GeoPoseWithCovariance(GeoPose(GeoPoint(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])), r0[10])), pos)
+        return (
+            GeoPoseWithCovarianceStamped(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                GeoPoseWithCovariance(
+                    GeoPose(
+                        GeoPoint(r0[3], r0[4], r0[5]),
+                        Quaternion(r0[6], r0[7], r0[8], r0[9])
+                    ),
+                    r0[10]
+                )
+            ),
+            pos
+        )
     }
 }
 
@@ -551,17 +753,14 @@ pub class KeyValue {
     pub static let PLAIN: bool = false
     pub var key: str
     pub var value: str
-    fn init(
-        self,
-        key: str = "",
-        value: str = "",
-    ) {
+
+    fn init(self, key: str = "", value: str = "") {
         self.key = key
         self.value = value
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is KeyValue) { return false }
+        if not other is KeyValue { return false }
         return self.key == other.key and self.value == other.value
     }
 
@@ -616,19 +815,15 @@ pub class WayPoint {
     pub var id: UUID
     pub var position: GeoPoint
     pub var props: list[KeyValue]
-    fn init(
-        self,
-        id: UUID? = null,
-        position: GeoPoint? = null,
-        props: list[KeyValue]? = null,
-    ) {
+
+    fn init(self, id: UUID? = null, position: GeoPoint? = null, props: list[KeyValue]? = null) {
         self.id = id ?? UUID()
         self.position = position ?? GeoPoint()
         self.props = props ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is WayPoint) { return false }
+        if not other is WayPoint { return false }
         return self.id == other.id and self.position == other.position and self.props == other.props
     }
 
@@ -652,7 +847,12 @@ pub class WayPoint {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.id.uuid, self.position.latitude, self.position.longitude, self.position.altitude]
+        let v1: list[any] = [
+            self.id.uuid,
+            self.position.latitude,
+            self.position.longitude,
+            self.position.altitude,
+        ]
         _wpack("16Bddd", v1)
         _wpack("I", [self.props.len()])
         for item in self.props {
@@ -695,20 +895,18 @@ pub class MapFeature {
     pub var id: UUID
     pub var components: list[UUID]
     pub var props: list[KeyValue]
-    fn init(
-        self,
-        id: UUID? = null,
-        components: list[UUID]? = null,
-        props: list[KeyValue]? = null,
-    ) {
+
+    fn init(self, id: UUID? = null, components: list[UUID]? = null, props: list[KeyValue]? = null) {
         self.id = id ?? UUID()
         self.components = components ?? []
         self.props = props ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MapFeature) { return false }
-        return self.id == other.id and self.components == other.components and self.props == other.props
+        if not other is MapFeature { return false }
+        return self.id == other.id and
+            self.components == other.components and
+            self.props == other.props
     }
 
     fn __repr__(self) -> str {
@@ -789,6 +987,7 @@ pub class GeographicMap {
     pub var points: list[WayPoint]
     pub var features: list[MapFeature]
     pub var props: list[KeyValue]
+
     fn init(
         self,
         header: Header? = null,
@@ -796,7 +995,7 @@ pub class GeographicMap {
         bounds: BoundingBox? = null,
         points: list[WayPoint]? = null,
         features: list[MapFeature]? = null,
-        props: list[KeyValue]? = null,
+        props: list[KeyValue]? = null
     ) {
         self.header = header ?? Header()
         self.id = id ?? UUID()
@@ -807,8 +1006,13 @@ pub class GeographicMap {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GeographicMap) { return false }
-        return self.header == other.header and self.id == other.id and self.bounds == other.bounds and self.points == other.points and self.features == other.features and self.props == other.props
+        if not other is GeographicMap { return false }
+        return self.header == other.header and
+            self.id == other.id and
+            self.bounds == other.bounds and
+            self.points == other.points and
+            self.features == other.features and
+            self.props == other.props
     }
 
     fn __repr__(self) -> str {
@@ -831,7 +1035,18 @@ pub class GeographicMap {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.id.uuid, self.bounds.min_pt.latitude, self.bounds.min_pt.longitude, self.bounds.min_pt.altitude, self.bounds.max_pt.latitude, self.bounds.max_pt.longitude, self.bounds.max_pt.altitude]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.id.uuid,
+            self.bounds.min_pt.latitude,
+            self.bounds.min_pt.longitude,
+            self.bounds.min_pt.altitude,
+            self.bounds.max_pt.latitude,
+            self.bounds.max_pt.longitude,
+            self.bounds.max_pt.altitude,
+        ]
         _wpack("iIS16Bdddddd", v1)
         _wpack("I", [self.points.len()])
         for item in self.points {
@@ -886,7 +1101,17 @@ pub class GeographicMap {
             a3.push(t3[0])
             pos = t3[1]
         }
-        return (GeographicMap(Header(Time(r0[0], r0[1]), r0[2]), UUID(r0[3]), BoundingBox(GeoPoint(r0[4], r0[5], r0[6]), GeoPoint(r0[7], r0[8], r0[9])), a1, a2, a3), pos)
+        return (
+            GeographicMap(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                UUID(r0[3]),
+                BoundingBox(GeoPoint(r0[4], r0[5], r0[6]), GeoPoint(r0[7], r0[8], r0[9])),
+                a1,
+                a2,
+                a3
+            ),
+            pos
+        )
     }
 }
 
@@ -898,11 +1123,12 @@ pub class GeographicMapChanges {
     pub var header: Header
     pub var diffs: GeographicMap
     pub var deletes: list[UUID]
+
     fn init(
         self,
         header: Header? = null,
         diffs: GeographicMap? = null,
-        deletes: list[UUID]? = null,
+        deletes: list[UUID]? = null
     ) {
         self.header = header ?? Header()
         self.diffs = diffs ?? GeographicMap()
@@ -910,8 +1136,10 @@ pub class GeographicMapChanges {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GeographicMapChanges) { return false }
-        return self.header == other.header and self.diffs == other.diffs and self.deletes == other.deletes
+        if not other is GeographicMapChanges { return false }
+        return self.header == other.header and
+            self.diffs == other.diffs and
+            self.deletes == other.deletes
     }
 
     fn __repr__(self) -> str {
@@ -981,12 +1209,13 @@ pub class RouteSegment {
     pub var start: UUID
     pub var end: UUID
     pub var props: list[KeyValue]
+
     fn init(
         self,
         id: UUID? = null,
         start: UUID? = null,
         end: UUID? = null,
-        props: list[KeyValue]? = null,
+        props: list[KeyValue]? = null
     ) {
         self.id = id ?? UUID()
         self.start = start ?? UUID()
@@ -995,8 +1224,11 @@ pub class RouteSegment {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is RouteSegment) { return false }
-        return self.id == other.id and self.start == other.start and self.end == other.end and self.props == other.props
+        if not other is RouteSegment { return false }
+        return self.id == other.id and
+            self.start == other.start and
+            self.end == other.end and
+            self.props == other.props
     }
 
     fn __repr__(self) -> str {
@@ -1065,6 +1297,7 @@ pub class RouteNetwork {
     pub var points: list[WayPoint]
     pub var segments: list[RouteSegment]
     pub var props: list[KeyValue]
+
     fn init(
         self,
         header: Header? = null,
@@ -1072,7 +1305,7 @@ pub class RouteNetwork {
         bounds: BoundingBox? = null,
         points: list[WayPoint]? = null,
         segments: list[RouteSegment]? = null,
-        props: list[KeyValue]? = null,
+        props: list[KeyValue]? = null
     ) {
         self.header = header ?? Header()
         self.id = id ?? UUID()
@@ -1083,8 +1316,13 @@ pub class RouteNetwork {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is RouteNetwork) { return false }
-        return self.header == other.header and self.id == other.id and self.bounds == other.bounds and self.points == other.points and self.segments == other.segments and self.props == other.props
+        if not other is RouteNetwork { return false }
+        return self.header == other.header and
+            self.id == other.id and
+            self.bounds == other.bounds and
+            self.points == other.points and
+            self.segments == other.segments and
+            self.props == other.props
     }
 
     fn __repr__(self) -> str {
@@ -1107,7 +1345,18 @@ pub class RouteNetwork {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.id.uuid, self.bounds.min_pt.latitude, self.bounds.min_pt.longitude, self.bounds.min_pt.altitude, self.bounds.max_pt.latitude, self.bounds.max_pt.longitude, self.bounds.max_pt.altitude]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.id.uuid,
+            self.bounds.min_pt.latitude,
+            self.bounds.min_pt.longitude,
+            self.bounds.min_pt.altitude,
+            self.bounds.max_pt.latitude,
+            self.bounds.max_pt.longitude,
+            self.bounds.max_pt.altitude,
+        ]
         _wpack("iIS16Bdddddd", v1)
         _wpack("I", [self.points.len()])
         for item in self.points {
@@ -1162,7 +1411,17 @@ pub class RouteNetwork {
             a3.push(t3[0])
             pos = t3[1]
         }
-        return (RouteNetwork(Header(Time(r0[0], r0[1]), r0[2]), UUID(r0[3]), BoundingBox(GeoPoint(r0[4], r0[5], r0[6]), GeoPoint(r0[7], r0[8], r0[9])), a1, a2, a3), pos)
+        return (
+            RouteNetwork(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                UUID(r0[3]),
+                BoundingBox(GeoPoint(r0[4], r0[5], r0[6]), GeoPoint(r0[7], r0[8], r0[9])),
+                a1,
+                a2,
+                a3
+            ),
+            pos
+        )
     }
 }
 
@@ -1175,12 +1434,13 @@ pub class RoutePath {
     pub var network: UUID
     pub var segments: list[UUID]
     pub var props: list[KeyValue]
+
     fn init(
         self,
         header: Header? = null,
         network: UUID? = null,
         segments: list[UUID]? = null,
-        props: list[KeyValue]? = null,
+        props: list[KeyValue]? = null
     ) {
         self.header = header ?? Header()
         self.network = network ?? UUID()
@@ -1189,8 +1449,11 @@ pub class RoutePath {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is RoutePath) { return false }
-        return self.header == other.header and self.network == other.network and self.segments == other.segments and self.props == other.props
+        if not other is RoutePath { return false }
+        return self.header == other.header and
+            self.network == other.network and
+            self.segments == other.segments and
+            self.props == other.props
     }
 
     fn __repr__(self) -> str {
@@ -1213,7 +1476,12 @@ pub class RoutePath {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.network.uuid]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.network.uuid,
+        ]
         _wpack("iIS16B", v1)
         _wpack("I", [self.segments.len()])
         for item in self.segments {
@@ -1268,17 +1536,14 @@ pub class GetGeoPath_Request {
     pub static let NATIVE_SIZE: int = 48
     pub var start: GeoPoint
     pub var goal: GeoPoint
-    fn init(
-        self,
-        start: GeoPoint? = null,
-        goal: GeoPoint? = null,
-    ) {
+
+    fn init(self, start: GeoPoint? = null, goal: GeoPoint? = null) {
         self.start = start ?? GeoPoint()
         self.goal = goal ?? GeoPoint()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetGeoPath_Request) { return false }
+        if not other is GetGeoPath_Request { return false }
         return self.start == other.start and self.goal == other.goal
     }
 
@@ -1288,19 +1553,40 @@ pub class GetGeoPath_Request {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.start.latitude, self.start.longitude, self.start.altitude, self.goal.latitude, self.goal.longitude, self.goal.altitude]
+        let v: list[any] = [
+            self.start.latitude,
+            self.start.longitude,
+            self.start.altitude,
+            self.goal.latitude,
+            self.goal.longitude,
+            self.goal.altitude,
+        ]
         return _pack(2, "dddddd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.start.latitude, self.start.longitude, self.start.altitude, self.goal.latitude, self.goal.longitude, self.goal.altitude]
+        let v: list[any] = [
+            self.start.latitude,
+            self.start.longitude,
+            self.start.altitude,
+            self.goal.latitude,
+            self.goal.longitude,
+            self.goal.altitude,
+        ]
         return _pack(0, "dddddd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.start.latitude, self.start.longitude, self.start.altitude, self.goal.latitude, self.goal.longitude, self.goal.altitude]
+        let v1: list[any] = [
+            self.start.latitude,
+            self.start.longitude,
+            self.start.altitude,
+            self.goal.latitude,
+            self.goal.longitude,
+            self.goal.altitude,
+        ]
         _wpack("dddddd", v1)
     }
 
@@ -1321,7 +1607,10 @@ pub class GetGeoPath_Request {
         var pos = p
         let r0 = _unpack("dddddd", b, pos, m)
         pos = r0[6]
-        return (GetGeoPath_Request(GeoPoint(r0[0], r0[1], r0[2]), GeoPoint(r0[3], r0[4], r0[5])), pos)
+        return (
+            GetGeoPath_Request(GeoPoint(r0[0], r0[1], r0[2]), GeoPoint(r0[3], r0[4], r0[5])),
+            pos
+        )
     }
 }
 
@@ -1337,6 +1626,7 @@ pub class GetGeoPath_Response {
     pub var start_seg: UUID
     pub var goal_seg: UUID
     pub var distance: float
+
     fn init(
         self,
         success: bool = false,
@@ -1345,7 +1635,7 @@ pub class GetGeoPath_Response {
         network: UUID? = null,
         start_seg: UUID? = null,
         goal_seg: UUID? = null,
-        distance: float = 0.0,
+        distance: float = 0.0
     ) {
         self.success = success
         self.status = status
@@ -1357,8 +1647,14 @@ pub class GetGeoPath_Response {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetGeoPath_Response) { return false }
-        return self.success == other.success and self.status == other.status and self.plan == other.plan and self.network == other.network and self.start_seg == other.start_seg and self.goal_seg == other.goal_seg and self.distance == other.distance
+        if not other is GetGeoPath_Response { return false }
+        return self.success == other.success and
+            self.status == other.status and
+            self.plan == other.plan and
+            self.network == other.network and
+            self.start_seg == other.start_seg and
+            self.goal_seg == other.goal_seg and
+            self.distance == other.distance
     }
 
     fn __repr__(self) -> str {
@@ -1384,7 +1680,12 @@ pub class GetGeoPath_Response {
         let v1: list[any] = [self.success, self.status]
         _wpack("?S", v1)
         self.plan.wire_put()
-        let v2: list[any] = [self.network.uuid, self.start_seg.uuid, self.goal_seg.uuid, self.distance]
+        let v2: list[any] = [
+            self.network.uuid,
+            self.start_seg.uuid,
+            self.goal_seg.uuid,
+            self.distance,
+        ]
         _wpack("16B16B16Bd", v2)
     }
 
@@ -1407,7 +1708,18 @@ pub class GetGeoPath_Response {
         pos = t1[1]
         let r1 = _unpack("16B16B16Bd", b, pos, m)
         pos = r1[4]
-        return (GetGeoPath_Response(r0[0], r0[1], t1[0], UUID(r1[0]), UUID(r1[1]), UUID(r1[2]), r1[3]), pos)
+        return (
+            GetGeoPath_Response(
+                r0[0],
+                r0[1],
+                t1[0],
+                UUID(r1[0]),
+                UUID(r1[1]),
+                UUID(r1[2]),
+                r1[3]
+            ),
+            pos
+        )
     }
 }
 
@@ -1419,11 +1731,12 @@ pub class GetGeoPath_Event {
     pub var info: ServiceEventInfo
     pub var request: list[GetGeoPath_Request]
     pub var response: list[GetGeoPath_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[GetGeoPath_Request]? = null,
-        response: list[GetGeoPath_Response]? = null,
+        response: list[GetGeoPath_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -1431,8 +1744,10 @@ pub class GetGeoPath_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetGeoPath_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is GetGeoPath_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -1455,17 +1770,27 @@ pub class GetGeoPath_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("geographic_msgs/srv/GetGeoPath_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "geographic_msgs/srv/GetGeoPath_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("geographic_msgs/srv/GetGeoPath_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "geographic_msgs/srv/GetGeoPath_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -1504,7 +1829,14 @@ pub class GetGeoPath_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (GetGeoPath_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            GetGeoPath_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -1515,17 +1847,14 @@ pub class GetGeographicMap_Request {
     pub static let PLAIN: bool = false
     pub var url: str
     pub var bounds: BoundingBox
-    fn init(
-        self,
-        url: str = "",
-        bounds: BoundingBox? = null,
-    ) {
+
+    fn init(self, url: str = "", bounds: BoundingBox? = null) {
         self.url = url
         self.bounds = bounds ?? BoundingBox()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetGeographicMap_Request) { return false }
+        if not other is GetGeographicMap_Request { return false }
         return self.url == other.url and self.bounds == other.bounds
     }
 
@@ -1535,32 +1864,62 @@ pub class GetGeographicMap_Request {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.url, self.bounds.min_pt.latitude, self.bounds.min_pt.longitude, self.bounds.min_pt.altitude, self.bounds.max_pt.latitude, self.bounds.max_pt.longitude, self.bounds.max_pt.altitude]
+        let v: list[any] = [
+            self.url,
+            self.bounds.min_pt.latitude,
+            self.bounds.min_pt.longitude,
+            self.bounds.min_pt.altitude,
+            self.bounds.max_pt.latitude,
+            self.bounds.max_pt.longitude,
+            self.bounds.max_pt.altitude,
+        ]
         return _pack(1, "Sdddddd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.url, self.bounds.min_pt.latitude, self.bounds.min_pt.longitude, self.bounds.min_pt.altitude, self.bounds.max_pt.latitude, self.bounds.max_pt.longitude, self.bounds.max_pt.altitude]
+        let v: list[any] = [
+            self.url,
+            self.bounds.min_pt.latitude,
+            self.bounds.min_pt.longitude,
+            self.bounds.min_pt.altitude,
+            self.bounds.max_pt.latitude,
+            self.bounds.max_pt.longitude,
+            self.bounds.max_pt.altitude,
+        ]
         return _pack(0, "Sdddddd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.url, self.bounds.min_pt.latitude, self.bounds.min_pt.longitude, self.bounds.min_pt.altitude, self.bounds.max_pt.latitude, self.bounds.max_pt.longitude, self.bounds.max_pt.altitude]
+        let v1: list[any] = [
+            self.url,
+            self.bounds.min_pt.latitude,
+            self.bounds.min_pt.longitude,
+            self.bounds.min_pt.altitude,
+            self.bounds.max_pt.latitude,
+            self.bounds.max_pt.longitude,
+            self.bounds.max_pt.altitude,
+        ]
         _wpack("Sdddddd", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> GetGeographicMap_Request {
         let r0 = _unpack("Sdddddd", data, 4, 1)
-        return GetGeographicMap_Request(r0[0], BoundingBox(GeoPoint(r0[1], r0[2], r0[3]), GeoPoint(r0[4], r0[5], r0[6])))
+        return GetGeographicMap_Request(
+            r0[0],
+            BoundingBox(GeoPoint(r0[1], r0[2], r0[3]), GeoPoint(r0[4], r0[5], r0[6]))
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> GetGeographicMap_Request {
         let r0 = _unpack("Sdddddd", data, 0, 0)
-        return GetGeographicMap_Request(r0[0], BoundingBox(GeoPoint(r0[1], r0[2], r0[3]), GeoPoint(r0[4], r0[5], r0[6])))
+        return GetGeographicMap_Request(
+            r0[0],
+            BoundingBox(GeoPoint(r0[1], r0[2], r0[3]), GeoPoint(r0[4], r0[5], r0[6]))
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -1568,7 +1927,13 @@ pub class GetGeographicMap_Request {
         var pos = p
         let r0 = _unpack("Sdddddd", b, pos, m)
         pos = r0[7]
-        return (GetGeographicMap_Request(r0[0], BoundingBox(GeoPoint(r0[1], r0[2], r0[3]), GeoPoint(r0[4], r0[5], r0[6]))), pos)
+        return (
+            GetGeographicMap_Request(
+                r0[0],
+                BoundingBox(GeoPoint(r0[1], r0[2], r0[3]), GeoPoint(r0[4], r0[5], r0[6]))
+            ),
+            pos
+        )
     }
 }
 
@@ -1580,20 +1945,18 @@ pub class GetGeographicMap_Response {
     pub var success: bool
     pub var status: str
     pub var map: GeographicMap
-    fn init(
-        self,
-        success: bool = false,
-        status: str = "",
-        map: GeographicMap? = null,
-    ) {
+
+    fn init(self, success: bool = false, status: str = "", map: GeographicMap? = null) {
         self.success = success
         self.status = status
         self.map = map ?? GeographicMap()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetGeographicMap_Response) { return false }
-        return self.success == other.success and self.status == other.status and self.map == other.map
+        if not other is GetGeographicMap_Response { return false }
+        return self.success == other.success and
+            self.status == other.status and
+            self.map == other.map
     }
 
     fn __repr__(self) -> str {
@@ -1650,11 +2013,12 @@ pub class GetGeographicMap_Event {
     pub var info: ServiceEventInfo
     pub var request: list[GetGeographicMap_Request]
     pub var response: list[GetGeographicMap_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[GetGeographicMap_Request]? = null,
-        response: list[GetGeographicMap_Response]? = null,
+        response: list[GetGeographicMap_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -1662,8 +2026,10 @@ pub class GetGeographicMap_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetGeographicMap_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is GetGeographicMap_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -1686,17 +2052,27 @@ pub class GetGeographicMap_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("geographic_msgs/srv/GetGeographicMap_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "geographic_msgs/srv/GetGeographicMap_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("geographic_msgs/srv/GetGeographicMap_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "geographic_msgs/srv/GetGeographicMap_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -1735,7 +2111,14 @@ pub class GetGeographicMap_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (GetGeographicMap_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            GetGeographicMap_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -1748,20 +2131,18 @@ pub class GetRoutePlan_Request {
     pub var network: UUID
     pub var start: UUID
     pub var goal: UUID
-    fn init(
-        self,
-        network: UUID? = null,
-        start: UUID? = null,
-        goal: UUID? = null,
-    ) {
+
+    fn init(self, network: UUID? = null, start: UUID? = null, goal: UUID? = null) {
         self.network = network ?? UUID()
         self.start = start ?? UUID()
         self.goal = goal ?? UUID()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetRoutePlan_Request) { return false }
-        return self.network == other.network and self.start == other.start and self.goal == other.goal
+        if not other is GetRoutePlan_Request { return false }
+        return self.network == other.network and
+            self.start == other.start and
+            self.goal == other.goal
     }
 
     fn __repr__(self) -> str {
@@ -1815,20 +2196,18 @@ pub class GetRoutePlan_Response {
     pub var success: bool
     pub var status: str
     pub var plan: RoutePath
-    fn init(
-        self,
-        success: bool = false,
-        status: str = "",
-        plan: RoutePath? = null,
-    ) {
+
+    fn init(self, success: bool = false, status: str = "", plan: RoutePath? = null) {
         self.success = success
         self.status = status
         self.plan = plan ?? RoutePath()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetRoutePlan_Response) { return false }
-        return self.success == other.success and self.status == other.status and self.plan == other.plan
+        if not other is GetRoutePlan_Response { return false }
+        return self.success == other.success and
+            self.status == other.status and
+            self.plan == other.plan
     }
 
     fn __repr__(self) -> str {
@@ -1885,11 +2264,12 @@ pub class GetRoutePlan_Event {
     pub var info: ServiceEventInfo
     pub var request: list[GetRoutePlan_Request]
     pub var response: list[GetRoutePlan_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[GetRoutePlan_Request]? = null,
-        response: list[GetRoutePlan_Response]? = null,
+        response: list[GetRoutePlan_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -1897,8 +2277,10 @@ pub class GetRoutePlan_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetRoutePlan_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is GetRoutePlan_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -1921,17 +2303,27 @@ pub class GetRoutePlan_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("geographic_msgs/srv/GetRoutePlan_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "geographic_msgs/srv/GetRoutePlan_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("geographic_msgs/srv/GetRoutePlan_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "geographic_msgs/srv/GetRoutePlan_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -1970,7 +2362,14 @@ pub class GetRoutePlan_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (GetRoutePlan_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            GetRoutePlan_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -1980,15 +2379,13 @@ pub class UpdateGeographicMap_Request {
     pub static let FIELDS: str = "updates:1:0:0:geographic_msgs/msg/GeographicMapChanges"
     pub static let PLAIN: bool = false
     pub var updates: GeographicMapChanges
-    fn init(
-        self,
-        updates: GeographicMapChanges? = null,
-    ) {
+
+    fn init(self, updates: GeographicMapChanges? = null) {
         self.updates = updates ?? GeographicMapChanges()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UpdateGeographicMap_Request) { return false }
+        if not other is UpdateGeographicMap_Request { return false }
         return self.updates == other.updates
     }
 
@@ -2041,17 +2438,14 @@ pub class UpdateGeographicMap_Response {
     pub static let PLAIN: bool = false
     pub var success: bool
     pub var status: str
-    fn init(
-        self,
-        success: bool = false,
-        status: str = "",
-    ) {
+
+    fn init(self, success: bool = false, status: str = "") {
         self.success = success
         self.status = status
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UpdateGeographicMap_Response) { return false }
+        if not other is UpdateGeographicMap_Response { return false }
         return self.success == other.success and self.status == other.status
     }
 
@@ -2106,11 +2500,12 @@ pub class UpdateGeographicMap_Event {
     pub var info: ServiceEventInfo
     pub var request: list[UpdateGeographicMap_Request]
     pub var response: list[UpdateGeographicMap_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[UpdateGeographicMap_Request]? = null,
-        response: list[UpdateGeographicMap_Response]? = null,
+        response: list[UpdateGeographicMap_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -2118,8 +2513,10 @@ pub class UpdateGeographicMap_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UpdateGeographicMap_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is UpdateGeographicMap_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -2142,17 +2539,27 @@ pub class UpdateGeographicMap_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("geographic_msgs/srv/UpdateGeographicMap_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "geographic_msgs/srv/UpdateGeographicMap_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("geographic_msgs/srv/UpdateGeographicMap_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "geographic_msgs/srv/UpdateGeographicMap_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -2191,7 +2598,14 @@ pub class UpdateGeographicMap_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (UpdateGeographicMap_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            UpdateGeographicMap_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 

@@ -21,20 +21,18 @@ pub class CriticScore {
     pub var name: str
     pub var raw_score: float
     pub var scale: float
-    fn init(
-        self,
-        name: str = "",
-        raw_score: float = 0.0,
-        scale: float = 0.0,
-    ) {
+
+    fn init(self, name: str = "", raw_score: float = 0.0, scale: float = 0.0) {
         self.name = name
         self.raw_score = raw_score
         self.scale = scale
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is CriticScore) { return false }
-        return self.name == other.name and self.raw_score == other.raw_score and self.scale == other.scale
+        if not other is CriticScore { return false }
+        return self.name == other.name and
+            self.raw_score == other.raw_score and
+            self.scale == other.scale
     }
 
     fn __repr__(self) -> str {
@@ -88,11 +86,12 @@ pub class Trajectory2D {
     pub var velocity: Twist2D
     pub var time_offsets: list[Duration]
     pub var poses: list[Pose2D]
+
     fn init(
         self,
         velocity: Twist2D? = null,
         time_offsets: list[Duration]? = null,
-        poses: list[Pose2D]? = null,
+        poses: list[Pose2D]? = null
     ) {
         self.velocity = velocity ?? Twist2D()
         self.time_offsets = time_offsets ?? []
@@ -100,8 +99,10 @@ pub class Trajectory2D {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Trajectory2D) { return false }
-        return self.velocity == other.velocity and self.time_offsets == other.time_offsets and self.poses == other.poses
+        if not other is Trajectory2D { return false }
+        return self.velocity == other.velocity and
+            self.time_offsets == other.time_offsets and
+            self.poses == other.poses
     }
 
     fn __repr__(self) -> str {
@@ -179,11 +180,12 @@ pub class TrajectoryScore {
     pub var traj: Trajectory2D
     pub var scores: list[CriticScore]
     pub var total: float
+
     fn init(
         self,
         traj: Trajectory2D? = null,
         scores: list[CriticScore]? = null,
-        total: float = 0.0,
+        total: float = 0.0
     ) {
         self.traj = traj ?? Trajectory2D()
         self.scores = scores ?? []
@@ -191,7 +193,7 @@ pub class TrajectoryScore {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is TrajectoryScore) { return false }
+        if not other is TrajectoryScore { return false }
         return self.traj == other.traj and self.scores == other.scores and self.total == other.total
     }
 
@@ -262,12 +264,13 @@ pub class LocalPlanEvaluation {
     pub var twists: list[TrajectoryScore]
     pub var best_index: int
     pub var worst_index: int
+
     fn init(
         self,
         header: Header? = null,
         twists: list[TrajectoryScore]? = null,
         best_index: int = 0,
-        worst_index: int = 0,
+        worst_index: int = 0
     ) {
         self.header = header ?? Header()
         self.twists = twists ?? []
@@ -276,8 +279,11 @@ pub class LocalPlanEvaluation {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LocalPlanEvaluation) { return false }
-        return self.header == other.header and self.twists == other.twists and self.best_index == other.best_index and self.worst_index == other.worst_index
+        if not other is LocalPlanEvaluation { return false }
+        return self.header == other.header and
+            self.twists == other.twists and
+            self.best_index == other.best_index and
+            self.worst_index == other.worst_index
     }
 
     fn __repr__(self) -> str {
@@ -347,11 +353,12 @@ pub class DebugLocalPlan_Request {
     pub var pose: Pose2DStamped
     pub var velocity: Twist2D
     pub var global_plan: Path2D
+
     fn init(
         self,
         pose: Pose2DStamped? = null,
         velocity: Twist2D? = null,
-        global_plan: Path2D? = null,
+        global_plan: Path2D? = null
     ) {
         self.pose = pose ?? Pose2DStamped()
         self.velocity = velocity ?? Twist2D()
@@ -359,8 +366,10 @@ pub class DebugLocalPlan_Request {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DebugLocalPlan_Request) { return false }
-        return self.pose == other.pose and self.velocity == other.velocity and self.global_plan == other.global_plan
+        if not other is DebugLocalPlan_Request { return false }
+        return self.pose == other.pose and
+            self.velocity == other.velocity and
+            self.global_plan == other.global_plan
     }
 
     fn __repr__(self) -> str {
@@ -383,7 +392,17 @@ pub class DebugLocalPlan_Request {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.pose.header.stamp.sec, self.pose.header.stamp.nanosec, self.pose.header.frame_id, self.pose.pose.x, self.pose.pose.y, self.pose.pose.theta, self.velocity.x, self.velocity.y, self.velocity.theta]
+        let v1: list[any] = [
+            self.pose.header.stamp.sec,
+            self.pose.header.stamp.nanosec,
+            self.pose.header.frame_id,
+            self.pose.pose.x,
+            self.pose.pose.y,
+            self.pose.pose.theta,
+            self.velocity.x,
+            self.velocity.y,
+            self.velocity.theta,
+        ]
         _wpack("iISdddddd", v1)
         self.global_plan.wire_put()
     }
@@ -405,7 +424,14 @@ pub class DebugLocalPlan_Request {
         pos = r0[9]
         let t1 = Path2D.wire_get(b, pos, m)
         pos = t1[1]
-        return (DebugLocalPlan_Request(Pose2DStamped(Header(Time(r0[0], r0[1]), r0[2]), Pose2D(r0[3], r0[4], r0[5])), Twist2D(r0[6], r0[7], r0[8]), t1[0]), pos)
+        return (
+            DebugLocalPlan_Request(
+                Pose2DStamped(Header(Time(r0[0], r0[1]), r0[2]), Pose2D(r0[3], r0[4], r0[5])),
+                Twist2D(r0[6], r0[7], r0[8]),
+                t1[0]
+            ),
+            pos
+        )
     }
 }
 
@@ -415,15 +441,13 @@ pub class DebugLocalPlan_Response {
     pub static let FIELDS: str = "results:1:0:0:dwb_msgs/msg/LocalPlanEvaluation"
     pub static let PLAIN: bool = false
     pub var results: LocalPlanEvaluation
-    fn init(
-        self,
-        results: LocalPlanEvaluation? = null,
-    ) {
+
+    fn init(self, results: LocalPlanEvaluation? = null) {
         self.results = results ?? LocalPlanEvaluation()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DebugLocalPlan_Response) { return false }
+        if not other is DebugLocalPlan_Response { return false }
         return self.results == other.results
     }
 
@@ -477,11 +501,12 @@ pub class DebugLocalPlan_Event {
     pub var info: ServiceEventInfo
     pub var request: list[DebugLocalPlan_Request]
     pub var response: list[DebugLocalPlan_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[DebugLocalPlan_Request]? = null,
-        response: list[DebugLocalPlan_Response]? = null,
+        response: list[DebugLocalPlan_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -489,8 +514,10 @@ pub class DebugLocalPlan_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DebugLocalPlan_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is DebugLocalPlan_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -513,17 +540,27 @@ pub class DebugLocalPlan_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("dwb_msgs/srv/DebugLocalPlan_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "dwb_msgs/srv/DebugLocalPlan_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("dwb_msgs/srv/DebugLocalPlan_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "dwb_msgs/srv/DebugLocalPlan_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -562,7 +599,14 @@ pub class DebugLocalPlan_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (DebugLocalPlan_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            DebugLocalPlan_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -575,11 +619,12 @@ pub class GenerateTrajectory_Request {
     pub var start_pose: Pose2D
     pub var start_vel: Twist2D
     pub var cmd_vel: Twist2D
+
     fn init(
         self,
         start_pose: Pose2D? = null,
         start_vel: Twist2D? = null,
-        cmd_vel: Twist2D? = null,
+        cmd_vel: Twist2D? = null
     ) {
         self.start_pose = start_pose ?? Pose2D()
         self.start_vel = start_vel ?? Twist2D()
@@ -587,8 +632,10 @@ pub class GenerateTrajectory_Request {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GenerateTrajectory_Request) { return false }
-        return self.start_pose == other.start_pose and self.start_vel == other.start_vel and self.cmd_vel == other.cmd_vel
+        if not other is GenerateTrajectory_Request { return false }
+        return self.start_pose == other.start_pose and
+            self.start_vel == other.start_vel and
+            self.cmd_vel == other.cmd_vel
     }
 
     fn __repr__(self) -> str {
@@ -597,32 +644,70 @@ pub class GenerateTrajectory_Request {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.start_pose.x, self.start_pose.y, self.start_pose.theta, self.start_vel.x, self.start_vel.y, self.start_vel.theta, self.cmd_vel.x, self.cmd_vel.y, self.cmd_vel.theta]
+        let v: list[any] = [
+            self.start_pose.x,
+            self.start_pose.y,
+            self.start_pose.theta,
+            self.start_vel.x,
+            self.start_vel.y,
+            self.start_vel.theta,
+            self.cmd_vel.x,
+            self.cmd_vel.y,
+            self.cmd_vel.theta,
+        ]
         return _pack(2, "ddddddddd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.start_pose.x, self.start_pose.y, self.start_pose.theta, self.start_vel.x, self.start_vel.y, self.start_vel.theta, self.cmd_vel.x, self.cmd_vel.y, self.cmd_vel.theta]
+        let v: list[any] = [
+            self.start_pose.x,
+            self.start_pose.y,
+            self.start_pose.theta,
+            self.start_vel.x,
+            self.start_vel.y,
+            self.start_vel.theta,
+            self.cmd_vel.x,
+            self.cmd_vel.y,
+            self.cmd_vel.theta,
+        ]
         return _pack(0, "ddddddddd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.start_pose.x, self.start_pose.y, self.start_pose.theta, self.start_vel.x, self.start_vel.y, self.start_vel.theta, self.cmd_vel.x, self.cmd_vel.y, self.cmd_vel.theta]
+        let v1: list[any] = [
+            self.start_pose.x,
+            self.start_pose.y,
+            self.start_pose.theta,
+            self.start_vel.x,
+            self.start_vel.y,
+            self.start_vel.theta,
+            self.cmd_vel.x,
+            self.cmd_vel.y,
+            self.cmd_vel.theta,
+        ]
         _wpack("ddddddddd", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> GenerateTrajectory_Request {
         let r0 = _unpack("ddddddddd", data, 4, 1)
-        return GenerateTrajectory_Request(Pose2D(r0[0], r0[1], r0[2]), Twist2D(r0[3], r0[4], r0[5]), Twist2D(r0[6], r0[7], r0[8]))
+        return GenerateTrajectory_Request(
+            Pose2D(r0[0], r0[1], r0[2]),
+            Twist2D(r0[3], r0[4], r0[5]),
+            Twist2D(r0[6], r0[7], r0[8])
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> GenerateTrajectory_Request {
         let r0 = _unpack("ddddddddd", data, 0, 0)
-        return GenerateTrajectory_Request(Pose2D(r0[0], r0[1], r0[2]), Twist2D(r0[3], r0[4], r0[5]), Twist2D(r0[6], r0[7], r0[8]))
+        return GenerateTrajectory_Request(
+            Pose2D(r0[0], r0[1], r0[2]),
+            Twist2D(r0[3], r0[4], r0[5]),
+            Twist2D(r0[6], r0[7], r0[8])
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -630,7 +715,14 @@ pub class GenerateTrajectory_Request {
         var pos = p
         let r0 = _unpack("ddddddddd", b, pos, m)
         pos = r0[9]
-        return (GenerateTrajectory_Request(Pose2D(r0[0], r0[1], r0[2]), Twist2D(r0[3], r0[4], r0[5]), Twist2D(r0[6], r0[7], r0[8])), pos)
+        return (
+            GenerateTrajectory_Request(
+                Pose2D(r0[0], r0[1], r0[2]),
+                Twist2D(r0[3], r0[4], r0[5]),
+                Twist2D(r0[6], r0[7], r0[8])
+            ),
+            pos
+        )
     }
 }
 
@@ -640,15 +732,13 @@ pub class GenerateTrajectory_Response {
     pub static let FIELDS: str = "traj:1:0:0:dwb_msgs/msg/Trajectory2D"
     pub static let PLAIN: bool = false
     pub var traj: Trajectory2D
-    fn init(
-        self,
-        traj: Trajectory2D? = null,
-    ) {
+
+    fn init(self, traj: Trajectory2D? = null) {
         self.traj = traj ?? Trajectory2D()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GenerateTrajectory_Response) { return false }
+        if not other is GenerateTrajectory_Response { return false }
         return self.traj == other.traj
     }
 
@@ -702,11 +792,12 @@ pub class GenerateTrajectory_Event {
     pub var info: ServiceEventInfo
     pub var request: list[GenerateTrajectory_Request]
     pub var response: list[GenerateTrajectory_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[GenerateTrajectory_Request]? = null,
-        response: list[GenerateTrajectory_Response]? = null,
+        response: list[GenerateTrajectory_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -714,8 +805,10 @@ pub class GenerateTrajectory_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GenerateTrajectory_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is GenerateTrajectory_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -738,17 +831,27 @@ pub class GenerateTrajectory_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("dwb_msgs/srv/GenerateTrajectory_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "dwb_msgs/srv/GenerateTrajectory_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("dwb_msgs/srv/GenerateTrajectory_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "dwb_msgs/srv/GenerateTrajectory_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -787,7 +890,14 @@ pub class GenerateTrajectory_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (GenerateTrajectory_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            GenerateTrajectory_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -798,15 +908,13 @@ pub class GenerateTwists_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 24
     pub var current_vel: Twist2D
-    fn init(
-        self,
-        current_vel: Twist2D? = null,
-    ) {
+
+    fn init(self, current_vel: Twist2D? = null) {
         self.current_vel = current_vel ?? Twist2D()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GenerateTwists_Request) { return false }
+        if not other is GenerateTwists_Request { return false }
         return self.current_vel == other.current_vel
     }
 
@@ -859,15 +967,13 @@ pub class GenerateTwists_Response {
     pub static let FIELDS: str = "twists:145:0:0:nav_2d_msgs/msg/Twist2D"
     pub static let PLAIN: bool = false
     pub var twists: list[Twist2D]
-    fn init(
-        self,
-        twists: list[Twist2D]? = null,
-    ) {
+
+    fn init(self, twists: list[Twist2D]? = null) {
         self.twists = twists ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GenerateTwists_Response) { return false }
+        if not other is GenerateTwists_Response { return false }
         return self.twists == other.twists
     }
 
@@ -930,11 +1036,12 @@ pub class GenerateTwists_Event {
     pub var info: ServiceEventInfo
     pub var request: list[GenerateTwists_Request]
     pub var response: list[GenerateTwists_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[GenerateTwists_Request]? = null,
-        response: list[GenerateTwists_Response]? = null,
+        response: list[GenerateTwists_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -942,8 +1049,10 @@ pub class GenerateTwists_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GenerateTwists_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is GenerateTwists_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -966,17 +1075,27 @@ pub class GenerateTwists_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("dwb_msgs/srv/GenerateTwists_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "dwb_msgs/srv/GenerateTwists_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("dwb_msgs/srv/GenerateTwists_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "dwb_msgs/srv/GenerateTwists_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -1015,7 +1134,14 @@ pub class GenerateTwists_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (GenerateTwists_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            GenerateTwists_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -1029,13 +1155,14 @@ pub class GetCriticScore_Request {
     pub var global_plan: Path2D
     pub var traj: Trajectory2D
     pub var critic_name: str
+
     fn init(
         self,
         pose: Pose2DStamped? = null,
         velocity: Twist2D? = null,
         global_plan: Path2D? = null,
         traj: Trajectory2D? = null,
-        critic_name: str = "",
+        critic_name: str = ""
     ) {
         self.pose = pose ?? Pose2DStamped()
         self.velocity = velocity ?? Twist2D()
@@ -1045,8 +1172,12 @@ pub class GetCriticScore_Request {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetCriticScore_Request) { return false }
-        return self.pose == other.pose and self.velocity == other.velocity and self.global_plan == other.global_plan and self.traj == other.traj and self.critic_name == other.critic_name
+        if not other is GetCriticScore_Request { return false }
+        return self.pose == other.pose and
+            self.velocity == other.velocity and
+            self.global_plan == other.global_plan and
+            self.traj == other.traj and
+            self.critic_name == other.critic_name
     }
 
     fn __repr__(self) -> str {
@@ -1069,7 +1200,17 @@ pub class GetCriticScore_Request {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.pose.header.stamp.sec, self.pose.header.stamp.nanosec, self.pose.header.frame_id, self.pose.pose.x, self.pose.pose.y, self.pose.pose.theta, self.velocity.x, self.velocity.y, self.velocity.theta]
+        let v1: list[any] = [
+            self.pose.header.stamp.sec,
+            self.pose.header.stamp.nanosec,
+            self.pose.header.frame_id,
+            self.pose.pose.x,
+            self.pose.pose.y,
+            self.pose.pose.theta,
+            self.velocity.x,
+            self.velocity.y,
+            self.velocity.theta,
+        ]
         _wpack("iISdddddd", v1)
         self.global_plan.wire_put()
         self.traj.wire_put()
@@ -1098,7 +1239,16 @@ pub class GetCriticScore_Request {
         pos = t2[1]
         let r1 = _unpack("S", b, pos, m)
         pos = r1[1]
-        return (GetCriticScore_Request(Pose2DStamped(Header(Time(r0[0], r0[1]), r0[2]), Pose2D(r0[3], r0[4], r0[5])), Twist2D(r0[6], r0[7], r0[8]), t1[0], t2[0], r1[0]), pos)
+        return (
+            GetCriticScore_Request(
+                Pose2DStamped(Header(Time(r0[0], r0[1]), r0[2]), Pose2D(r0[3], r0[4], r0[5])),
+                Twist2D(r0[6], r0[7], r0[8]),
+                t1[0],
+                t2[0],
+                r1[0]
+            ),
+            pos
+        )
     }
 }
 
@@ -1108,15 +1258,13 @@ pub class GetCriticScore_Response {
     pub static let FIELDS: str = "score:1:0:0:dwb_msgs/msg/CriticScore"
     pub static let PLAIN: bool = false
     pub var score: CriticScore
-    fn init(
-        self,
-        score: CriticScore? = null,
-    ) {
+
+    fn init(self, score: CriticScore? = null) {
         self.score = score ?? CriticScore()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetCriticScore_Response) { return false }
+        if not other is GetCriticScore_Response { return false }
         return self.score == other.score
     }
 
@@ -1171,11 +1319,12 @@ pub class GetCriticScore_Event {
     pub var info: ServiceEventInfo
     pub var request: list[GetCriticScore_Request]
     pub var response: list[GetCriticScore_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[GetCriticScore_Request]? = null,
-        response: list[GetCriticScore_Response]? = null,
+        response: list[GetCriticScore_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -1183,8 +1332,10 @@ pub class GetCriticScore_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetCriticScore_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is GetCriticScore_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -1207,17 +1358,27 @@ pub class GetCriticScore_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("dwb_msgs/srv/GetCriticScore_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "dwb_msgs/srv/GetCriticScore_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("dwb_msgs/srv/GetCriticScore_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "dwb_msgs/srv/GetCriticScore_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -1256,7 +1417,14 @@ pub class GetCriticScore_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (GetCriticScore_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            GetCriticScore_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -1269,12 +1437,13 @@ pub class ScoreTrajectory_Request {
     pub var velocity: Twist2D
     pub var global_plan: Path2D
     pub var traj: Trajectory2D
+
     fn init(
         self,
         pose: Pose2DStamped? = null,
         velocity: Twist2D? = null,
         global_plan: Path2D? = null,
-        traj: Trajectory2D? = null,
+        traj: Trajectory2D? = null
     ) {
         self.pose = pose ?? Pose2DStamped()
         self.velocity = velocity ?? Twist2D()
@@ -1283,8 +1452,11 @@ pub class ScoreTrajectory_Request {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ScoreTrajectory_Request) { return false }
-        return self.pose == other.pose and self.velocity == other.velocity and self.global_plan == other.global_plan and self.traj == other.traj
+        if not other is ScoreTrajectory_Request { return false }
+        return self.pose == other.pose and
+            self.velocity == other.velocity and
+            self.global_plan == other.global_plan and
+            self.traj == other.traj
     }
 
     fn __repr__(self) -> str {
@@ -1307,7 +1479,17 @@ pub class ScoreTrajectory_Request {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.pose.header.stamp.sec, self.pose.header.stamp.nanosec, self.pose.header.frame_id, self.pose.pose.x, self.pose.pose.y, self.pose.pose.theta, self.velocity.x, self.velocity.y, self.velocity.theta]
+        let v1: list[any] = [
+            self.pose.header.stamp.sec,
+            self.pose.header.stamp.nanosec,
+            self.pose.header.frame_id,
+            self.pose.pose.x,
+            self.pose.pose.y,
+            self.pose.pose.theta,
+            self.velocity.x,
+            self.velocity.y,
+            self.velocity.theta,
+        ]
         _wpack("iISdddddd", v1)
         self.global_plan.wire_put()
         self.traj.wire_put()
@@ -1332,7 +1514,15 @@ pub class ScoreTrajectory_Request {
         pos = t1[1]
         let t2 = Trajectory2D.wire_get(b, pos, m)
         pos = t2[1]
-        return (ScoreTrajectory_Request(Pose2DStamped(Header(Time(r0[0], r0[1]), r0[2]), Pose2D(r0[3], r0[4], r0[5])), Twist2D(r0[6], r0[7], r0[8]), t1[0], t2[0]), pos)
+        return (
+            ScoreTrajectory_Request(
+                Pose2DStamped(Header(Time(r0[0], r0[1]), r0[2]), Pose2D(r0[3], r0[4], r0[5])),
+                Twist2D(r0[6], r0[7], r0[8]),
+                t1[0],
+                t2[0]
+            ),
+            pos
+        )
     }
 }
 
@@ -1342,15 +1532,13 @@ pub class ScoreTrajectory_Response {
     pub static let FIELDS: str = "score:1:0:0:dwb_msgs/msg/TrajectoryScore"
     pub static let PLAIN: bool = false
     pub var score: TrajectoryScore
-    fn init(
-        self,
-        score: TrajectoryScore? = null,
-    ) {
+
+    fn init(self, score: TrajectoryScore? = null) {
         self.score = score ?? TrajectoryScore()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ScoreTrajectory_Response) { return false }
+        if not other is ScoreTrajectory_Response { return false }
         return self.score == other.score
     }
 
@@ -1404,11 +1592,12 @@ pub class ScoreTrajectory_Event {
     pub var info: ServiceEventInfo
     pub var request: list[ScoreTrajectory_Request]
     pub var response: list[ScoreTrajectory_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[ScoreTrajectory_Request]? = null,
-        response: list[ScoreTrajectory_Response]? = null,
+        response: list[ScoreTrajectory_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -1416,8 +1605,10 @@ pub class ScoreTrajectory_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ScoreTrajectory_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is ScoreTrajectory_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -1440,17 +1631,27 @@ pub class ScoreTrajectory_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("dwb_msgs/srv/ScoreTrajectory_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "dwb_msgs/srv/ScoreTrajectory_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("dwb_msgs/srv/ScoreTrajectory_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "dwb_msgs/srv/ScoreTrajectory_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -1489,7 +1690,14 @@ pub class ScoreTrajectory_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (ScoreTrajectory_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            ScoreTrajectory_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 

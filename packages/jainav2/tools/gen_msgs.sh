@@ -20,3 +20,4 @@ for p in $own; do
 done
 printf '%s\n' "${facade[@]}" > "$pkg/src/jainav2/msg/mod.jai"
 echo "generated: $own"
+./jaithon fmt "$pkg/src/jainav2/msg" > /dev/null

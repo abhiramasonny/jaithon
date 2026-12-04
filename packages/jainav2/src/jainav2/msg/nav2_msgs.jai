@@ -24,15 +24,13 @@ pub class AssistedTeleop_Feedback {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 8
     pub var current_teleop_duration: Duration
-    fn init(
-        self,
-        current_teleop_duration: Duration? = null,
-    ) {
+
+    fn init(self, current_teleop_duration: Duration? = null) {
         self.current_teleop_duration = current_teleop_duration ?? Duration()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is AssistedTeleop_Feedback) { return false }
+        if not other is AssistedTeleop_Feedback { return false }
         return self.current_teleop_duration == other.current_teleop_duration
     }
 
@@ -87,17 +85,14 @@ pub class AssistedTeleop_FeedbackMessage {
     pub static let NATIVE_SIZE: int = 24
     pub var goal_id: UUID
     pub var feedback: AssistedTeleop_Feedback
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        feedback: AssistedTeleop_Feedback? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, feedback: AssistedTeleop_Feedback? = null) {
         self.goal_id = goal_id ?? UUID()
         self.feedback = feedback ?? AssistedTeleop_Feedback()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is AssistedTeleop_FeedbackMessage) { return false }
+        if not other is AssistedTeleop_FeedbackMessage { return false }
         return self.goal_id == other.goal_id and self.feedback == other.feedback
     }
 
@@ -107,32 +102,50 @@ pub class AssistedTeleop_FeedbackMessage {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.goal_id.uuid, self.feedback.current_teleop_duration.sec, self.feedback.current_teleop_duration.nanosec]
+        let v: list[any] = [
+            self.goal_id.uuid,
+            self.feedback.current_teleop_duration.sec,
+            self.feedback.current_teleop_duration.nanosec,
+        ]
         return _pack(2, "16BiI", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.goal_id.uuid, self.feedback.current_teleop_duration.sec, self.feedback.current_teleop_duration.nanosec]
+        let v: list[any] = [
+            self.goal_id.uuid,
+            self.feedback.current_teleop_duration.sec,
+            self.feedback.current_teleop_duration.nanosec,
+        ]
         return _pack(0, "16BiI", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.goal_id.uuid, self.feedback.current_teleop_duration.sec, self.feedback.current_teleop_duration.nanosec]
+        let v1: list[any] = [
+            self.goal_id.uuid,
+            self.feedback.current_teleop_duration.sec,
+            self.feedback.current_teleop_duration.nanosec,
+        ]
         _wpack("16BiI", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> AssistedTeleop_FeedbackMessage {
         let r0 = _unpack("16BiI", data, 4, 1)
-        return AssistedTeleop_FeedbackMessage(UUID(r0[0]), AssistedTeleop_Feedback(Duration(r0[1], r0[2])))
+        return AssistedTeleop_FeedbackMessage(
+            UUID(r0[0]),
+            AssistedTeleop_Feedback(Duration(r0[1], r0[2]))
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> AssistedTeleop_FeedbackMessage {
         let r0 = _unpack("16BiI", data, 0, 0)
-        return AssistedTeleop_FeedbackMessage(UUID(r0[0]), AssistedTeleop_Feedback(Duration(r0[1], r0[2])))
+        return AssistedTeleop_FeedbackMessage(
+            UUID(r0[0]),
+            AssistedTeleop_Feedback(Duration(r0[1], r0[2]))
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -140,7 +153,13 @@ pub class AssistedTeleop_FeedbackMessage {
         var pos = p
         let r0 = _unpack("16BiI", b, pos, m)
         pos = r0[3]
-        return (AssistedTeleop_FeedbackMessage(UUID(r0[0]), AssistedTeleop_Feedback(Duration(r0[1], r0[2]))), pos)
+        return (
+            AssistedTeleop_FeedbackMessage(
+                UUID(r0[0]),
+                AssistedTeleop_Feedback(Duration(r0[1], r0[2]))
+            ),
+            pos
+        )
     }
 }
 
@@ -151,15 +170,13 @@ pub class AssistedTeleop_GetResult_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 16
     pub var goal_id: UUID
-    fn init(
-        self,
-        goal_id: UUID? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null) {
         self.goal_id = goal_id ?? UUID()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is AssistedTeleop_GetResult_Request) { return false }
+        if not other is AssistedTeleop_GetResult_Request { return false }
         return self.goal_id == other.goal_id
     }
 
@@ -218,20 +235,18 @@ pub class AssistedTeleop_Result {
     pub var total_elapsed_time: Duration
     pub var error_code: int
     pub var error_msg: str
-    fn init(
-        self,
-        total_elapsed_time: Duration? = null,
-        error_code: int = 0,
-        error_msg: str = "",
-    ) {
+
+    fn init(self, total_elapsed_time: Duration? = null, error_code: int = 0, error_msg: str = "") {
         self.total_elapsed_time = total_elapsed_time ?? Duration()
         self.error_code = error_code
         self.error_msg = error_msg
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is AssistedTeleop_Result) { return false }
-        return self.total_elapsed_time == other.total_elapsed_time and self.error_code == other.error_code and self.error_msg == other.error_msg
+        if not other is AssistedTeleop_Result { return false }
+        return self.total_elapsed_time == other.total_elapsed_time and
+            self.error_code == other.error_code and
+            self.error_msg == other.error_msg
     }
 
     fn __repr__(self) -> str {
@@ -240,19 +255,34 @@ pub class AssistedTeleop_Result {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.total_elapsed_time.sec, self.total_elapsed_time.nanosec, self.error_code, self.error_msg]
+        let v: list[any] = [
+            self.total_elapsed_time.sec,
+            self.total_elapsed_time.nanosec,
+            self.error_code,
+            self.error_msg,
+        ]
         return _pack(1, "iIHS", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.total_elapsed_time.sec, self.total_elapsed_time.nanosec, self.error_code, self.error_msg]
+        let v: list[any] = [
+            self.total_elapsed_time.sec,
+            self.total_elapsed_time.nanosec,
+            self.error_code,
+            self.error_msg,
+        ]
         return _pack(0, "iIHS", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.total_elapsed_time.sec, self.total_elapsed_time.nanosec, self.error_code, self.error_msg]
+        let v1: list[any] = [
+            self.total_elapsed_time.sec,
+            self.total_elapsed_time.nanosec,
+            self.error_code,
+            self.error_msg,
+        ]
         _wpack("iIHS", v1)
     }
 
@@ -284,17 +314,14 @@ pub class AssistedTeleop_GetResult_Response {
     pub static let PLAIN: bool = false
     pub var status: int
     pub var result: AssistedTeleop_Result
-    fn init(
-        self,
-        status: int = 0,
-        result: AssistedTeleop_Result? = null,
-    ) {
+
+    fn init(self, status: int = 0, result: AssistedTeleop_Result? = null) {
         self.status = status
         self.result = result ?? AssistedTeleop_Result()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is AssistedTeleop_GetResult_Response) { return false }
+        if not other is AssistedTeleop_GetResult_Response { return false }
         return self.status == other.status and self.result == other.result
     }
 
@@ -304,32 +331,56 @@ pub class AssistedTeleop_GetResult_Response {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.status, self.result.total_elapsed_time.sec, self.result.total_elapsed_time.nanosec, self.result.error_code, self.result.error_msg]
+        let v: list[any] = [
+            self.status,
+            self.result.total_elapsed_time.sec,
+            self.result.total_elapsed_time.nanosec,
+            self.result.error_code,
+            self.result.error_msg,
+        ]
         return _pack(1, "biIHS", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.status, self.result.total_elapsed_time.sec, self.result.total_elapsed_time.nanosec, self.result.error_code, self.result.error_msg]
+        let v: list[any] = [
+            self.status,
+            self.result.total_elapsed_time.sec,
+            self.result.total_elapsed_time.nanosec,
+            self.result.error_code,
+            self.result.error_msg,
+        ]
         return _pack(0, "biIHS", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.status, self.result.total_elapsed_time.sec, self.result.total_elapsed_time.nanosec, self.result.error_code, self.result.error_msg]
+        let v1: list[any] = [
+            self.status,
+            self.result.total_elapsed_time.sec,
+            self.result.total_elapsed_time.nanosec,
+            self.result.error_code,
+            self.result.error_msg,
+        ]
         _wpack("biIHS", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> AssistedTeleop_GetResult_Response {
         let r0 = _unpack("biIHS", data, 4, 1)
-        return AssistedTeleop_GetResult_Response(r0[0], AssistedTeleop_Result(Duration(r0[1], r0[2]), r0[3], r0[4]))
+        return AssistedTeleop_GetResult_Response(
+            r0[0],
+            AssistedTeleop_Result(Duration(r0[1], r0[2]), r0[3], r0[4])
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> AssistedTeleop_GetResult_Response {
         let r0 = _unpack("biIHS", data, 0, 0)
-        return AssistedTeleop_GetResult_Response(r0[0], AssistedTeleop_Result(Duration(r0[1], r0[2]), r0[3], r0[4]))
+        return AssistedTeleop_GetResult_Response(
+            r0[0],
+            AssistedTeleop_Result(Duration(r0[1], r0[2]), r0[3], r0[4])
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -337,7 +388,13 @@ pub class AssistedTeleop_GetResult_Response {
         var pos = p
         let r0 = _unpack("biIHS", b, pos, m)
         pos = r0[5]
-        return (AssistedTeleop_GetResult_Response(r0[0], AssistedTeleop_Result(Duration(r0[1], r0[2]), r0[3], r0[4])), pos)
+        return (
+            AssistedTeleop_GetResult_Response(
+                r0[0],
+                AssistedTeleop_Result(Duration(r0[1], r0[2]), r0[3], r0[4])
+            ),
+            pos
+        )
     }
 }
 
@@ -349,11 +406,12 @@ pub class AssistedTeleop_GetResult_Event {
     pub var info: ServiceEventInfo
     pub var request: list[AssistedTeleop_GetResult_Request]
     pub var response: list[AssistedTeleop_GetResult_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[AssistedTeleop_GetResult_Request]? = null,
-        response: list[AssistedTeleop_GetResult_Response]? = null,
+        response: list[AssistedTeleop_GetResult_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -361,8 +419,10 @@ pub class AssistedTeleop_GetResult_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is AssistedTeleop_GetResult_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is AssistedTeleop_GetResult_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -385,17 +445,27 @@ pub class AssistedTeleop_GetResult_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/AssistedTeleop_GetResult_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/AssistedTeleop_GetResult_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/AssistedTeleop_GetResult_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/AssistedTeleop_GetResult_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -434,7 +504,14 @@ pub class AssistedTeleop_GetResult_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (AssistedTeleop_GetResult_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            AssistedTeleop_GetResult_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -445,15 +522,13 @@ pub class AssistedTeleop_Goal {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 8
     pub var time_allowance: Duration
-    fn init(
-        self,
-        time_allowance: Duration? = null,
-    ) {
+
+    fn init(self, time_allowance: Duration? = null) {
         self.time_allowance = time_allowance ?? Duration()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is AssistedTeleop_Goal) { return false }
+        if not other is AssistedTeleop_Goal { return false }
         return self.time_allowance == other.time_allowance
     }
 
@@ -508,17 +583,14 @@ pub class AssistedTeleop_SendGoal_Request {
     pub static let NATIVE_SIZE: int = 24
     pub var goal_id: UUID
     pub var goal: AssistedTeleop_Goal
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        goal: AssistedTeleop_Goal? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, goal: AssistedTeleop_Goal? = null) {
         self.goal_id = goal_id ?? UUID()
         self.goal = goal ?? AssistedTeleop_Goal()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is AssistedTeleop_SendGoal_Request) { return false }
+        if not other is AssistedTeleop_SendGoal_Request { return false }
         return self.goal_id == other.goal_id and self.goal == other.goal
     }
 
@@ -528,32 +600,50 @@ pub class AssistedTeleop_SendGoal_Request {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.goal_id.uuid, self.goal.time_allowance.sec, self.goal.time_allowance.nanosec]
+        let v: list[any] = [
+            self.goal_id.uuid,
+            self.goal.time_allowance.sec,
+            self.goal.time_allowance.nanosec,
+        ]
         return _pack(2, "16BiI", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.goal_id.uuid, self.goal.time_allowance.sec, self.goal.time_allowance.nanosec]
+        let v: list[any] = [
+            self.goal_id.uuid,
+            self.goal.time_allowance.sec,
+            self.goal.time_allowance.nanosec,
+        ]
         return _pack(0, "16BiI", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.goal_id.uuid, self.goal.time_allowance.sec, self.goal.time_allowance.nanosec]
+        let v1: list[any] = [
+            self.goal_id.uuid,
+            self.goal.time_allowance.sec,
+            self.goal.time_allowance.nanosec,
+        ]
         _wpack("16BiI", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> AssistedTeleop_SendGoal_Request {
         let r0 = _unpack("16BiI", data, 4, 1)
-        return AssistedTeleop_SendGoal_Request(UUID(r0[0]), AssistedTeleop_Goal(Duration(r0[1], r0[2])))
+        return AssistedTeleop_SendGoal_Request(
+            UUID(r0[0]),
+            AssistedTeleop_Goal(Duration(r0[1], r0[2]))
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> AssistedTeleop_SendGoal_Request {
         let r0 = _unpack("16BiI", data, 0, 0)
-        return AssistedTeleop_SendGoal_Request(UUID(r0[0]), AssistedTeleop_Goal(Duration(r0[1], r0[2])))
+        return AssistedTeleop_SendGoal_Request(
+            UUID(r0[0]),
+            AssistedTeleop_Goal(Duration(r0[1], r0[2]))
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -561,7 +651,13 @@ pub class AssistedTeleop_SendGoal_Request {
         var pos = p
         let r0 = _unpack("16BiI", b, pos, m)
         pos = r0[3]
-        return (AssistedTeleop_SendGoal_Request(UUID(r0[0]), AssistedTeleop_Goal(Duration(r0[1], r0[2]))), pos)
+        return (
+            AssistedTeleop_SendGoal_Request(
+                UUID(r0[0]),
+                AssistedTeleop_Goal(Duration(r0[1], r0[2]))
+            ),
+            pos
+        )
     }
 }
 
@@ -573,17 +669,14 @@ pub class AssistedTeleop_SendGoal_Response {
     pub static let NATIVE_SIZE: int = 9
     pub var accepted: bool
     pub var stamp: Time
-    fn init(
-        self,
-        accepted: bool = false,
-        stamp: Time? = null,
-    ) {
+
+    fn init(self, accepted: bool = false, stamp: Time? = null) {
         self.accepted = accepted
         self.stamp = stamp ?? Time()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is AssistedTeleop_SendGoal_Response) { return false }
+        if not other is AssistedTeleop_SendGoal_Response { return false }
         return self.accepted == other.accepted and self.stamp == other.stamp
     }
 
@@ -638,11 +731,12 @@ pub class AssistedTeleop_SendGoal_Event {
     pub var info: ServiceEventInfo
     pub var request: list[AssistedTeleop_SendGoal_Request]
     pub var response: list[AssistedTeleop_SendGoal_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[AssistedTeleop_SendGoal_Request]? = null,
-        response: list[AssistedTeleop_SendGoal_Response]? = null,
+        response: list[AssistedTeleop_SendGoal_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -650,8 +744,10 @@ pub class AssistedTeleop_SendGoal_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is AssistedTeleop_SendGoal_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is AssistedTeleop_SendGoal_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -674,17 +770,27 @@ pub class AssistedTeleop_SendGoal_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/AssistedTeleop_SendGoal_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/AssistedTeleop_SendGoal_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/AssistedTeleop_SendGoal_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/AssistedTeleop_SendGoal_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -723,7 +829,14 @@ pub class AssistedTeleop_SendGoal_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (AssistedTeleop_SendGoal_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            AssistedTeleop_SendGoal_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -734,15 +847,13 @@ pub class BackUp_Feedback {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 4
     pub var distance_traveled: float
-    fn init(
-        self,
-        distance_traveled: float = 0.0,
-    ) {
+
+    fn init(self, distance_traveled: float = 0.0) {
         self.distance_traveled = distance_traveled
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is BackUp_Feedback) { return false }
+        if not other is BackUp_Feedback { return false }
         return self.distance_traveled == other.distance_traveled
     }
 
@@ -797,17 +908,14 @@ pub class BackUp_FeedbackMessage {
     pub static let NATIVE_SIZE: int = 20
     pub var goal_id: UUID
     pub var feedback: BackUp_Feedback
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        feedback: BackUp_Feedback? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, feedback: BackUp_Feedback? = null) {
         self.goal_id = goal_id ?? UUID()
         self.feedback = feedback ?? BackUp_Feedback()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is BackUp_FeedbackMessage) { return false }
+        if not other is BackUp_FeedbackMessage { return false }
         return self.goal_id == other.goal_id and self.feedback == other.feedback
     }
 
@@ -861,15 +969,13 @@ pub class BackUp_GetResult_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 16
     pub var goal_id: UUID
-    fn init(
-        self,
-        goal_id: UUID? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null) {
         self.goal_id = goal_id ?? UUID()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is BackUp_GetResult_Request) { return false }
+        if not other is BackUp_GetResult_Request { return false }
         return self.goal_id == other.goal_id
     }
 
@@ -930,20 +1036,18 @@ pub class BackUp_Result {
     pub var total_elapsed_time: Duration
     pub var error_code: int
     pub var error_msg: str
-    fn init(
-        self,
-        total_elapsed_time: Duration? = null,
-        error_code: int = 0,
-        error_msg: str = "",
-    ) {
+
+    fn init(self, total_elapsed_time: Duration? = null, error_code: int = 0, error_msg: str = "") {
         self.total_elapsed_time = total_elapsed_time ?? Duration()
         self.error_code = error_code
         self.error_msg = error_msg
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is BackUp_Result) { return false }
-        return self.total_elapsed_time == other.total_elapsed_time and self.error_code == other.error_code and self.error_msg == other.error_msg
+        if not other is BackUp_Result { return false }
+        return self.total_elapsed_time == other.total_elapsed_time and
+            self.error_code == other.error_code and
+            self.error_msg == other.error_msg
     }
 
     fn __repr__(self) -> str {
@@ -952,19 +1056,34 @@ pub class BackUp_Result {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.total_elapsed_time.sec, self.total_elapsed_time.nanosec, self.error_code, self.error_msg]
+        let v: list[any] = [
+            self.total_elapsed_time.sec,
+            self.total_elapsed_time.nanosec,
+            self.error_code,
+            self.error_msg,
+        ]
         return _pack(1, "iIHS", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.total_elapsed_time.sec, self.total_elapsed_time.nanosec, self.error_code, self.error_msg]
+        let v: list[any] = [
+            self.total_elapsed_time.sec,
+            self.total_elapsed_time.nanosec,
+            self.error_code,
+            self.error_msg,
+        ]
         return _pack(0, "iIHS", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.total_elapsed_time.sec, self.total_elapsed_time.nanosec, self.error_code, self.error_msg]
+        let v1: list[any] = [
+            self.total_elapsed_time.sec,
+            self.total_elapsed_time.nanosec,
+            self.error_code,
+            self.error_msg,
+        ]
         _wpack("iIHS", v1)
     }
 
@@ -996,17 +1115,14 @@ pub class BackUp_GetResult_Response {
     pub static let PLAIN: bool = false
     pub var status: int
     pub var result: BackUp_Result
-    fn init(
-        self,
-        status: int = 0,
-        result: BackUp_Result? = null,
-    ) {
+
+    fn init(self, status: int = 0, result: BackUp_Result? = null) {
         self.status = status
         self.result = result ?? BackUp_Result()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is BackUp_GetResult_Response) { return false }
+        if not other is BackUp_GetResult_Response { return false }
         return self.status == other.status and self.result == other.result
     }
 
@@ -1016,19 +1132,37 @@ pub class BackUp_GetResult_Response {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.status, self.result.total_elapsed_time.sec, self.result.total_elapsed_time.nanosec, self.result.error_code, self.result.error_msg]
+        let v: list[any] = [
+            self.status,
+            self.result.total_elapsed_time.sec,
+            self.result.total_elapsed_time.nanosec,
+            self.result.error_code,
+            self.result.error_msg,
+        ]
         return _pack(1, "biIHS", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.status, self.result.total_elapsed_time.sec, self.result.total_elapsed_time.nanosec, self.result.error_code, self.result.error_msg]
+        let v: list[any] = [
+            self.status,
+            self.result.total_elapsed_time.sec,
+            self.result.total_elapsed_time.nanosec,
+            self.result.error_code,
+            self.result.error_msg,
+        ]
         return _pack(0, "biIHS", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.status, self.result.total_elapsed_time.sec, self.result.total_elapsed_time.nanosec, self.result.error_code, self.result.error_msg]
+        let v1: list[any] = [
+            self.status,
+            self.result.total_elapsed_time.sec,
+            self.result.total_elapsed_time.nanosec,
+            self.result.error_code,
+            self.result.error_msg,
+        ]
         _wpack("biIHS", v1)
     }
 
@@ -1049,7 +1183,13 @@ pub class BackUp_GetResult_Response {
         var pos = p
         let r0 = _unpack("biIHS", b, pos, m)
         pos = r0[5]
-        return (BackUp_GetResult_Response(r0[0], BackUp_Result(Duration(r0[1], r0[2]), r0[3], r0[4])), pos)
+        return (
+            BackUp_GetResult_Response(
+                r0[0],
+                BackUp_Result(Duration(r0[1], r0[2]), r0[3], r0[4])
+            ),
+            pos
+        )
     }
 }
 
@@ -1061,11 +1201,12 @@ pub class BackUp_GetResult_Event {
     pub var info: ServiceEventInfo
     pub var request: list[BackUp_GetResult_Request]
     pub var response: list[BackUp_GetResult_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[BackUp_GetResult_Request]? = null,
-        response: list[BackUp_GetResult_Response]? = null,
+        response: list[BackUp_GetResult_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -1073,8 +1214,10 @@ pub class BackUp_GetResult_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is BackUp_GetResult_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is BackUp_GetResult_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -1097,17 +1240,27 @@ pub class BackUp_GetResult_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/BackUp_GetResult_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/BackUp_GetResult_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/BackUp_GetResult_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/BackUp_GetResult_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -1146,7 +1299,14 @@ pub class BackUp_GetResult_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (BackUp_GetResult_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            BackUp_GetResult_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -1159,20 +1319,18 @@ pub class BackUp_Goal {
     pub var target: Point
     pub var speed: float
     pub var time_allowance: Duration
-    fn init(
-        self,
-        target: Point? = null,
-        speed: float = 0.0,
-        time_allowance: Duration? = null,
-    ) {
+
+    fn init(self, target: Point? = null, speed: float = 0.0, time_allowance: Duration? = null) {
         self.target = target ?? Point()
         self.speed = speed
         self.time_allowance = time_allowance ?? Duration()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is BackUp_Goal) { return false }
-        return self.target == other.target and self.speed == other.speed and self.time_allowance == other.time_allowance
+        if not other is BackUp_Goal { return false }
+        return self.target == other.target and
+            self.speed == other.speed and
+            self.time_allowance == other.time_allowance
     }
 
     fn __repr__(self) -> str {
@@ -1181,19 +1339,40 @@ pub class BackUp_Goal {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.target.x, self.target.y, self.target.z, self.speed, self.time_allowance.sec, self.time_allowance.nanosec]
+        let v: list[any] = [
+            self.target.x,
+            self.target.y,
+            self.target.z,
+            self.speed,
+            self.time_allowance.sec,
+            self.time_allowance.nanosec,
+        ]
         return _pack(2, "dddfiI", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.target.x, self.target.y, self.target.z, self.speed, self.time_allowance.sec, self.time_allowance.nanosec]
+        let v: list[any] = [
+            self.target.x,
+            self.target.y,
+            self.target.z,
+            self.speed,
+            self.time_allowance.sec,
+            self.time_allowance.nanosec,
+        ]
         return _pack(0, "dddfiI", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.target.x, self.target.y, self.target.z, self.speed, self.time_allowance.sec, self.time_allowance.nanosec]
+        let v1: list[any] = [
+            self.target.x,
+            self.target.y,
+            self.target.z,
+            self.speed,
+            self.time_allowance.sec,
+            self.time_allowance.nanosec,
+        ]
         _wpack("dddfiI", v1)
     }
 
@@ -1226,17 +1405,14 @@ pub class BackUp_SendGoal_Request {
     pub static let NATIVE_SIZE: int = 52
     pub var goal_id: UUID
     pub var goal: BackUp_Goal
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        goal: BackUp_Goal? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, goal: BackUp_Goal? = null) {
         self.goal_id = goal_id ?? UUID()
         self.goal = goal ?? BackUp_Goal()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is BackUp_SendGoal_Request) { return false }
+        if not other is BackUp_SendGoal_Request { return false }
         return self.goal_id == other.goal_id and self.goal == other.goal
     }
 
@@ -1246,32 +1422,62 @@ pub class BackUp_SendGoal_Request {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.goal_id.uuid, self.goal.target.x, self.goal.target.y, self.goal.target.z, self.goal.speed, self.goal.time_allowance.sec, self.goal.time_allowance.nanosec]
+        let v: list[any] = [
+            self.goal_id.uuid,
+            self.goal.target.x,
+            self.goal.target.y,
+            self.goal.target.z,
+            self.goal.speed,
+            self.goal.time_allowance.sec,
+            self.goal.time_allowance.nanosec,
+        ]
         return _pack(2, "16BdddfiI", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.goal_id.uuid, self.goal.target.x, self.goal.target.y, self.goal.target.z, self.goal.speed, self.goal.time_allowance.sec, self.goal.time_allowance.nanosec]
+        let v: list[any] = [
+            self.goal_id.uuid,
+            self.goal.target.x,
+            self.goal.target.y,
+            self.goal.target.z,
+            self.goal.speed,
+            self.goal.time_allowance.sec,
+            self.goal.time_allowance.nanosec,
+        ]
         return _pack(0, "16BdddfiI", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.goal_id.uuid, self.goal.target.x, self.goal.target.y, self.goal.target.z, self.goal.speed, self.goal.time_allowance.sec, self.goal.time_allowance.nanosec]
+        let v1: list[any] = [
+            self.goal_id.uuid,
+            self.goal.target.x,
+            self.goal.target.y,
+            self.goal.target.z,
+            self.goal.speed,
+            self.goal.time_allowance.sec,
+            self.goal.time_allowance.nanosec,
+        ]
         _wpack("16BdddfiI", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> BackUp_SendGoal_Request {
         let r0 = _unpack("16BdddfiI", data, 4, 1)
-        return BackUp_SendGoal_Request(UUID(r0[0]), BackUp_Goal(Point(r0[1], r0[2], r0[3]), r0[4], Duration(r0[5], r0[6])))
+        return BackUp_SendGoal_Request(
+            UUID(r0[0]),
+            BackUp_Goal(Point(r0[1], r0[2], r0[3]), r0[4], Duration(r0[5], r0[6]))
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> BackUp_SendGoal_Request {
         let r0 = _unpack("16BdddfiI", data, 0, 0)
-        return BackUp_SendGoal_Request(UUID(r0[0]), BackUp_Goal(Point(r0[1], r0[2], r0[3]), r0[4], Duration(r0[5], r0[6])))
+        return BackUp_SendGoal_Request(
+            UUID(r0[0]),
+            BackUp_Goal(Point(r0[1], r0[2], r0[3]), r0[4], Duration(r0[5], r0[6]))
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -1279,7 +1485,13 @@ pub class BackUp_SendGoal_Request {
         var pos = p
         let r0 = _unpack("16BdddfiI", b, pos, m)
         pos = r0[7]
-        return (BackUp_SendGoal_Request(UUID(r0[0]), BackUp_Goal(Point(r0[1], r0[2], r0[3]), r0[4], Duration(r0[5], r0[6]))), pos)
+        return (
+            BackUp_SendGoal_Request(
+                UUID(r0[0]),
+                BackUp_Goal(Point(r0[1], r0[2], r0[3]), r0[4], Duration(r0[5], r0[6]))
+            ),
+            pos
+        )
     }
 }
 
@@ -1291,17 +1503,14 @@ pub class BackUp_SendGoal_Response {
     pub static let NATIVE_SIZE: int = 9
     pub var accepted: bool
     pub var stamp: Time
-    fn init(
-        self,
-        accepted: bool = false,
-        stamp: Time? = null,
-    ) {
+
+    fn init(self, accepted: bool = false, stamp: Time? = null) {
         self.accepted = accepted
         self.stamp = stamp ?? Time()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is BackUp_SendGoal_Response) { return false }
+        if not other is BackUp_SendGoal_Response { return false }
         return self.accepted == other.accepted and self.stamp == other.stamp
     }
 
@@ -1356,11 +1565,12 @@ pub class BackUp_SendGoal_Event {
     pub var info: ServiceEventInfo
     pub var request: list[BackUp_SendGoal_Request]
     pub var response: list[BackUp_SendGoal_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[BackUp_SendGoal_Request]? = null,
-        response: list[BackUp_SendGoal_Response]? = null,
+        response: list[BackUp_SendGoal_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -1368,8 +1578,10 @@ pub class BackUp_SendGoal_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is BackUp_SendGoal_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is BackUp_SendGoal_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -1392,17 +1604,27 @@ pub class BackUp_SendGoal_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/BackUp_SendGoal_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/BackUp_SendGoal_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/BackUp_SendGoal_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/BackUp_SendGoal_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -1441,7 +1663,14 @@ pub class BackUp_SendGoal_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (BackUp_SendGoal_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            BackUp_SendGoal_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -1453,17 +1682,14 @@ pub class RouteNode {
     pub static let NATIVE_SIZE: int = 26
     pub var nodeid: int
     pub var position: Point
-    fn init(
-        self,
-        nodeid: int = 0,
-        position: Point? = null,
-    ) {
+
+    fn init(self, nodeid: int = 0, position: Point? = null) {
         self.nodeid = nodeid
         self.position = position ?? Point()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is RouteNode) { return false }
+        if not other is RouteNode { return false }
         return self.nodeid == other.nodeid and self.position == other.position
     }
 
@@ -1519,19 +1745,15 @@ pub class RouteEdge {
     pub var edgeid: int
     pub var start: Point
     pub var end: Point
-    fn init(
-        self,
-        edgeid: int = 0,
-        start: Point? = null,
-        end: Point? = null,
-    ) {
+
+    fn init(self, edgeid: int = 0, start: Point? = null, end: Point? = null) {
         self.edgeid = edgeid
         self.start = start ?? Point()
         self.end = end ?? Point()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is RouteEdge) { return false }
+        if not other is RouteEdge { return false }
         return self.edgeid == other.edgeid and self.start == other.start and self.end == other.end
     }
 
@@ -1541,19 +1763,43 @@ pub class RouteEdge {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.edgeid, self.start.x, self.start.y, self.start.z, self.end.x, self.end.y, self.end.z]
+        let v: list[any] = [
+            self.edgeid,
+            self.start.x,
+            self.start.y,
+            self.start.z,
+            self.end.x,
+            self.end.y,
+            self.end.z,
+        ]
         return _pack(2, "Hdddddd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.edgeid, self.start.x, self.start.y, self.start.z, self.end.x, self.end.y, self.end.z]
+        let v: list[any] = [
+            self.edgeid,
+            self.start.x,
+            self.start.y,
+            self.start.z,
+            self.end.x,
+            self.end.y,
+            self.end.z,
+        ]
         return _pack(0, "Hdddddd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.edgeid, self.start.x, self.start.y, self.start.z, self.end.x, self.end.y, self.end.z]
+        let v1: list[any] = [
+            self.edgeid,
+            self.start.x,
+            self.start.y,
+            self.start.z,
+            self.end.x,
+            self.end.y,
+            self.end.z,
+        ]
         _wpack("Hdddddd", v1)
     }
 
@@ -1587,12 +1833,13 @@ pub class Route {
     pub var route_cost: float
     pub var nodes: list[RouteNode]
     pub var edges: list[RouteEdge]
+
     fn init(
         self,
         header: Header? = null,
         route_cost: float = 0.0,
         nodes: list[RouteNode]? = null,
-        edges: list[RouteEdge]? = null,
+        edges: list[RouteEdge]? = null
     ) {
         self.header = header ?? Header()
         self.route_cost = route_cost
@@ -1601,8 +1848,11 @@ pub class Route {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Route) { return false }
-        return self.header == other.header and self.route_cost == other.route_cost and self.nodes == other.nodes and self.edges == other.edges
+        if not other is Route { return false }
+        return self.header == other.header and
+            self.route_cost == other.route_cost and
+            self.nodes == other.nodes and
+            self.edges == other.edges
     }
 
     fn __repr__(self) -> str {
@@ -1625,7 +1875,12 @@ pub class Route {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.route_cost]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.route_cost,
+        ]
         _wpack("iISf", v1)
         _wpack("I", [self.nodes.len()])
         for item in self.nodes {
@@ -1684,6 +1939,7 @@ pub class ComputeAndTrackRoute_Feedback {
     pub var path: Path
     pub var operations_triggered: list[str]
     pub var rerouted: bool
+
     fn init(
         self,
         last_node_id: int = 0,
@@ -1692,7 +1948,7 @@ pub class ComputeAndTrackRoute_Feedback {
         route: Route? = null,
         path: Path? = null,
         operations_triggered: list[str]? = null,
-        rerouted: bool = false,
+        rerouted: bool = false
     ) {
         self.last_node_id = last_node_id
         self.next_node_id = next_node_id
@@ -1704,8 +1960,14 @@ pub class ComputeAndTrackRoute_Feedback {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputeAndTrackRoute_Feedback) { return false }
-        return self.last_node_id == other.last_node_id and self.next_node_id == other.next_node_id and self.current_edge_id == other.current_edge_id and self.route == other.route and self.path == other.path and self.operations_triggered == other.operations_triggered and self.rerouted == other.rerouted
+        if not other is ComputeAndTrackRoute_Feedback { return false }
+        return self.last_node_id == other.last_node_id and
+            self.next_node_id == other.next_node_id and
+            self.current_edge_id == other.current_edge_id and
+            self.route == other.route and
+            self.path == other.path and
+            self.operations_triggered == other.operations_triggered and
+            self.rerouted == other.rerouted
     }
 
     fn __repr__(self) -> str {
@@ -1768,17 +2030,14 @@ pub class ComputeAndTrackRoute_FeedbackMessage {
     pub static let PLAIN: bool = false
     pub var goal_id: UUID
     pub var feedback: ComputeAndTrackRoute_Feedback
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        feedback: ComputeAndTrackRoute_Feedback? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, feedback: ComputeAndTrackRoute_Feedback? = null) {
         self.goal_id = goal_id ?? UUID()
         self.feedback = feedback ?? ComputeAndTrackRoute_Feedback()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputeAndTrackRoute_FeedbackMessage) { return false }
+        if not other is ComputeAndTrackRoute_FeedbackMessage { return false }
         return self.goal_id == other.goal_id and self.feedback == other.feedback
     }
 
@@ -1818,7 +2077,11 @@ pub class ComputeAndTrackRoute_FeedbackMessage {
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
-    pub static fn wire_get(b: bytes, p: int, m: int) -> (ComputeAndTrackRoute_FeedbackMessage, int) {
+    pub static fn wire_get(
+        b: bytes,
+        p: int,
+        m: int
+    ) -> (ComputeAndTrackRoute_FeedbackMessage, int) {
         var pos = p
         let r0 = _unpack("16B", b, pos, m)
         pos = r0[1]
@@ -1835,15 +2098,13 @@ pub class ComputeAndTrackRoute_GetResult_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 16
     pub var goal_id: UUID
-    fn init(
-        self,
-        goal_id: UUID? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null) {
         self.goal_id = goal_id ?? UUID()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputeAndTrackRoute_GetResult_Request) { return false }
+        if not other is ComputeAndTrackRoute_GetResult_Request { return false }
         return self.goal_id == other.goal_id
     }
 
@@ -1882,7 +2143,11 @@ pub class ComputeAndTrackRoute_GetResult_Request {
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
-    pub static fn wire_get(b: bytes, p: int, m: int) -> (ComputeAndTrackRoute_GetResult_Request, int) {
+    pub static fn wire_get(
+        b: bytes,
+        p: int,
+        m: int
+    ) -> (ComputeAndTrackRoute_GetResult_Request, int) {
         var pos = p
         let r0 = _unpack("16B", b, pos, m)
         pos = r0[1]
@@ -1907,18 +2172,16 @@ pub class ComputeAndTrackRoute_Result {
     pub static let INVALID_EDGE_SCORER_USE: int = 407
     pub var execution_duration: Duration
     pub var error_code: int
-    fn init(
-        self,
-        execution_duration: Duration? = null,
-        error_code: int = 0,
-    ) {
+
+    fn init(self, execution_duration: Duration? = null, error_code: int = 0) {
         self.execution_duration = execution_duration ?? Duration()
         self.error_code = error_code
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputeAndTrackRoute_Result) { return false }
-        return self.execution_duration == other.execution_duration and self.error_code == other.error_code
+        if not other is ComputeAndTrackRoute_Result { return false }
+        return self.execution_duration == other.execution_duration and
+            self.error_code == other.error_code
     }
 
     fn __repr__(self) -> str {
@@ -1927,19 +2190,31 @@ pub class ComputeAndTrackRoute_Result {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.execution_duration.sec, self.execution_duration.nanosec, self.error_code]
+        let v: list[any] = [
+            self.execution_duration.sec,
+            self.execution_duration.nanosec,
+            self.error_code,
+        ]
         return _pack(2, "iIH", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.execution_duration.sec, self.execution_duration.nanosec, self.error_code]
+        let v: list[any] = [
+            self.execution_duration.sec,
+            self.execution_duration.nanosec,
+            self.error_code,
+        ]
         return _pack(0, "iIH", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.execution_duration.sec, self.execution_duration.nanosec, self.error_code]
+        let v1: list[any] = [
+            self.execution_duration.sec,
+            self.execution_duration.nanosec,
+            self.error_code,
+        ]
         _wpack("iIH", v1)
     }
 
@@ -1972,17 +2247,14 @@ pub class ComputeAndTrackRoute_GetResult_Response {
     pub static let NATIVE_SIZE: int = 11
     pub var status: int
     pub var result: ComputeAndTrackRoute_Result
-    fn init(
-        self,
-        status: int = 0,
-        result: ComputeAndTrackRoute_Result? = null,
-    ) {
+
+    fn init(self, status: int = 0, result: ComputeAndTrackRoute_Result? = null) {
         self.status = status
         self.result = result ?? ComputeAndTrackRoute_Result()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputeAndTrackRoute_GetResult_Response) { return false }
+        if not other is ComputeAndTrackRoute_GetResult_Response { return false }
         return self.status == other.status and self.result == other.result
     }
 
@@ -1992,40 +2264,71 @@ pub class ComputeAndTrackRoute_GetResult_Response {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.status, self.result.execution_duration.sec, self.result.execution_duration.nanosec, self.result.error_code]
+        let v: list[any] = [
+            self.status,
+            self.result.execution_duration.sec,
+            self.result.execution_duration.nanosec,
+            self.result.error_code,
+        ]
         return _pack(2, "biIH", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.status, self.result.execution_duration.sec, self.result.execution_duration.nanosec, self.result.error_code]
+        let v: list[any] = [
+            self.status,
+            self.result.execution_duration.sec,
+            self.result.execution_duration.nanosec,
+            self.result.error_code,
+        ]
         return _pack(0, "biIH", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.status, self.result.execution_duration.sec, self.result.execution_duration.nanosec, self.result.error_code]
+        let v1: list[any] = [
+            self.status,
+            self.result.execution_duration.sec,
+            self.result.execution_duration.nanosec,
+            self.result.error_code,
+        ]
         _wpack("biIH", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> ComputeAndTrackRoute_GetResult_Response {
         let r0 = _unpack("biIH", data, 4, 1)
-        return ComputeAndTrackRoute_GetResult_Response(r0[0], ComputeAndTrackRoute_Result(Duration(r0[1], r0[2]), r0[3]))
+        return ComputeAndTrackRoute_GetResult_Response(
+            r0[0],
+            ComputeAndTrackRoute_Result(Duration(r0[1], r0[2]), r0[3])
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> ComputeAndTrackRoute_GetResult_Response {
         let r0 = _unpack("biIH", data, 0, 0)
-        return ComputeAndTrackRoute_GetResult_Response(r0[0], ComputeAndTrackRoute_Result(Duration(r0[1], r0[2]), r0[3]))
+        return ComputeAndTrackRoute_GetResult_Response(
+            r0[0],
+            ComputeAndTrackRoute_Result(Duration(r0[1], r0[2]), r0[3])
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
-    pub static fn wire_get(b: bytes, p: int, m: int) -> (ComputeAndTrackRoute_GetResult_Response, int) {
+    pub static fn wire_get(
+        b: bytes,
+        p: int,
+        m: int
+    ) -> (ComputeAndTrackRoute_GetResult_Response, int) {
         var pos = p
         let r0 = _unpack("biIH", b, pos, m)
         pos = r0[4]
-        return (ComputeAndTrackRoute_GetResult_Response(r0[0], ComputeAndTrackRoute_Result(Duration(r0[1], r0[2]), r0[3])), pos)
+        return (
+            ComputeAndTrackRoute_GetResult_Response(
+                r0[0],
+                ComputeAndTrackRoute_Result(Duration(r0[1], r0[2]), r0[3])
+            ),
+            pos
+        )
     }
 }
 
@@ -2037,11 +2340,12 @@ pub class ComputeAndTrackRoute_GetResult_Event {
     pub var info: ServiceEventInfo
     pub var request: list[ComputeAndTrackRoute_GetResult_Request]
     pub var response: list[ComputeAndTrackRoute_GetResult_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[ComputeAndTrackRoute_GetResult_Request]? = null,
-        response: list[ComputeAndTrackRoute_GetResult_Response]? = null,
+        response: list[ComputeAndTrackRoute_GetResult_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -2049,8 +2353,10 @@ pub class ComputeAndTrackRoute_GetResult_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputeAndTrackRoute_GetResult_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is ComputeAndTrackRoute_GetResult_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -2073,17 +2379,27 @@ pub class ComputeAndTrackRoute_GetResult_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/ComputeAndTrackRoute_GetResult_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/ComputeAndTrackRoute_GetResult_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/ComputeAndTrackRoute_GetResult_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/ComputeAndTrackRoute_GetResult_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -2102,7 +2418,11 @@ pub class ComputeAndTrackRoute_GetResult_Event {
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
-    pub static fn wire_get(b: bytes, p: int, m: int) -> (ComputeAndTrackRoute_GetResult_Event, int) {
+    pub static fn wire_get(
+        b: bytes,
+        p: int,
+        m: int
+    ) -> (ComputeAndTrackRoute_GetResult_Event, int) {
         var pos = p
         let r0 = _unpack("BiI16Bq", b, pos, m)
         pos = r0[5]
@@ -2122,7 +2442,14 @@ pub class ComputeAndTrackRoute_GetResult_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (ComputeAndTrackRoute_GetResult_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            ComputeAndTrackRoute_GetResult_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -2137,6 +2464,7 @@ pub class ComputeAndTrackRoute_Goal {
     pub var goal: PoseStamped
     pub var use_start: bool
     pub var use_poses: bool
+
     fn init(
         self,
         start_id: int = 0,
@@ -2144,7 +2472,7 @@ pub class ComputeAndTrackRoute_Goal {
         goal_id: int = 0,
         goal: PoseStamped? = null,
         use_start: bool = false,
-        use_poses: bool = false,
+        use_poses: bool = false
     ) {
         self.start_id = start_id
         self.start = start ?? PoseStamped()
@@ -2155,8 +2483,13 @@ pub class ComputeAndTrackRoute_Goal {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputeAndTrackRoute_Goal) { return false }
-        return self.start_id == other.start_id and self.start == other.start and self.goal_id == other.goal_id and self.goal == other.goal and self.use_start == other.use_start and self.use_poses == other.use_poses
+        if not other is ComputeAndTrackRoute_Goal { return false }
+        return self.start_id == other.start_id and
+            self.start == other.start and
+            self.goal_id == other.goal_id and
+            self.goal == other.goal and
+            self.use_start == other.use_start and
+            self.use_poses == other.use_poses
     }
 
     fn __repr__(self) -> str {
@@ -2165,32 +2498,139 @@ pub class ComputeAndTrackRoute_Goal {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.start_id, self.start.header.stamp.sec, self.start.header.stamp.nanosec, self.start.header.frame_id, self.start.pose.position.x, self.start.pose.position.y, self.start.pose.position.z, self.start.pose.orientation.x, self.start.pose.orientation.y, self.start.pose.orientation.z, self.start.pose.orientation.w, self.goal_id, self.goal.header.stamp.sec, self.goal.header.stamp.nanosec, self.goal.header.frame_id, self.goal.pose.position.x, self.goal.pose.position.y, self.goal.pose.position.z, self.goal.pose.orientation.x, self.goal.pose.orientation.y, self.goal.pose.orientation.z, self.goal.pose.orientation.w, self.use_start, self.use_poses]
+        let v: list[any] = [
+            self.start_id,
+            self.start.header.stamp.sec,
+            self.start.header.stamp.nanosec,
+            self.start.header.frame_id,
+            self.start.pose.position.x,
+            self.start.pose.position.y,
+            self.start.pose.position.z,
+            self.start.pose.orientation.x,
+            self.start.pose.orientation.y,
+            self.start.pose.orientation.z,
+            self.start.pose.orientation.w,
+            self.goal_id,
+            self.goal.header.stamp.sec,
+            self.goal.header.stamp.nanosec,
+            self.goal.header.frame_id,
+            self.goal.pose.position.x,
+            self.goal.pose.position.y,
+            self.goal.pose.position.z,
+            self.goal.pose.orientation.x,
+            self.goal.pose.orientation.y,
+            self.goal.pose.orientation.z,
+            self.goal.pose.orientation.w,
+            self.use_start,
+            self.use_poses,
+        ]
         return _pack(1, "HiISdddddddHiISddddddd??", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.start_id, self.start.header.stamp.sec, self.start.header.stamp.nanosec, self.start.header.frame_id, self.start.pose.position.x, self.start.pose.position.y, self.start.pose.position.z, self.start.pose.orientation.x, self.start.pose.orientation.y, self.start.pose.orientation.z, self.start.pose.orientation.w, self.goal_id, self.goal.header.stamp.sec, self.goal.header.stamp.nanosec, self.goal.header.frame_id, self.goal.pose.position.x, self.goal.pose.position.y, self.goal.pose.position.z, self.goal.pose.orientation.x, self.goal.pose.orientation.y, self.goal.pose.orientation.z, self.goal.pose.orientation.w, self.use_start, self.use_poses]
+        let v: list[any] = [
+            self.start_id,
+            self.start.header.stamp.sec,
+            self.start.header.stamp.nanosec,
+            self.start.header.frame_id,
+            self.start.pose.position.x,
+            self.start.pose.position.y,
+            self.start.pose.position.z,
+            self.start.pose.orientation.x,
+            self.start.pose.orientation.y,
+            self.start.pose.orientation.z,
+            self.start.pose.orientation.w,
+            self.goal_id,
+            self.goal.header.stamp.sec,
+            self.goal.header.stamp.nanosec,
+            self.goal.header.frame_id,
+            self.goal.pose.position.x,
+            self.goal.pose.position.y,
+            self.goal.pose.position.z,
+            self.goal.pose.orientation.x,
+            self.goal.pose.orientation.y,
+            self.goal.pose.orientation.z,
+            self.goal.pose.orientation.w,
+            self.use_start,
+            self.use_poses,
+        ]
         return _pack(0, "HiISdddddddHiISddddddd??", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.start_id, self.start.header.stamp.sec, self.start.header.stamp.nanosec, self.start.header.frame_id, self.start.pose.position.x, self.start.pose.position.y, self.start.pose.position.z, self.start.pose.orientation.x, self.start.pose.orientation.y, self.start.pose.orientation.z, self.start.pose.orientation.w, self.goal_id, self.goal.header.stamp.sec, self.goal.header.stamp.nanosec, self.goal.header.frame_id, self.goal.pose.position.x, self.goal.pose.position.y, self.goal.pose.position.z, self.goal.pose.orientation.x, self.goal.pose.orientation.y, self.goal.pose.orientation.z, self.goal.pose.orientation.w, self.use_start, self.use_poses]
+        let v1: list[any] = [
+            self.start_id,
+            self.start.header.stamp.sec,
+            self.start.header.stamp.nanosec,
+            self.start.header.frame_id,
+            self.start.pose.position.x,
+            self.start.pose.position.y,
+            self.start.pose.position.z,
+            self.start.pose.orientation.x,
+            self.start.pose.orientation.y,
+            self.start.pose.orientation.z,
+            self.start.pose.orientation.w,
+            self.goal_id,
+            self.goal.header.stamp.sec,
+            self.goal.header.stamp.nanosec,
+            self.goal.header.frame_id,
+            self.goal.pose.position.x,
+            self.goal.pose.position.y,
+            self.goal.pose.position.z,
+            self.goal.pose.orientation.x,
+            self.goal.pose.orientation.y,
+            self.goal.pose.orientation.z,
+            self.goal.pose.orientation.w,
+            self.use_start,
+            self.use_poses,
+        ]
         _wpack("HiISdddddddHiISddddddd??", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> ComputeAndTrackRoute_Goal {
         let r0 = _unpack("HiISdddddddHiISddddddd??", data, 4, 1)
-        return ComputeAndTrackRoute_Goal(r0[0], PoseStamped(Header(Time(r0[1], r0[2]), r0[3]), Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))), r0[11], PoseStamped(Header(Time(r0[12], r0[13]), r0[14]), Pose(Point(r0[15], r0[16], r0[17]), Quaternion(r0[18], r0[19], r0[20], r0[21]))), r0[22], r0[23])
+        return ComputeAndTrackRoute_Goal(
+            r0[0],
+            PoseStamped(
+                Header(Time(r0[1], r0[2]), r0[3]),
+                Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))
+            ),
+            r0[11],
+            PoseStamped(
+                Header(Time(r0[12], r0[13]), r0[14]),
+                Pose(
+                    Point(r0[15], r0[16], r0[17]),
+                    Quaternion(r0[18], r0[19], r0[20], r0[21])
+                )
+            ),
+            r0[22],
+            r0[23]
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> ComputeAndTrackRoute_Goal {
         let r0 = _unpack("HiISdddddddHiISddddddd??", data, 0, 0)
-        return ComputeAndTrackRoute_Goal(r0[0], PoseStamped(Header(Time(r0[1], r0[2]), r0[3]), Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))), r0[11], PoseStamped(Header(Time(r0[12], r0[13]), r0[14]), Pose(Point(r0[15], r0[16], r0[17]), Quaternion(r0[18], r0[19], r0[20], r0[21]))), r0[22], r0[23])
+        return ComputeAndTrackRoute_Goal(
+            r0[0],
+            PoseStamped(
+                Header(Time(r0[1], r0[2]), r0[3]),
+                Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))
+            ),
+            r0[11],
+            PoseStamped(
+                Header(Time(r0[12], r0[13]), r0[14]),
+                Pose(
+                    Point(r0[15], r0[16], r0[17]),
+                    Quaternion(r0[18], r0[19], r0[20], r0[21])
+                )
+            ),
+            r0[22],
+            r0[23]
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -2198,7 +2638,26 @@ pub class ComputeAndTrackRoute_Goal {
         var pos = p
         let r0 = _unpack("HiISdddddddHiISddddddd??", b, pos, m)
         pos = r0[24]
-        return (ComputeAndTrackRoute_Goal(r0[0], PoseStamped(Header(Time(r0[1], r0[2]), r0[3]), Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))), r0[11], PoseStamped(Header(Time(r0[12], r0[13]), r0[14]), Pose(Point(r0[15], r0[16], r0[17]), Quaternion(r0[18], r0[19], r0[20], r0[21]))), r0[22], r0[23]), pos)
+        return (
+            ComputeAndTrackRoute_Goal(
+                r0[0],
+                PoseStamped(
+                    Header(Time(r0[1], r0[2]), r0[3]),
+                    Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))
+                ),
+                r0[11],
+                PoseStamped(
+                    Header(Time(r0[12], r0[13]), r0[14]),
+                    Pose(
+                        Point(r0[15], r0[16], r0[17]),
+                        Quaternion(r0[18], r0[19], r0[20], r0[21])
+                    )
+                ),
+                r0[22],
+                r0[23]
+            ),
+            pos
+        )
     }
 }
 
@@ -2209,17 +2668,14 @@ pub class ComputeAndTrackRoute_SendGoal_Request {
     pub static let PLAIN: bool = false
     pub var goal_id: UUID
     pub var goal: ComputeAndTrackRoute_Goal
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        goal: ComputeAndTrackRoute_Goal? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, goal: ComputeAndTrackRoute_Goal? = null) {
         self.goal_id = goal_id ?? UUID()
         self.goal = goal ?? ComputeAndTrackRoute_Goal()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputeAndTrackRoute_SendGoal_Request) { return false }
+        if not other is ComputeAndTrackRoute_SendGoal_Request { return false }
         return self.goal_id == other.goal_id and self.goal == other.goal
     }
 
@@ -2229,40 +2685,191 @@ pub class ComputeAndTrackRoute_SendGoal_Request {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.goal_id.uuid, self.goal.start_id, self.goal.start.header.stamp.sec, self.goal.start.header.stamp.nanosec, self.goal.start.header.frame_id, self.goal.start.pose.position.x, self.goal.start.pose.position.y, self.goal.start.pose.position.z, self.goal.start.pose.orientation.x, self.goal.start.pose.orientation.y, self.goal.start.pose.orientation.z, self.goal.start.pose.orientation.w, self.goal.goal_id, self.goal.goal.header.stamp.sec, self.goal.goal.header.stamp.nanosec, self.goal.goal.header.frame_id, self.goal.goal.pose.position.x, self.goal.goal.pose.position.y, self.goal.goal.pose.position.z, self.goal.goal.pose.orientation.x, self.goal.goal.pose.orientation.y, self.goal.goal.pose.orientation.z, self.goal.goal.pose.orientation.w, self.goal.use_start, self.goal.use_poses]
+        let v: list[any] = [
+            self.goal_id.uuid,
+            self.goal.start_id,
+            self.goal.start.header.stamp.sec,
+            self.goal.start.header.stamp.nanosec,
+            self.goal.start.header.frame_id,
+            self.goal.start.pose.position.x,
+            self.goal.start.pose.position.y,
+            self.goal.start.pose.position.z,
+            self.goal.start.pose.orientation.x,
+            self.goal.start.pose.orientation.y,
+            self.goal.start.pose.orientation.z,
+            self.goal.start.pose.orientation.w,
+            self.goal.goal_id,
+            self.goal.goal.header.stamp.sec,
+            self.goal.goal.header.stamp.nanosec,
+            self.goal.goal.header.frame_id,
+            self.goal.goal.pose.position.x,
+            self.goal.goal.pose.position.y,
+            self.goal.goal.pose.position.z,
+            self.goal.goal.pose.orientation.x,
+            self.goal.goal.pose.orientation.y,
+            self.goal.goal.pose.orientation.z,
+            self.goal.goal.pose.orientation.w,
+            self.goal.use_start,
+            self.goal.use_poses,
+        ]
         return _pack(1, "16BHiISdddddddHiISddddddd??", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.goal_id.uuid, self.goal.start_id, self.goal.start.header.stamp.sec, self.goal.start.header.stamp.nanosec, self.goal.start.header.frame_id, self.goal.start.pose.position.x, self.goal.start.pose.position.y, self.goal.start.pose.position.z, self.goal.start.pose.orientation.x, self.goal.start.pose.orientation.y, self.goal.start.pose.orientation.z, self.goal.start.pose.orientation.w, self.goal.goal_id, self.goal.goal.header.stamp.sec, self.goal.goal.header.stamp.nanosec, self.goal.goal.header.frame_id, self.goal.goal.pose.position.x, self.goal.goal.pose.position.y, self.goal.goal.pose.position.z, self.goal.goal.pose.orientation.x, self.goal.goal.pose.orientation.y, self.goal.goal.pose.orientation.z, self.goal.goal.pose.orientation.w, self.goal.use_start, self.goal.use_poses]
+        let v: list[any] = [
+            self.goal_id.uuid,
+            self.goal.start_id,
+            self.goal.start.header.stamp.sec,
+            self.goal.start.header.stamp.nanosec,
+            self.goal.start.header.frame_id,
+            self.goal.start.pose.position.x,
+            self.goal.start.pose.position.y,
+            self.goal.start.pose.position.z,
+            self.goal.start.pose.orientation.x,
+            self.goal.start.pose.orientation.y,
+            self.goal.start.pose.orientation.z,
+            self.goal.start.pose.orientation.w,
+            self.goal.goal_id,
+            self.goal.goal.header.stamp.sec,
+            self.goal.goal.header.stamp.nanosec,
+            self.goal.goal.header.frame_id,
+            self.goal.goal.pose.position.x,
+            self.goal.goal.pose.position.y,
+            self.goal.goal.pose.position.z,
+            self.goal.goal.pose.orientation.x,
+            self.goal.goal.pose.orientation.y,
+            self.goal.goal.pose.orientation.z,
+            self.goal.goal.pose.orientation.w,
+            self.goal.use_start,
+            self.goal.use_poses,
+        ]
         return _pack(0, "16BHiISdddddddHiISddddddd??", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.goal_id.uuid, self.goal.start_id, self.goal.start.header.stamp.sec, self.goal.start.header.stamp.nanosec, self.goal.start.header.frame_id, self.goal.start.pose.position.x, self.goal.start.pose.position.y, self.goal.start.pose.position.z, self.goal.start.pose.orientation.x, self.goal.start.pose.orientation.y, self.goal.start.pose.orientation.z, self.goal.start.pose.orientation.w, self.goal.goal_id, self.goal.goal.header.stamp.sec, self.goal.goal.header.stamp.nanosec, self.goal.goal.header.frame_id, self.goal.goal.pose.position.x, self.goal.goal.pose.position.y, self.goal.goal.pose.position.z, self.goal.goal.pose.orientation.x, self.goal.goal.pose.orientation.y, self.goal.goal.pose.orientation.z, self.goal.goal.pose.orientation.w, self.goal.use_start, self.goal.use_poses]
+        let v1: list[any] = [
+            self.goal_id.uuid,
+            self.goal.start_id,
+            self.goal.start.header.stamp.sec,
+            self.goal.start.header.stamp.nanosec,
+            self.goal.start.header.frame_id,
+            self.goal.start.pose.position.x,
+            self.goal.start.pose.position.y,
+            self.goal.start.pose.position.z,
+            self.goal.start.pose.orientation.x,
+            self.goal.start.pose.orientation.y,
+            self.goal.start.pose.orientation.z,
+            self.goal.start.pose.orientation.w,
+            self.goal.goal_id,
+            self.goal.goal.header.stamp.sec,
+            self.goal.goal.header.stamp.nanosec,
+            self.goal.goal.header.frame_id,
+            self.goal.goal.pose.position.x,
+            self.goal.goal.pose.position.y,
+            self.goal.goal.pose.position.z,
+            self.goal.goal.pose.orientation.x,
+            self.goal.goal.pose.orientation.y,
+            self.goal.goal.pose.orientation.z,
+            self.goal.goal.pose.orientation.w,
+            self.goal.use_start,
+            self.goal.use_poses,
+        ]
         _wpack("16BHiISdddddddHiISddddddd??", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> ComputeAndTrackRoute_SendGoal_Request {
         let r0 = _unpack("16BHiISdddddddHiISddddddd??", data, 4, 1)
-        return ComputeAndTrackRoute_SendGoal_Request(UUID(r0[0]), ComputeAndTrackRoute_Goal(r0[1], PoseStamped(Header(Time(r0[2], r0[3]), r0[4]), Pose(Point(r0[5], r0[6], r0[7]), Quaternion(r0[8], r0[9], r0[10], r0[11]))), r0[12], PoseStamped(Header(Time(r0[13], r0[14]), r0[15]), Pose(Point(r0[16], r0[17], r0[18]), Quaternion(r0[19], r0[20], r0[21], r0[22]))), r0[23], r0[24]))
+        return ComputeAndTrackRoute_SendGoal_Request(
+            UUID(r0[0]),
+            ComputeAndTrackRoute_Goal(
+                r0[1],
+                PoseStamped(
+                    Header(Time(r0[2], r0[3]), r0[4]),
+                    Pose(
+                        Point(r0[5], r0[6], r0[7]),
+                        Quaternion(r0[8], r0[9], r0[10], r0[11])
+                    )
+                ),
+                r0[12],
+                PoseStamped(
+                    Header(Time(r0[13], r0[14]), r0[15]),
+                    Pose(
+                        Point(r0[16], r0[17], r0[18]),
+                        Quaternion(r0[19], r0[20], r0[21], r0[22])
+                    )
+                ),
+                r0[23],
+                r0[24]
+            )
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> ComputeAndTrackRoute_SendGoal_Request {
         let r0 = _unpack("16BHiISdddddddHiISddddddd??", data, 0, 0)
-        return ComputeAndTrackRoute_SendGoal_Request(UUID(r0[0]), ComputeAndTrackRoute_Goal(r0[1], PoseStamped(Header(Time(r0[2], r0[3]), r0[4]), Pose(Point(r0[5], r0[6], r0[7]), Quaternion(r0[8], r0[9], r0[10], r0[11]))), r0[12], PoseStamped(Header(Time(r0[13], r0[14]), r0[15]), Pose(Point(r0[16], r0[17], r0[18]), Quaternion(r0[19], r0[20], r0[21], r0[22]))), r0[23], r0[24]))
+        return ComputeAndTrackRoute_SendGoal_Request(
+            UUID(r0[0]),
+            ComputeAndTrackRoute_Goal(
+                r0[1],
+                PoseStamped(
+                    Header(Time(r0[2], r0[3]), r0[4]),
+                    Pose(
+                        Point(r0[5], r0[6], r0[7]),
+                        Quaternion(r0[8], r0[9], r0[10], r0[11])
+                    )
+                ),
+                r0[12],
+                PoseStamped(
+                    Header(Time(r0[13], r0[14]), r0[15]),
+                    Pose(
+                        Point(r0[16], r0[17], r0[18]),
+                        Quaternion(r0[19], r0[20], r0[21], r0[22])
+                    )
+                ),
+                r0[23],
+                r0[24]
+            )
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
-    pub static fn wire_get(b: bytes, p: int, m: int) -> (ComputeAndTrackRoute_SendGoal_Request, int) {
+    pub static fn wire_get(
+        b: bytes,
+        p: int,
+        m: int
+    ) -> (ComputeAndTrackRoute_SendGoal_Request, int) {
         var pos = p
         let r0 = _unpack("16BHiISdddddddHiISddddddd??", b, pos, m)
         pos = r0[25]
-        return (ComputeAndTrackRoute_SendGoal_Request(UUID(r0[0]), ComputeAndTrackRoute_Goal(r0[1], PoseStamped(Header(Time(r0[2], r0[3]), r0[4]), Pose(Point(r0[5], r0[6], r0[7]), Quaternion(r0[8], r0[9], r0[10], r0[11]))), r0[12], PoseStamped(Header(Time(r0[13], r0[14]), r0[15]), Pose(Point(r0[16], r0[17], r0[18]), Quaternion(r0[19], r0[20], r0[21], r0[22]))), r0[23], r0[24])), pos)
+        return (
+            ComputeAndTrackRoute_SendGoal_Request(
+                UUID(r0[0]),
+                ComputeAndTrackRoute_Goal(
+                    r0[1],
+                    PoseStamped(
+                        Header(Time(r0[2], r0[3]), r0[4]),
+                        Pose(
+                            Point(r0[5], r0[6], r0[7]),
+                            Quaternion(r0[8], r0[9], r0[10], r0[11])
+                        )
+                    ),
+                    r0[12],
+                    PoseStamped(
+                        Header(Time(r0[13], r0[14]), r0[15]),
+                        Pose(
+                            Point(r0[16], r0[17], r0[18]),
+                            Quaternion(r0[19], r0[20], r0[21], r0[22])
+                        )
+                    ),
+                    r0[23],
+                    r0[24]
+                )
+            ),
+            pos
+        )
     }
 }
 
@@ -2274,17 +2881,14 @@ pub class ComputeAndTrackRoute_SendGoal_Response {
     pub static let NATIVE_SIZE: int = 9
     pub var accepted: bool
     pub var stamp: Time
-    fn init(
-        self,
-        accepted: bool = false,
-        stamp: Time? = null,
-    ) {
+
+    fn init(self, accepted: bool = false, stamp: Time? = null) {
         self.accepted = accepted
         self.stamp = stamp ?? Time()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputeAndTrackRoute_SendGoal_Response) { return false }
+        if not other is ComputeAndTrackRoute_SendGoal_Response { return false }
         return self.accepted == other.accepted and self.stamp == other.stamp
     }
 
@@ -2323,7 +2927,11 @@ pub class ComputeAndTrackRoute_SendGoal_Response {
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
-    pub static fn wire_get(b: bytes, p: int, m: int) -> (ComputeAndTrackRoute_SendGoal_Response, int) {
+    pub static fn wire_get(
+        b: bytes,
+        p: int,
+        m: int
+    ) -> (ComputeAndTrackRoute_SendGoal_Response, int) {
         var pos = p
         let r0 = _unpack("?iI", b, pos, m)
         pos = r0[3]
@@ -2339,11 +2947,12 @@ pub class ComputeAndTrackRoute_SendGoal_Event {
     pub var info: ServiceEventInfo
     pub var request: list[ComputeAndTrackRoute_SendGoal_Request]
     pub var response: list[ComputeAndTrackRoute_SendGoal_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[ComputeAndTrackRoute_SendGoal_Request]? = null,
-        response: list[ComputeAndTrackRoute_SendGoal_Response]? = null,
+        response: list[ComputeAndTrackRoute_SendGoal_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -2351,8 +2960,10 @@ pub class ComputeAndTrackRoute_SendGoal_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputeAndTrackRoute_SendGoal_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is ComputeAndTrackRoute_SendGoal_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -2375,17 +2986,27 @@ pub class ComputeAndTrackRoute_SendGoal_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/ComputeAndTrackRoute_SendGoal_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/ComputeAndTrackRoute_SendGoal_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/ComputeAndTrackRoute_SendGoal_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/ComputeAndTrackRoute_SendGoal_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -2424,7 +3045,14 @@ pub class ComputeAndTrackRoute_SendGoal_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (ComputeAndTrackRoute_SendGoal_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            ComputeAndTrackRoute_SendGoal_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -2434,10 +3062,11 @@ pub class ComputePathThroughPoses_Feedback {
     pub static let FIELDS: str = "structure_needs_at_least_one_member:3:0:0:"
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputePathThroughPoses_Feedback) { return false }
+        if not other is ComputePathThroughPoses_Feedback { return false }
         return true
     }
 
@@ -2489,17 +3118,14 @@ pub class ComputePathThroughPoses_FeedbackMessage {
     pub static let NATIVE_SIZE: int = 17
     pub var goal_id: UUID
     pub var feedback: ComputePathThroughPoses_Feedback
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        feedback: ComputePathThroughPoses_Feedback? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, feedback: ComputePathThroughPoses_Feedback? = null) {
         self.goal_id = goal_id ?? UUID()
         self.feedback = feedback ?? ComputePathThroughPoses_Feedback()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputePathThroughPoses_FeedbackMessage) { return false }
+        if not other is ComputePathThroughPoses_FeedbackMessage { return false }
         return self.goal_id == other.goal_id and self.feedback == other.feedback
     }
 
@@ -2528,21 +3154,37 @@ pub class ComputePathThroughPoses_FeedbackMessage {
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> ComputePathThroughPoses_FeedbackMessage {
         let r0 = _unpack("16Bx", data, 4, 1)
-        return ComputePathThroughPoses_FeedbackMessage(UUID(r0[0]), ComputePathThroughPoses_Feedback())
+        return ComputePathThroughPoses_FeedbackMessage(
+            UUID(r0[0]),
+            ComputePathThroughPoses_Feedback()
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> ComputePathThroughPoses_FeedbackMessage {
         let r0 = _unpack("16Bx", data, 0, 0)
-        return ComputePathThroughPoses_FeedbackMessage(UUID(r0[0]), ComputePathThroughPoses_Feedback())
+        return ComputePathThroughPoses_FeedbackMessage(
+            UUID(r0[0]),
+            ComputePathThroughPoses_Feedback()
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
-    pub static fn wire_get(b: bytes, p: int, m: int) -> (ComputePathThroughPoses_FeedbackMessage, int) {
+    pub static fn wire_get(
+        b: bytes,
+        p: int,
+        m: int
+    ) -> (ComputePathThroughPoses_FeedbackMessage, int) {
         var pos = p
         let r0 = _unpack("16Bx", b, pos, m)
         pos = r0[1]
-        return (ComputePathThroughPoses_FeedbackMessage(UUID(r0[0]), ComputePathThroughPoses_Feedback()), pos)
+        return (
+            ComputePathThroughPoses_FeedbackMessage(
+                UUID(r0[0]),
+                ComputePathThroughPoses_Feedback()
+            ),
+            pos
+        )
     }
 }
 
@@ -2553,15 +3195,13 @@ pub class ComputePathThroughPoses_GetResult_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 16
     pub var goal_id: UUID
-    fn init(
-        self,
-        goal_id: UUID? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null) {
         self.goal_id = goal_id ?? UUID()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputePathThroughPoses_GetResult_Request) { return false }
+        if not other is ComputePathThroughPoses_GetResult_Request { return false }
         return self.goal_id == other.goal_id
     }
 
@@ -2600,7 +3240,11 @@ pub class ComputePathThroughPoses_GetResult_Request {
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
-    pub static fn wire_get(b: bytes, p: int, m: int) -> (ComputePathThroughPoses_GetResult_Request, int) {
+    pub static fn wire_get(
+        b: bytes,
+        p: int,
+        m: int
+    ) -> (ComputePathThroughPoses_GetResult_Request, int) {
         var pos = p
         let r0 = _unpack("16B", b, pos, m)
         pos = r0[1]
@@ -2628,12 +3272,13 @@ pub class ComputePathThroughPoses_Result {
     pub var planning_time: Duration
     pub var error_code: int
     pub var error_msg: str
+
     fn init(
         self,
         path: Path? = null,
         planning_time: Duration? = null,
         error_code: int = 0,
-        error_msg: str = "",
+        error_msg: str = ""
     ) {
         self.path = path ?? Path()
         self.planning_time = planning_time ?? Duration()
@@ -2642,8 +3287,11 @@ pub class ComputePathThroughPoses_Result {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputePathThroughPoses_Result) { return false }
-        return self.path == other.path and self.planning_time == other.planning_time and self.error_code == other.error_code and self.error_msg == other.error_msg
+        if not other is ComputePathThroughPoses_Result { return false }
+        return self.path == other.path and
+            self.planning_time == other.planning_time and
+            self.error_code == other.error_code and
+            self.error_msg == other.error_msg
     }
 
     fn __repr__(self) -> str {
@@ -2667,7 +3315,12 @@ pub class ComputePathThroughPoses_Result {
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
         self.path.wire_put()
-        let v1: list[any] = [self.planning_time.sec, self.planning_time.nanosec, self.error_code, self.error_msg]
+        let v1: list[any] = [
+            self.planning_time.sec,
+            self.planning_time.nanosec,
+            self.error_code,
+            self.error_msg,
+        ]
         _wpack("iIHS", v1)
     }
 
@@ -2699,17 +3352,14 @@ pub class ComputePathThroughPoses_GetResult_Response {
     pub static let PLAIN: bool = false
     pub var status: int
     pub var result: ComputePathThroughPoses_Result
-    fn init(
-        self,
-        status: int = 0,
-        result: ComputePathThroughPoses_Result? = null,
-    ) {
+
+    fn init(self, status: int = 0, result: ComputePathThroughPoses_Result? = null) {
         self.status = status
         self.result = result ?? ComputePathThroughPoses_Result()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputePathThroughPoses_GetResult_Response) { return false }
+        if not other is ComputePathThroughPoses_GetResult_Response { return false }
         return self.status == other.status and self.result == other.result
     }
 
@@ -2749,7 +3399,11 @@ pub class ComputePathThroughPoses_GetResult_Response {
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
-    pub static fn wire_get(b: bytes, p: int, m: int) -> (ComputePathThroughPoses_GetResult_Response, int) {
+    pub static fn wire_get(
+        b: bytes,
+        p: int,
+        m: int
+    ) -> (ComputePathThroughPoses_GetResult_Response, int) {
         var pos = p
         let r0 = _unpack("b", b, pos, m)
         pos = r0[1]
@@ -2767,11 +3421,12 @@ pub class ComputePathThroughPoses_GetResult_Event {
     pub var info: ServiceEventInfo
     pub var request: list[ComputePathThroughPoses_GetResult_Request]
     pub var response: list[ComputePathThroughPoses_GetResult_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[ComputePathThroughPoses_GetResult_Request]? = null,
-        response: list[ComputePathThroughPoses_GetResult_Response]? = null,
+        response: list[ComputePathThroughPoses_GetResult_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -2779,8 +3434,10 @@ pub class ComputePathThroughPoses_GetResult_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputePathThroughPoses_GetResult_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is ComputePathThroughPoses_GetResult_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -2803,17 +3460,27 @@ pub class ComputePathThroughPoses_GetResult_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/ComputePathThroughPoses_GetResult_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/ComputePathThroughPoses_GetResult_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/ComputePathThroughPoses_GetResult_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/ComputePathThroughPoses_GetResult_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -2832,7 +3499,11 @@ pub class ComputePathThroughPoses_GetResult_Event {
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
-    pub static fn wire_get(b: bytes, p: int, m: int) -> (ComputePathThroughPoses_GetResult_Event, int) {
+    pub static fn wire_get(
+        b: bytes,
+        p: int,
+        m: int
+    ) -> (ComputePathThroughPoses_GetResult_Event, int) {
         var pos = p
         let r0 = _unpack("BiI16Bq", b, pos, m)
         pos = r0[5]
@@ -2852,7 +3523,14 @@ pub class ComputePathThroughPoses_GetResult_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (ComputePathThroughPoses_GetResult_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            ComputePathThroughPoses_GetResult_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -2865,12 +3543,13 @@ pub class ComputePathThroughPoses_Goal {
     pub var start: PoseStamped
     pub var planner_id: str
     pub var use_start: bool
+
     fn init(
         self,
         goals: list[PoseStamped]? = null,
         start: PoseStamped? = null,
         planner_id: str = "",
-        use_start: bool = false,
+        use_start: bool = false
     ) {
         self.goals = goals ?? []
         self.start = start ?? PoseStamped()
@@ -2879,8 +3558,11 @@ pub class ComputePathThroughPoses_Goal {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputePathThroughPoses_Goal) { return false }
-        return self.goals == other.goals and self.start == other.start and self.planner_id == other.planner_id and self.use_start == other.use_start
+        if not other is ComputePathThroughPoses_Goal { return false }
+        return self.goals == other.goals and
+            self.start == other.start and
+            self.planner_id == other.planner_id and
+            self.use_start == other.use_start
     }
 
     fn __repr__(self) -> str {
@@ -2907,7 +3589,20 @@ pub class ComputePathThroughPoses_Goal {
         for item in self.goals {
             item.wire_put()
         }
-        let v1: list[any] = [self.start.header.stamp.sec, self.start.header.stamp.nanosec, self.start.header.frame_id, self.start.pose.position.x, self.start.pose.position.y, self.start.pose.position.z, self.start.pose.orientation.x, self.start.pose.orientation.y, self.start.pose.orientation.z, self.start.pose.orientation.w, self.planner_id, self.use_start]
+        let v1: list[any] = [
+            self.start.header.stamp.sec,
+            self.start.header.stamp.nanosec,
+            self.start.header.frame_id,
+            self.start.pose.position.x,
+            self.start.pose.position.y,
+            self.start.pose.position.z,
+            self.start.pose.orientation.x,
+            self.start.pose.orientation.y,
+            self.start.pose.orientation.z,
+            self.start.pose.orientation.w,
+            self.planner_id,
+            self.use_start,
+        ]
         _wpack("iISdddddddS?", v1)
     }
 
@@ -2934,7 +3629,18 @@ pub class ComputePathThroughPoses_Goal {
         }
         let r0 = _unpack("iISdddddddS?", b, pos, m)
         pos = r0[12]
-        return (ComputePathThroughPoses_Goal(a1, PoseStamped(Header(Time(r0[0], r0[1]), r0[2]), Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))), r0[10], r0[11]), pos)
+        return (
+            ComputePathThroughPoses_Goal(
+                a1,
+                PoseStamped(
+                    Header(Time(r0[0], r0[1]), r0[2]),
+                    Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))
+                ),
+                r0[10],
+                r0[11]
+            ),
+            pos
+        )
     }
 }
 
@@ -2945,17 +3651,14 @@ pub class ComputePathThroughPoses_SendGoal_Request {
     pub static let PLAIN: bool = false
     pub var goal_id: UUID
     pub var goal: ComputePathThroughPoses_Goal
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        goal: ComputePathThroughPoses_Goal? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, goal: ComputePathThroughPoses_Goal? = null) {
         self.goal_id = goal_id ?? UUID()
         self.goal = goal ?? ComputePathThroughPoses_Goal()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputePathThroughPoses_SendGoal_Request) { return false }
+        if not other is ComputePathThroughPoses_SendGoal_Request { return false }
         return self.goal_id == other.goal_id and self.goal == other.goal
     }
 
@@ -2995,7 +3698,11 @@ pub class ComputePathThroughPoses_SendGoal_Request {
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
-    pub static fn wire_get(b: bytes, p: int, m: int) -> (ComputePathThroughPoses_SendGoal_Request, int) {
+    pub static fn wire_get(
+        b: bytes,
+        p: int,
+        m: int
+    ) -> (ComputePathThroughPoses_SendGoal_Request, int) {
         var pos = p
         let r0 = _unpack("16B", b, pos, m)
         pos = r0[1]
@@ -3013,17 +3720,14 @@ pub class ComputePathThroughPoses_SendGoal_Response {
     pub static let NATIVE_SIZE: int = 9
     pub var accepted: bool
     pub var stamp: Time
-    fn init(
-        self,
-        accepted: bool = false,
-        stamp: Time? = null,
-    ) {
+
+    fn init(self, accepted: bool = false, stamp: Time? = null) {
         self.accepted = accepted
         self.stamp = stamp ?? Time()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputePathThroughPoses_SendGoal_Response) { return false }
+        if not other is ComputePathThroughPoses_SendGoal_Response { return false }
         return self.accepted == other.accepted and self.stamp == other.stamp
     }
 
@@ -3062,7 +3766,11 @@ pub class ComputePathThroughPoses_SendGoal_Response {
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
-    pub static fn wire_get(b: bytes, p: int, m: int) -> (ComputePathThroughPoses_SendGoal_Response, int) {
+    pub static fn wire_get(
+        b: bytes,
+        p: int,
+        m: int
+    ) -> (ComputePathThroughPoses_SendGoal_Response, int) {
         var pos = p
         let r0 = _unpack("?iI", b, pos, m)
         pos = r0[3]
@@ -3078,11 +3786,12 @@ pub class ComputePathThroughPoses_SendGoal_Event {
     pub var info: ServiceEventInfo
     pub var request: list[ComputePathThroughPoses_SendGoal_Request]
     pub var response: list[ComputePathThroughPoses_SendGoal_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[ComputePathThroughPoses_SendGoal_Request]? = null,
-        response: list[ComputePathThroughPoses_SendGoal_Response]? = null,
+        response: list[ComputePathThroughPoses_SendGoal_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -3090,8 +3799,10 @@ pub class ComputePathThroughPoses_SendGoal_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputePathThroughPoses_SendGoal_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is ComputePathThroughPoses_SendGoal_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -3114,17 +3825,27 @@ pub class ComputePathThroughPoses_SendGoal_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/ComputePathThroughPoses_SendGoal_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/ComputePathThroughPoses_SendGoal_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/ComputePathThroughPoses_SendGoal_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/ComputePathThroughPoses_SendGoal_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -3143,7 +3864,11 @@ pub class ComputePathThroughPoses_SendGoal_Event {
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
-    pub static fn wire_get(b: bytes, p: int, m: int) -> (ComputePathThroughPoses_SendGoal_Event, int) {
+    pub static fn wire_get(
+        b: bytes,
+        p: int,
+        m: int
+    ) -> (ComputePathThroughPoses_SendGoal_Event, int) {
         var pos = p
         let r0 = _unpack("BiI16Bq", b, pos, m)
         pos = r0[5]
@@ -3163,7 +3888,14 @@ pub class ComputePathThroughPoses_SendGoal_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (ComputePathThroughPoses_SendGoal_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            ComputePathThroughPoses_SendGoal_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -3173,10 +3905,11 @@ pub class ComputePathToPose_Feedback {
     pub static let FIELDS: str = "structure_needs_at_least_one_member:3:0:0:"
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputePathToPose_Feedback) { return false }
+        if not other is ComputePathToPose_Feedback { return false }
         return true
     }
 
@@ -3228,17 +3961,14 @@ pub class ComputePathToPose_FeedbackMessage {
     pub static let NATIVE_SIZE: int = 17
     pub var goal_id: UUID
     pub var feedback: ComputePathToPose_Feedback
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        feedback: ComputePathToPose_Feedback? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, feedback: ComputePathToPose_Feedback? = null) {
         self.goal_id = goal_id ?? UUID()
         self.feedback = feedback ?? ComputePathToPose_Feedback()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputePathToPose_FeedbackMessage) { return false }
+        if not other is ComputePathToPose_FeedbackMessage { return false }
         return self.goal_id == other.goal_id and self.feedback == other.feedback
     }
 
@@ -3292,15 +4022,13 @@ pub class ComputePathToPose_GetResult_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 16
     pub var goal_id: UUID
-    fn init(
-        self,
-        goal_id: UUID? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null) {
         self.goal_id = goal_id ?? UUID()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputePathToPose_GetResult_Request) { return false }
+        if not other is ComputePathToPose_GetResult_Request { return false }
         return self.goal_id == other.goal_id
     }
 
@@ -3366,12 +4094,13 @@ pub class ComputePathToPose_Result {
     pub var planning_time: Duration
     pub var error_code: int
     pub var error_msg: str
+
     fn init(
         self,
         path: Path? = null,
         planning_time: Duration? = null,
         error_code: int = 0,
-        error_msg: str = "",
+        error_msg: str = ""
     ) {
         self.path = path ?? Path()
         self.planning_time = planning_time ?? Duration()
@@ -3380,8 +4109,11 @@ pub class ComputePathToPose_Result {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputePathToPose_Result) { return false }
-        return self.path == other.path and self.planning_time == other.planning_time and self.error_code == other.error_code and self.error_msg == other.error_msg
+        if not other is ComputePathToPose_Result { return false }
+        return self.path == other.path and
+            self.planning_time == other.planning_time and
+            self.error_code == other.error_code and
+            self.error_msg == other.error_msg
     }
 
     fn __repr__(self) -> str {
@@ -3405,7 +4137,12 @@ pub class ComputePathToPose_Result {
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
         self.path.wire_put()
-        let v1: list[any] = [self.planning_time.sec, self.planning_time.nanosec, self.error_code, self.error_msg]
+        let v1: list[any] = [
+            self.planning_time.sec,
+            self.planning_time.nanosec,
+            self.error_code,
+            self.error_msg,
+        ]
         _wpack("iIHS", v1)
     }
 
@@ -3437,17 +4174,14 @@ pub class ComputePathToPose_GetResult_Response {
     pub static let PLAIN: bool = false
     pub var status: int
     pub var result: ComputePathToPose_Result
-    fn init(
-        self,
-        status: int = 0,
-        result: ComputePathToPose_Result? = null,
-    ) {
+
+    fn init(self, status: int = 0, result: ComputePathToPose_Result? = null) {
         self.status = status
         self.result = result ?? ComputePathToPose_Result()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputePathToPose_GetResult_Response) { return false }
+        if not other is ComputePathToPose_GetResult_Response { return false }
         return self.status == other.status and self.result == other.result
     }
 
@@ -3487,7 +4221,11 @@ pub class ComputePathToPose_GetResult_Response {
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
-    pub static fn wire_get(b: bytes, p: int, m: int) -> (ComputePathToPose_GetResult_Response, int) {
+    pub static fn wire_get(
+        b: bytes,
+        p: int,
+        m: int
+    ) -> (ComputePathToPose_GetResult_Response, int) {
         var pos = p
         let r0 = _unpack("b", b, pos, m)
         pos = r0[1]
@@ -3505,11 +4243,12 @@ pub class ComputePathToPose_GetResult_Event {
     pub var info: ServiceEventInfo
     pub var request: list[ComputePathToPose_GetResult_Request]
     pub var response: list[ComputePathToPose_GetResult_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[ComputePathToPose_GetResult_Request]? = null,
-        response: list[ComputePathToPose_GetResult_Response]? = null,
+        response: list[ComputePathToPose_GetResult_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -3517,8 +4256,10 @@ pub class ComputePathToPose_GetResult_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputePathToPose_GetResult_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is ComputePathToPose_GetResult_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -3541,17 +4282,27 @@ pub class ComputePathToPose_GetResult_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/ComputePathToPose_GetResult_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/ComputePathToPose_GetResult_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/ComputePathToPose_GetResult_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/ComputePathToPose_GetResult_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -3590,7 +4341,14 @@ pub class ComputePathToPose_GetResult_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (ComputePathToPose_GetResult_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            ComputePathToPose_GetResult_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -3603,12 +4361,13 @@ pub class ComputePathToPose_Goal {
     pub var start: PoseStamped
     pub var planner_id: str
     pub var use_start: bool
+
     fn init(
         self,
         goal: PoseStamped? = null,
         start: PoseStamped? = null,
         planner_id: str = "",
-        use_start: bool = false,
+        use_start: bool = false
     ) {
         self.goal = goal ?? PoseStamped()
         self.start = start ?? PoseStamped()
@@ -3617,8 +4376,11 @@ pub class ComputePathToPose_Goal {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputePathToPose_Goal) { return false }
-        return self.goal == other.goal and self.start == other.start and self.planner_id == other.planner_id and self.use_start == other.use_start
+        if not other is ComputePathToPose_Goal { return false }
+        return self.goal == other.goal and
+            self.start == other.start and
+            self.planner_id == other.planner_id and
+            self.use_start == other.use_start
     }
 
     fn __repr__(self) -> str {
@@ -3627,32 +4389,129 @@ pub class ComputePathToPose_Goal {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.goal.header.stamp.sec, self.goal.header.stamp.nanosec, self.goal.header.frame_id, self.goal.pose.position.x, self.goal.pose.position.y, self.goal.pose.position.z, self.goal.pose.orientation.x, self.goal.pose.orientation.y, self.goal.pose.orientation.z, self.goal.pose.orientation.w, self.start.header.stamp.sec, self.start.header.stamp.nanosec, self.start.header.frame_id, self.start.pose.position.x, self.start.pose.position.y, self.start.pose.position.z, self.start.pose.orientation.x, self.start.pose.orientation.y, self.start.pose.orientation.z, self.start.pose.orientation.w, self.planner_id, self.use_start]
+        let v: list[any] = [
+            self.goal.header.stamp.sec,
+            self.goal.header.stamp.nanosec,
+            self.goal.header.frame_id,
+            self.goal.pose.position.x,
+            self.goal.pose.position.y,
+            self.goal.pose.position.z,
+            self.goal.pose.orientation.x,
+            self.goal.pose.orientation.y,
+            self.goal.pose.orientation.z,
+            self.goal.pose.orientation.w,
+            self.start.header.stamp.sec,
+            self.start.header.stamp.nanosec,
+            self.start.header.frame_id,
+            self.start.pose.position.x,
+            self.start.pose.position.y,
+            self.start.pose.position.z,
+            self.start.pose.orientation.x,
+            self.start.pose.orientation.y,
+            self.start.pose.orientation.z,
+            self.start.pose.orientation.w,
+            self.planner_id,
+            self.use_start,
+        ]
         return _pack(1, "iISdddddddiISdddddddS?", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.goal.header.stamp.sec, self.goal.header.stamp.nanosec, self.goal.header.frame_id, self.goal.pose.position.x, self.goal.pose.position.y, self.goal.pose.position.z, self.goal.pose.orientation.x, self.goal.pose.orientation.y, self.goal.pose.orientation.z, self.goal.pose.orientation.w, self.start.header.stamp.sec, self.start.header.stamp.nanosec, self.start.header.frame_id, self.start.pose.position.x, self.start.pose.position.y, self.start.pose.position.z, self.start.pose.orientation.x, self.start.pose.orientation.y, self.start.pose.orientation.z, self.start.pose.orientation.w, self.planner_id, self.use_start]
+        let v: list[any] = [
+            self.goal.header.stamp.sec,
+            self.goal.header.stamp.nanosec,
+            self.goal.header.frame_id,
+            self.goal.pose.position.x,
+            self.goal.pose.position.y,
+            self.goal.pose.position.z,
+            self.goal.pose.orientation.x,
+            self.goal.pose.orientation.y,
+            self.goal.pose.orientation.z,
+            self.goal.pose.orientation.w,
+            self.start.header.stamp.sec,
+            self.start.header.stamp.nanosec,
+            self.start.header.frame_id,
+            self.start.pose.position.x,
+            self.start.pose.position.y,
+            self.start.pose.position.z,
+            self.start.pose.orientation.x,
+            self.start.pose.orientation.y,
+            self.start.pose.orientation.z,
+            self.start.pose.orientation.w,
+            self.planner_id,
+            self.use_start,
+        ]
         return _pack(0, "iISdddddddiISdddddddS?", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.goal.header.stamp.sec, self.goal.header.stamp.nanosec, self.goal.header.frame_id, self.goal.pose.position.x, self.goal.pose.position.y, self.goal.pose.position.z, self.goal.pose.orientation.x, self.goal.pose.orientation.y, self.goal.pose.orientation.z, self.goal.pose.orientation.w, self.start.header.stamp.sec, self.start.header.stamp.nanosec, self.start.header.frame_id, self.start.pose.position.x, self.start.pose.position.y, self.start.pose.position.z, self.start.pose.orientation.x, self.start.pose.orientation.y, self.start.pose.orientation.z, self.start.pose.orientation.w, self.planner_id, self.use_start]
+        let v1: list[any] = [
+            self.goal.header.stamp.sec,
+            self.goal.header.stamp.nanosec,
+            self.goal.header.frame_id,
+            self.goal.pose.position.x,
+            self.goal.pose.position.y,
+            self.goal.pose.position.z,
+            self.goal.pose.orientation.x,
+            self.goal.pose.orientation.y,
+            self.goal.pose.orientation.z,
+            self.goal.pose.orientation.w,
+            self.start.header.stamp.sec,
+            self.start.header.stamp.nanosec,
+            self.start.header.frame_id,
+            self.start.pose.position.x,
+            self.start.pose.position.y,
+            self.start.pose.position.z,
+            self.start.pose.orientation.x,
+            self.start.pose.orientation.y,
+            self.start.pose.orientation.z,
+            self.start.pose.orientation.w,
+            self.planner_id,
+            self.use_start,
+        ]
         _wpack("iISdddddddiISdddddddS?", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> ComputePathToPose_Goal {
         let r0 = _unpack("iISdddddddiISdddddddS?", data, 4, 1)
-        return ComputePathToPose_Goal(PoseStamped(Header(Time(r0[0], r0[1]), r0[2]), Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))), PoseStamped(Header(Time(r0[10], r0[11]), r0[12]), Pose(Point(r0[13], r0[14], r0[15]), Quaternion(r0[16], r0[17], r0[18], r0[19]))), r0[20], r0[21])
+        return ComputePathToPose_Goal(
+            PoseStamped(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))
+            ),
+            PoseStamped(
+                Header(Time(r0[10], r0[11]), r0[12]),
+                Pose(
+                    Point(r0[13], r0[14], r0[15]),
+                    Quaternion(r0[16], r0[17], r0[18], r0[19])
+                )
+            ),
+            r0[20],
+            r0[21]
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> ComputePathToPose_Goal {
         let r0 = _unpack("iISdddddddiISdddddddS?", data, 0, 0)
-        return ComputePathToPose_Goal(PoseStamped(Header(Time(r0[0], r0[1]), r0[2]), Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))), PoseStamped(Header(Time(r0[10], r0[11]), r0[12]), Pose(Point(r0[13], r0[14], r0[15]), Quaternion(r0[16], r0[17], r0[18], r0[19]))), r0[20], r0[21])
+        return ComputePathToPose_Goal(
+            PoseStamped(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))
+            ),
+            PoseStamped(
+                Header(Time(r0[10], r0[11]), r0[12]),
+                Pose(
+                    Point(r0[13], r0[14], r0[15]),
+                    Quaternion(r0[16], r0[17], r0[18], r0[19])
+                )
+            ),
+            r0[20],
+            r0[21]
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -3660,7 +4519,24 @@ pub class ComputePathToPose_Goal {
         var pos = p
         let r0 = _unpack("iISdddddddiISdddddddS?", b, pos, m)
         pos = r0[22]
-        return (ComputePathToPose_Goal(PoseStamped(Header(Time(r0[0], r0[1]), r0[2]), Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))), PoseStamped(Header(Time(r0[10], r0[11]), r0[12]), Pose(Point(r0[13], r0[14], r0[15]), Quaternion(r0[16], r0[17], r0[18], r0[19]))), r0[20], r0[21]), pos)
+        return (
+            ComputePathToPose_Goal(
+                PoseStamped(
+                    Header(Time(r0[0], r0[1]), r0[2]),
+                    Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))
+                ),
+                PoseStamped(
+                    Header(Time(r0[10], r0[11]), r0[12]),
+                    Pose(
+                        Point(r0[13], r0[14], r0[15]),
+                        Quaternion(r0[16], r0[17], r0[18], r0[19])
+                    )
+                ),
+                r0[20],
+                r0[21]
+            ),
+            pos
+        )
     }
 }
 
@@ -3671,17 +4547,14 @@ pub class ComputePathToPose_SendGoal_Request {
     pub static let PLAIN: bool = false
     pub var goal_id: UUID
     pub var goal: ComputePathToPose_Goal
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        goal: ComputePathToPose_Goal? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, goal: ComputePathToPose_Goal? = null) {
         self.goal_id = goal_id ?? UUID()
         self.goal = goal ?? ComputePathToPose_Goal()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputePathToPose_SendGoal_Request) { return false }
+        if not other is ComputePathToPose_SendGoal_Request { return false }
         return self.goal_id == other.goal_id and self.goal == other.goal
     }
 
@@ -3691,32 +4564,138 @@ pub class ComputePathToPose_SendGoal_Request {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.goal_id.uuid, self.goal.goal.header.stamp.sec, self.goal.goal.header.stamp.nanosec, self.goal.goal.header.frame_id, self.goal.goal.pose.position.x, self.goal.goal.pose.position.y, self.goal.goal.pose.position.z, self.goal.goal.pose.orientation.x, self.goal.goal.pose.orientation.y, self.goal.goal.pose.orientation.z, self.goal.goal.pose.orientation.w, self.goal.start.header.stamp.sec, self.goal.start.header.stamp.nanosec, self.goal.start.header.frame_id, self.goal.start.pose.position.x, self.goal.start.pose.position.y, self.goal.start.pose.position.z, self.goal.start.pose.orientation.x, self.goal.start.pose.orientation.y, self.goal.start.pose.orientation.z, self.goal.start.pose.orientation.w, self.goal.planner_id, self.goal.use_start]
+        let v: list[any] = [
+            self.goal_id.uuid,
+            self.goal.goal.header.stamp.sec,
+            self.goal.goal.header.stamp.nanosec,
+            self.goal.goal.header.frame_id,
+            self.goal.goal.pose.position.x,
+            self.goal.goal.pose.position.y,
+            self.goal.goal.pose.position.z,
+            self.goal.goal.pose.orientation.x,
+            self.goal.goal.pose.orientation.y,
+            self.goal.goal.pose.orientation.z,
+            self.goal.goal.pose.orientation.w,
+            self.goal.start.header.stamp.sec,
+            self.goal.start.header.stamp.nanosec,
+            self.goal.start.header.frame_id,
+            self.goal.start.pose.position.x,
+            self.goal.start.pose.position.y,
+            self.goal.start.pose.position.z,
+            self.goal.start.pose.orientation.x,
+            self.goal.start.pose.orientation.y,
+            self.goal.start.pose.orientation.z,
+            self.goal.start.pose.orientation.w,
+            self.goal.planner_id,
+            self.goal.use_start,
+        ]
         return _pack(1, "16BiISdddddddiISdddddddS?", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.goal_id.uuid, self.goal.goal.header.stamp.sec, self.goal.goal.header.stamp.nanosec, self.goal.goal.header.frame_id, self.goal.goal.pose.position.x, self.goal.goal.pose.position.y, self.goal.goal.pose.position.z, self.goal.goal.pose.orientation.x, self.goal.goal.pose.orientation.y, self.goal.goal.pose.orientation.z, self.goal.goal.pose.orientation.w, self.goal.start.header.stamp.sec, self.goal.start.header.stamp.nanosec, self.goal.start.header.frame_id, self.goal.start.pose.position.x, self.goal.start.pose.position.y, self.goal.start.pose.position.z, self.goal.start.pose.orientation.x, self.goal.start.pose.orientation.y, self.goal.start.pose.orientation.z, self.goal.start.pose.orientation.w, self.goal.planner_id, self.goal.use_start]
+        let v: list[any] = [
+            self.goal_id.uuid,
+            self.goal.goal.header.stamp.sec,
+            self.goal.goal.header.stamp.nanosec,
+            self.goal.goal.header.frame_id,
+            self.goal.goal.pose.position.x,
+            self.goal.goal.pose.position.y,
+            self.goal.goal.pose.position.z,
+            self.goal.goal.pose.orientation.x,
+            self.goal.goal.pose.orientation.y,
+            self.goal.goal.pose.orientation.z,
+            self.goal.goal.pose.orientation.w,
+            self.goal.start.header.stamp.sec,
+            self.goal.start.header.stamp.nanosec,
+            self.goal.start.header.frame_id,
+            self.goal.start.pose.position.x,
+            self.goal.start.pose.position.y,
+            self.goal.start.pose.position.z,
+            self.goal.start.pose.orientation.x,
+            self.goal.start.pose.orientation.y,
+            self.goal.start.pose.orientation.z,
+            self.goal.start.pose.orientation.w,
+            self.goal.planner_id,
+            self.goal.use_start,
+        ]
         return _pack(0, "16BiISdddddddiISdddddddS?", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.goal_id.uuid, self.goal.goal.header.stamp.sec, self.goal.goal.header.stamp.nanosec, self.goal.goal.header.frame_id, self.goal.goal.pose.position.x, self.goal.goal.pose.position.y, self.goal.goal.pose.position.z, self.goal.goal.pose.orientation.x, self.goal.goal.pose.orientation.y, self.goal.goal.pose.orientation.z, self.goal.goal.pose.orientation.w, self.goal.start.header.stamp.sec, self.goal.start.header.stamp.nanosec, self.goal.start.header.frame_id, self.goal.start.pose.position.x, self.goal.start.pose.position.y, self.goal.start.pose.position.z, self.goal.start.pose.orientation.x, self.goal.start.pose.orientation.y, self.goal.start.pose.orientation.z, self.goal.start.pose.orientation.w, self.goal.planner_id, self.goal.use_start]
+        let v1: list[any] = [
+            self.goal_id.uuid,
+            self.goal.goal.header.stamp.sec,
+            self.goal.goal.header.stamp.nanosec,
+            self.goal.goal.header.frame_id,
+            self.goal.goal.pose.position.x,
+            self.goal.goal.pose.position.y,
+            self.goal.goal.pose.position.z,
+            self.goal.goal.pose.orientation.x,
+            self.goal.goal.pose.orientation.y,
+            self.goal.goal.pose.orientation.z,
+            self.goal.goal.pose.orientation.w,
+            self.goal.start.header.stamp.sec,
+            self.goal.start.header.stamp.nanosec,
+            self.goal.start.header.frame_id,
+            self.goal.start.pose.position.x,
+            self.goal.start.pose.position.y,
+            self.goal.start.pose.position.z,
+            self.goal.start.pose.orientation.x,
+            self.goal.start.pose.orientation.y,
+            self.goal.start.pose.orientation.z,
+            self.goal.start.pose.orientation.w,
+            self.goal.planner_id,
+            self.goal.use_start,
+        ]
         _wpack("16BiISdddddddiISdddddddS?", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> ComputePathToPose_SendGoal_Request {
         let r0 = _unpack("16BiISdddddddiISdddddddS?", data, 4, 1)
-        return ComputePathToPose_SendGoal_Request(UUID(r0[0]), ComputePathToPose_Goal(PoseStamped(Header(Time(r0[1], r0[2]), r0[3]), Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))), PoseStamped(Header(Time(r0[11], r0[12]), r0[13]), Pose(Point(r0[14], r0[15], r0[16]), Quaternion(r0[17], r0[18], r0[19], r0[20]))), r0[21], r0[22]))
+        return ComputePathToPose_SendGoal_Request(
+            UUID(r0[0]),
+            ComputePathToPose_Goal(
+                PoseStamped(
+                    Header(Time(r0[1], r0[2]), r0[3]),
+                    Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))
+                ),
+                PoseStamped(
+                    Header(Time(r0[11], r0[12]), r0[13]),
+                    Pose(
+                        Point(r0[14], r0[15], r0[16]),
+                        Quaternion(r0[17], r0[18], r0[19], r0[20])
+                    )
+                ),
+                r0[21],
+                r0[22]
+            )
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> ComputePathToPose_SendGoal_Request {
         let r0 = _unpack("16BiISdddddddiISdddddddS?", data, 0, 0)
-        return ComputePathToPose_SendGoal_Request(UUID(r0[0]), ComputePathToPose_Goal(PoseStamped(Header(Time(r0[1], r0[2]), r0[3]), Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))), PoseStamped(Header(Time(r0[11], r0[12]), r0[13]), Pose(Point(r0[14], r0[15], r0[16]), Quaternion(r0[17], r0[18], r0[19], r0[20]))), r0[21], r0[22]))
+        return ComputePathToPose_SendGoal_Request(
+            UUID(r0[0]),
+            ComputePathToPose_Goal(
+                PoseStamped(
+                    Header(Time(r0[1], r0[2]), r0[3]),
+                    Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))
+                ),
+                PoseStamped(
+                    Header(Time(r0[11], r0[12]), r0[13]),
+                    Pose(
+                        Point(r0[14], r0[15], r0[16]),
+                        Quaternion(r0[17], r0[18], r0[19], r0[20])
+                    )
+                ),
+                r0[21],
+                r0[22]
+            )
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -3724,7 +4703,30 @@ pub class ComputePathToPose_SendGoal_Request {
         var pos = p
         let r0 = _unpack("16BiISdddddddiISdddddddS?", b, pos, m)
         pos = r0[23]
-        return (ComputePathToPose_SendGoal_Request(UUID(r0[0]), ComputePathToPose_Goal(PoseStamped(Header(Time(r0[1], r0[2]), r0[3]), Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))), PoseStamped(Header(Time(r0[11], r0[12]), r0[13]), Pose(Point(r0[14], r0[15], r0[16]), Quaternion(r0[17], r0[18], r0[19], r0[20]))), r0[21], r0[22])), pos)
+        return (
+            ComputePathToPose_SendGoal_Request(
+                UUID(r0[0]),
+                ComputePathToPose_Goal(
+                    PoseStamped(
+                        Header(Time(r0[1], r0[2]), r0[3]),
+                        Pose(
+                            Point(r0[4], r0[5], r0[6]),
+                            Quaternion(r0[7], r0[8], r0[9], r0[10])
+                        )
+                    ),
+                    PoseStamped(
+                        Header(Time(r0[11], r0[12]), r0[13]),
+                        Pose(
+                            Point(r0[14], r0[15], r0[16]),
+                            Quaternion(r0[17], r0[18], r0[19], r0[20])
+                        )
+                    ),
+                    r0[21],
+                    r0[22]
+                )
+            ),
+            pos
+        )
     }
 }
 
@@ -3736,17 +4738,14 @@ pub class ComputePathToPose_SendGoal_Response {
     pub static let NATIVE_SIZE: int = 9
     pub var accepted: bool
     pub var stamp: Time
-    fn init(
-        self,
-        accepted: bool = false,
-        stamp: Time? = null,
-    ) {
+
+    fn init(self, accepted: bool = false, stamp: Time? = null) {
         self.accepted = accepted
         self.stamp = stamp ?? Time()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputePathToPose_SendGoal_Response) { return false }
+        if not other is ComputePathToPose_SendGoal_Response { return false }
         return self.accepted == other.accepted and self.stamp == other.stamp
     }
 
@@ -3801,11 +4800,12 @@ pub class ComputePathToPose_SendGoal_Event {
     pub var info: ServiceEventInfo
     pub var request: list[ComputePathToPose_SendGoal_Request]
     pub var response: list[ComputePathToPose_SendGoal_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[ComputePathToPose_SendGoal_Request]? = null,
-        response: list[ComputePathToPose_SendGoal_Response]? = null,
+        response: list[ComputePathToPose_SendGoal_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -3813,8 +4813,10 @@ pub class ComputePathToPose_SendGoal_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputePathToPose_SendGoal_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is ComputePathToPose_SendGoal_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -3837,17 +4839,27 @@ pub class ComputePathToPose_SendGoal_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/ComputePathToPose_SendGoal_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/ComputePathToPose_SendGoal_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/ComputePathToPose_SendGoal_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/ComputePathToPose_SendGoal_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -3886,7 +4898,14 @@ pub class ComputePathToPose_SendGoal_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (ComputePathToPose_SendGoal_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            ComputePathToPose_SendGoal_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -3896,10 +4915,11 @@ pub class ComputeRoute_Feedback {
     pub static let FIELDS: str = "structure_needs_at_least_one_member:3:0:0:"
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputeRoute_Feedback) { return false }
+        if not other is ComputeRoute_Feedback { return false }
         return true
     }
 
@@ -3951,17 +4971,14 @@ pub class ComputeRoute_FeedbackMessage {
     pub static let NATIVE_SIZE: int = 17
     pub var goal_id: UUID
     pub var feedback: ComputeRoute_Feedback
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        feedback: ComputeRoute_Feedback? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, feedback: ComputeRoute_Feedback? = null) {
         self.goal_id = goal_id ?? UUID()
         self.feedback = feedback ?? ComputeRoute_Feedback()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputeRoute_FeedbackMessage) { return false }
+        if not other is ComputeRoute_FeedbackMessage { return false }
         return self.goal_id == other.goal_id and self.feedback == other.feedback
     }
 
@@ -4015,15 +5032,13 @@ pub class ComputeRoute_GetResult_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 16
     pub var goal_id: UUID
-    fn init(
-        self,
-        goal_id: UUID? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null) {
         self.goal_id = goal_id ?? UUID()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputeRoute_GetResult_Request) { return false }
+        if not other is ComputeRoute_GetResult_Request { return false }
         return self.goal_id == other.goal_id
     }
 
@@ -4087,12 +5102,13 @@ pub class ComputeRoute_Result {
     pub var path: Path
     pub var route: Route
     pub var error_code: int
+
     fn init(
         self,
         planning_time: Duration? = null,
         path: Path? = null,
         route: Route? = null,
-        error_code: int = 0,
+        error_code: int = 0
     ) {
         self.planning_time = planning_time ?? Duration()
         self.path = path ?? Path()
@@ -4101,8 +5117,11 @@ pub class ComputeRoute_Result {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputeRoute_Result) { return false }
-        return self.planning_time == other.planning_time and self.path == other.path and self.route == other.route and self.error_code == other.error_code
+        if not other is ComputeRoute_Result { return false }
+        return self.planning_time == other.planning_time and
+            self.path == other.path and
+            self.route == other.route and
+            self.error_code == other.error_code
     }
 
     fn __repr__(self) -> str {
@@ -4165,17 +5184,14 @@ pub class ComputeRoute_GetResult_Response {
     pub static let PLAIN: bool = false
     pub var status: int
     pub var result: ComputeRoute_Result
-    fn init(
-        self,
-        status: int = 0,
-        result: ComputeRoute_Result? = null,
-    ) {
+
+    fn init(self, status: int = 0, result: ComputeRoute_Result? = null) {
         self.status = status
         self.result = result ?? ComputeRoute_Result()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputeRoute_GetResult_Response) { return false }
+        if not other is ComputeRoute_GetResult_Response { return false }
         return self.status == other.status and self.result == other.result
     }
 
@@ -4233,11 +5249,12 @@ pub class ComputeRoute_GetResult_Event {
     pub var info: ServiceEventInfo
     pub var request: list[ComputeRoute_GetResult_Request]
     pub var response: list[ComputeRoute_GetResult_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[ComputeRoute_GetResult_Request]? = null,
-        response: list[ComputeRoute_GetResult_Response]? = null,
+        response: list[ComputeRoute_GetResult_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -4245,8 +5262,10 @@ pub class ComputeRoute_GetResult_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputeRoute_GetResult_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is ComputeRoute_GetResult_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -4269,17 +5288,27 @@ pub class ComputeRoute_GetResult_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/ComputeRoute_GetResult_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/ComputeRoute_GetResult_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/ComputeRoute_GetResult_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/ComputeRoute_GetResult_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -4318,7 +5347,14 @@ pub class ComputeRoute_GetResult_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (ComputeRoute_GetResult_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            ComputeRoute_GetResult_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -4333,6 +5369,7 @@ pub class ComputeRoute_Goal {
     pub var goal: PoseStamped
     pub var use_start: bool
     pub var use_poses: bool
+
     fn init(
         self,
         start_id: int = 0,
@@ -4340,7 +5377,7 @@ pub class ComputeRoute_Goal {
         goal_id: int = 0,
         goal: PoseStamped? = null,
         use_start: bool = false,
-        use_poses: bool = false,
+        use_poses: bool = false
     ) {
         self.start_id = start_id
         self.start = start ?? PoseStamped()
@@ -4351,8 +5388,13 @@ pub class ComputeRoute_Goal {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputeRoute_Goal) { return false }
-        return self.start_id == other.start_id and self.start == other.start and self.goal_id == other.goal_id and self.goal == other.goal and self.use_start == other.use_start and self.use_poses == other.use_poses
+        if not other is ComputeRoute_Goal { return false }
+        return self.start_id == other.start_id and
+            self.start == other.start and
+            self.goal_id == other.goal_id and
+            self.goal == other.goal and
+            self.use_start == other.use_start and
+            self.use_poses == other.use_poses
     }
 
     fn __repr__(self) -> str {
@@ -4361,32 +5403,139 @@ pub class ComputeRoute_Goal {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.start_id, self.start.header.stamp.sec, self.start.header.stamp.nanosec, self.start.header.frame_id, self.start.pose.position.x, self.start.pose.position.y, self.start.pose.position.z, self.start.pose.orientation.x, self.start.pose.orientation.y, self.start.pose.orientation.z, self.start.pose.orientation.w, self.goal_id, self.goal.header.stamp.sec, self.goal.header.stamp.nanosec, self.goal.header.frame_id, self.goal.pose.position.x, self.goal.pose.position.y, self.goal.pose.position.z, self.goal.pose.orientation.x, self.goal.pose.orientation.y, self.goal.pose.orientation.z, self.goal.pose.orientation.w, self.use_start, self.use_poses]
+        let v: list[any] = [
+            self.start_id,
+            self.start.header.stamp.sec,
+            self.start.header.stamp.nanosec,
+            self.start.header.frame_id,
+            self.start.pose.position.x,
+            self.start.pose.position.y,
+            self.start.pose.position.z,
+            self.start.pose.orientation.x,
+            self.start.pose.orientation.y,
+            self.start.pose.orientation.z,
+            self.start.pose.orientation.w,
+            self.goal_id,
+            self.goal.header.stamp.sec,
+            self.goal.header.stamp.nanosec,
+            self.goal.header.frame_id,
+            self.goal.pose.position.x,
+            self.goal.pose.position.y,
+            self.goal.pose.position.z,
+            self.goal.pose.orientation.x,
+            self.goal.pose.orientation.y,
+            self.goal.pose.orientation.z,
+            self.goal.pose.orientation.w,
+            self.use_start,
+            self.use_poses,
+        ]
         return _pack(1, "HiISdddddddHiISddddddd??", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.start_id, self.start.header.stamp.sec, self.start.header.stamp.nanosec, self.start.header.frame_id, self.start.pose.position.x, self.start.pose.position.y, self.start.pose.position.z, self.start.pose.orientation.x, self.start.pose.orientation.y, self.start.pose.orientation.z, self.start.pose.orientation.w, self.goal_id, self.goal.header.stamp.sec, self.goal.header.stamp.nanosec, self.goal.header.frame_id, self.goal.pose.position.x, self.goal.pose.position.y, self.goal.pose.position.z, self.goal.pose.orientation.x, self.goal.pose.orientation.y, self.goal.pose.orientation.z, self.goal.pose.orientation.w, self.use_start, self.use_poses]
+        let v: list[any] = [
+            self.start_id,
+            self.start.header.stamp.sec,
+            self.start.header.stamp.nanosec,
+            self.start.header.frame_id,
+            self.start.pose.position.x,
+            self.start.pose.position.y,
+            self.start.pose.position.z,
+            self.start.pose.orientation.x,
+            self.start.pose.orientation.y,
+            self.start.pose.orientation.z,
+            self.start.pose.orientation.w,
+            self.goal_id,
+            self.goal.header.stamp.sec,
+            self.goal.header.stamp.nanosec,
+            self.goal.header.frame_id,
+            self.goal.pose.position.x,
+            self.goal.pose.position.y,
+            self.goal.pose.position.z,
+            self.goal.pose.orientation.x,
+            self.goal.pose.orientation.y,
+            self.goal.pose.orientation.z,
+            self.goal.pose.orientation.w,
+            self.use_start,
+            self.use_poses,
+        ]
         return _pack(0, "HiISdddddddHiISddddddd??", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.start_id, self.start.header.stamp.sec, self.start.header.stamp.nanosec, self.start.header.frame_id, self.start.pose.position.x, self.start.pose.position.y, self.start.pose.position.z, self.start.pose.orientation.x, self.start.pose.orientation.y, self.start.pose.orientation.z, self.start.pose.orientation.w, self.goal_id, self.goal.header.stamp.sec, self.goal.header.stamp.nanosec, self.goal.header.frame_id, self.goal.pose.position.x, self.goal.pose.position.y, self.goal.pose.position.z, self.goal.pose.orientation.x, self.goal.pose.orientation.y, self.goal.pose.orientation.z, self.goal.pose.orientation.w, self.use_start, self.use_poses]
+        let v1: list[any] = [
+            self.start_id,
+            self.start.header.stamp.sec,
+            self.start.header.stamp.nanosec,
+            self.start.header.frame_id,
+            self.start.pose.position.x,
+            self.start.pose.position.y,
+            self.start.pose.position.z,
+            self.start.pose.orientation.x,
+            self.start.pose.orientation.y,
+            self.start.pose.orientation.z,
+            self.start.pose.orientation.w,
+            self.goal_id,
+            self.goal.header.stamp.sec,
+            self.goal.header.stamp.nanosec,
+            self.goal.header.frame_id,
+            self.goal.pose.position.x,
+            self.goal.pose.position.y,
+            self.goal.pose.position.z,
+            self.goal.pose.orientation.x,
+            self.goal.pose.orientation.y,
+            self.goal.pose.orientation.z,
+            self.goal.pose.orientation.w,
+            self.use_start,
+            self.use_poses,
+        ]
         _wpack("HiISdddddddHiISddddddd??", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> ComputeRoute_Goal {
         let r0 = _unpack("HiISdddddddHiISddddddd??", data, 4, 1)
-        return ComputeRoute_Goal(r0[0], PoseStamped(Header(Time(r0[1], r0[2]), r0[3]), Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))), r0[11], PoseStamped(Header(Time(r0[12], r0[13]), r0[14]), Pose(Point(r0[15], r0[16], r0[17]), Quaternion(r0[18], r0[19], r0[20], r0[21]))), r0[22], r0[23])
+        return ComputeRoute_Goal(
+            r0[0],
+            PoseStamped(
+                Header(Time(r0[1], r0[2]), r0[3]),
+                Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))
+            ),
+            r0[11],
+            PoseStamped(
+                Header(Time(r0[12], r0[13]), r0[14]),
+                Pose(
+                    Point(r0[15], r0[16], r0[17]),
+                    Quaternion(r0[18], r0[19], r0[20], r0[21])
+                )
+            ),
+            r0[22],
+            r0[23]
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> ComputeRoute_Goal {
         let r0 = _unpack("HiISdddddddHiISddddddd??", data, 0, 0)
-        return ComputeRoute_Goal(r0[0], PoseStamped(Header(Time(r0[1], r0[2]), r0[3]), Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))), r0[11], PoseStamped(Header(Time(r0[12], r0[13]), r0[14]), Pose(Point(r0[15], r0[16], r0[17]), Quaternion(r0[18], r0[19], r0[20], r0[21]))), r0[22], r0[23])
+        return ComputeRoute_Goal(
+            r0[0],
+            PoseStamped(
+                Header(Time(r0[1], r0[2]), r0[3]),
+                Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))
+            ),
+            r0[11],
+            PoseStamped(
+                Header(Time(r0[12], r0[13]), r0[14]),
+                Pose(
+                    Point(r0[15], r0[16], r0[17]),
+                    Quaternion(r0[18], r0[19], r0[20], r0[21])
+                )
+            ),
+            r0[22],
+            r0[23]
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -4394,7 +5543,26 @@ pub class ComputeRoute_Goal {
         var pos = p
         let r0 = _unpack("HiISdddddddHiISddddddd??", b, pos, m)
         pos = r0[24]
-        return (ComputeRoute_Goal(r0[0], PoseStamped(Header(Time(r0[1], r0[2]), r0[3]), Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))), r0[11], PoseStamped(Header(Time(r0[12], r0[13]), r0[14]), Pose(Point(r0[15], r0[16], r0[17]), Quaternion(r0[18], r0[19], r0[20], r0[21]))), r0[22], r0[23]), pos)
+        return (
+            ComputeRoute_Goal(
+                r0[0],
+                PoseStamped(
+                    Header(Time(r0[1], r0[2]), r0[3]),
+                    Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))
+                ),
+                r0[11],
+                PoseStamped(
+                    Header(Time(r0[12], r0[13]), r0[14]),
+                    Pose(
+                        Point(r0[15], r0[16], r0[17]),
+                        Quaternion(r0[18], r0[19], r0[20], r0[21])
+                    )
+                ),
+                r0[22],
+                r0[23]
+            ),
+            pos
+        )
     }
 }
 
@@ -4405,17 +5573,14 @@ pub class ComputeRoute_SendGoal_Request {
     pub static let PLAIN: bool = false
     pub var goal_id: UUID
     pub var goal: ComputeRoute_Goal
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        goal: ComputeRoute_Goal? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, goal: ComputeRoute_Goal? = null) {
         self.goal_id = goal_id ?? UUID()
         self.goal = goal ?? ComputeRoute_Goal()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputeRoute_SendGoal_Request) { return false }
+        if not other is ComputeRoute_SendGoal_Request { return false }
         return self.goal_id == other.goal_id and self.goal == other.goal
     }
 
@@ -4425,32 +5590,154 @@ pub class ComputeRoute_SendGoal_Request {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.goal_id.uuid, self.goal.start_id, self.goal.start.header.stamp.sec, self.goal.start.header.stamp.nanosec, self.goal.start.header.frame_id, self.goal.start.pose.position.x, self.goal.start.pose.position.y, self.goal.start.pose.position.z, self.goal.start.pose.orientation.x, self.goal.start.pose.orientation.y, self.goal.start.pose.orientation.z, self.goal.start.pose.orientation.w, self.goal.goal_id, self.goal.goal.header.stamp.sec, self.goal.goal.header.stamp.nanosec, self.goal.goal.header.frame_id, self.goal.goal.pose.position.x, self.goal.goal.pose.position.y, self.goal.goal.pose.position.z, self.goal.goal.pose.orientation.x, self.goal.goal.pose.orientation.y, self.goal.goal.pose.orientation.z, self.goal.goal.pose.orientation.w, self.goal.use_start, self.goal.use_poses]
+        let v: list[any] = [
+            self.goal_id.uuid,
+            self.goal.start_id,
+            self.goal.start.header.stamp.sec,
+            self.goal.start.header.stamp.nanosec,
+            self.goal.start.header.frame_id,
+            self.goal.start.pose.position.x,
+            self.goal.start.pose.position.y,
+            self.goal.start.pose.position.z,
+            self.goal.start.pose.orientation.x,
+            self.goal.start.pose.orientation.y,
+            self.goal.start.pose.orientation.z,
+            self.goal.start.pose.orientation.w,
+            self.goal.goal_id,
+            self.goal.goal.header.stamp.sec,
+            self.goal.goal.header.stamp.nanosec,
+            self.goal.goal.header.frame_id,
+            self.goal.goal.pose.position.x,
+            self.goal.goal.pose.position.y,
+            self.goal.goal.pose.position.z,
+            self.goal.goal.pose.orientation.x,
+            self.goal.goal.pose.orientation.y,
+            self.goal.goal.pose.orientation.z,
+            self.goal.goal.pose.orientation.w,
+            self.goal.use_start,
+            self.goal.use_poses,
+        ]
         return _pack(1, "16BHiISdddddddHiISddddddd??", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.goal_id.uuid, self.goal.start_id, self.goal.start.header.stamp.sec, self.goal.start.header.stamp.nanosec, self.goal.start.header.frame_id, self.goal.start.pose.position.x, self.goal.start.pose.position.y, self.goal.start.pose.position.z, self.goal.start.pose.orientation.x, self.goal.start.pose.orientation.y, self.goal.start.pose.orientation.z, self.goal.start.pose.orientation.w, self.goal.goal_id, self.goal.goal.header.stamp.sec, self.goal.goal.header.stamp.nanosec, self.goal.goal.header.frame_id, self.goal.goal.pose.position.x, self.goal.goal.pose.position.y, self.goal.goal.pose.position.z, self.goal.goal.pose.orientation.x, self.goal.goal.pose.orientation.y, self.goal.goal.pose.orientation.z, self.goal.goal.pose.orientation.w, self.goal.use_start, self.goal.use_poses]
+        let v: list[any] = [
+            self.goal_id.uuid,
+            self.goal.start_id,
+            self.goal.start.header.stamp.sec,
+            self.goal.start.header.stamp.nanosec,
+            self.goal.start.header.frame_id,
+            self.goal.start.pose.position.x,
+            self.goal.start.pose.position.y,
+            self.goal.start.pose.position.z,
+            self.goal.start.pose.orientation.x,
+            self.goal.start.pose.orientation.y,
+            self.goal.start.pose.orientation.z,
+            self.goal.start.pose.orientation.w,
+            self.goal.goal_id,
+            self.goal.goal.header.stamp.sec,
+            self.goal.goal.header.stamp.nanosec,
+            self.goal.goal.header.frame_id,
+            self.goal.goal.pose.position.x,
+            self.goal.goal.pose.position.y,
+            self.goal.goal.pose.position.z,
+            self.goal.goal.pose.orientation.x,
+            self.goal.goal.pose.orientation.y,
+            self.goal.goal.pose.orientation.z,
+            self.goal.goal.pose.orientation.w,
+            self.goal.use_start,
+            self.goal.use_poses,
+        ]
         return _pack(0, "16BHiISdddddddHiISddddddd??", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.goal_id.uuid, self.goal.start_id, self.goal.start.header.stamp.sec, self.goal.start.header.stamp.nanosec, self.goal.start.header.frame_id, self.goal.start.pose.position.x, self.goal.start.pose.position.y, self.goal.start.pose.position.z, self.goal.start.pose.orientation.x, self.goal.start.pose.orientation.y, self.goal.start.pose.orientation.z, self.goal.start.pose.orientation.w, self.goal.goal_id, self.goal.goal.header.stamp.sec, self.goal.goal.header.stamp.nanosec, self.goal.goal.header.frame_id, self.goal.goal.pose.position.x, self.goal.goal.pose.position.y, self.goal.goal.pose.position.z, self.goal.goal.pose.orientation.x, self.goal.goal.pose.orientation.y, self.goal.goal.pose.orientation.z, self.goal.goal.pose.orientation.w, self.goal.use_start, self.goal.use_poses]
+        let v1: list[any] = [
+            self.goal_id.uuid,
+            self.goal.start_id,
+            self.goal.start.header.stamp.sec,
+            self.goal.start.header.stamp.nanosec,
+            self.goal.start.header.frame_id,
+            self.goal.start.pose.position.x,
+            self.goal.start.pose.position.y,
+            self.goal.start.pose.position.z,
+            self.goal.start.pose.orientation.x,
+            self.goal.start.pose.orientation.y,
+            self.goal.start.pose.orientation.z,
+            self.goal.start.pose.orientation.w,
+            self.goal.goal_id,
+            self.goal.goal.header.stamp.sec,
+            self.goal.goal.header.stamp.nanosec,
+            self.goal.goal.header.frame_id,
+            self.goal.goal.pose.position.x,
+            self.goal.goal.pose.position.y,
+            self.goal.goal.pose.position.z,
+            self.goal.goal.pose.orientation.x,
+            self.goal.goal.pose.orientation.y,
+            self.goal.goal.pose.orientation.z,
+            self.goal.goal.pose.orientation.w,
+            self.goal.use_start,
+            self.goal.use_poses,
+        ]
         _wpack("16BHiISdddddddHiISddddddd??", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> ComputeRoute_SendGoal_Request {
         let r0 = _unpack("16BHiISdddddddHiISddddddd??", data, 4, 1)
-        return ComputeRoute_SendGoal_Request(UUID(r0[0]), ComputeRoute_Goal(r0[1], PoseStamped(Header(Time(r0[2], r0[3]), r0[4]), Pose(Point(r0[5], r0[6], r0[7]), Quaternion(r0[8], r0[9], r0[10], r0[11]))), r0[12], PoseStamped(Header(Time(r0[13], r0[14]), r0[15]), Pose(Point(r0[16], r0[17], r0[18]), Quaternion(r0[19], r0[20], r0[21], r0[22]))), r0[23], r0[24]))
+        return ComputeRoute_SendGoal_Request(
+            UUID(r0[0]),
+            ComputeRoute_Goal(
+                r0[1],
+                PoseStamped(
+                    Header(Time(r0[2], r0[3]), r0[4]),
+                    Pose(
+                        Point(r0[5], r0[6], r0[7]),
+                        Quaternion(r0[8], r0[9], r0[10], r0[11])
+                    )
+                ),
+                r0[12],
+                PoseStamped(
+                    Header(Time(r0[13], r0[14]), r0[15]),
+                    Pose(
+                        Point(r0[16], r0[17], r0[18]),
+                        Quaternion(r0[19], r0[20], r0[21], r0[22])
+                    )
+                ),
+                r0[23],
+                r0[24]
+            )
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> ComputeRoute_SendGoal_Request {
         let r0 = _unpack("16BHiISdddddddHiISddddddd??", data, 0, 0)
-        return ComputeRoute_SendGoal_Request(UUID(r0[0]), ComputeRoute_Goal(r0[1], PoseStamped(Header(Time(r0[2], r0[3]), r0[4]), Pose(Point(r0[5], r0[6], r0[7]), Quaternion(r0[8], r0[9], r0[10], r0[11]))), r0[12], PoseStamped(Header(Time(r0[13], r0[14]), r0[15]), Pose(Point(r0[16], r0[17], r0[18]), Quaternion(r0[19], r0[20], r0[21], r0[22]))), r0[23], r0[24]))
+        return ComputeRoute_SendGoal_Request(
+            UUID(r0[0]),
+            ComputeRoute_Goal(
+                r0[1],
+                PoseStamped(
+                    Header(Time(r0[2], r0[3]), r0[4]),
+                    Pose(
+                        Point(r0[5], r0[6], r0[7]),
+                        Quaternion(r0[8], r0[9], r0[10], r0[11])
+                    )
+                ),
+                r0[12],
+                PoseStamped(
+                    Header(Time(r0[13], r0[14]), r0[15]),
+                    Pose(
+                        Point(r0[16], r0[17], r0[18]),
+                        Quaternion(r0[19], r0[20], r0[21], r0[22])
+                    )
+                ),
+                r0[23],
+                r0[24]
+            )
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -4458,7 +5745,32 @@ pub class ComputeRoute_SendGoal_Request {
         var pos = p
         let r0 = _unpack("16BHiISdddddddHiISddddddd??", b, pos, m)
         pos = r0[25]
-        return (ComputeRoute_SendGoal_Request(UUID(r0[0]), ComputeRoute_Goal(r0[1], PoseStamped(Header(Time(r0[2], r0[3]), r0[4]), Pose(Point(r0[5], r0[6], r0[7]), Quaternion(r0[8], r0[9], r0[10], r0[11]))), r0[12], PoseStamped(Header(Time(r0[13], r0[14]), r0[15]), Pose(Point(r0[16], r0[17], r0[18]), Quaternion(r0[19], r0[20], r0[21], r0[22]))), r0[23], r0[24])), pos)
+        return (
+            ComputeRoute_SendGoal_Request(
+                UUID(r0[0]),
+                ComputeRoute_Goal(
+                    r0[1],
+                    PoseStamped(
+                        Header(Time(r0[2], r0[3]), r0[4]),
+                        Pose(
+                            Point(r0[5], r0[6], r0[7]),
+                            Quaternion(r0[8], r0[9], r0[10], r0[11])
+                        )
+                    ),
+                    r0[12],
+                    PoseStamped(
+                        Header(Time(r0[13], r0[14]), r0[15]),
+                        Pose(
+                            Point(r0[16], r0[17], r0[18]),
+                            Quaternion(r0[19], r0[20], r0[21], r0[22])
+                        )
+                    ),
+                    r0[23],
+                    r0[24]
+                )
+            ),
+            pos
+        )
     }
 }
 
@@ -4470,17 +5782,14 @@ pub class ComputeRoute_SendGoal_Response {
     pub static let NATIVE_SIZE: int = 9
     pub var accepted: bool
     pub var stamp: Time
-    fn init(
-        self,
-        accepted: bool = false,
-        stamp: Time? = null,
-    ) {
+
+    fn init(self, accepted: bool = false, stamp: Time? = null) {
         self.accepted = accepted
         self.stamp = stamp ?? Time()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputeRoute_SendGoal_Response) { return false }
+        if not other is ComputeRoute_SendGoal_Response { return false }
         return self.accepted == other.accepted and self.stamp == other.stamp
     }
 
@@ -4535,11 +5844,12 @@ pub class ComputeRoute_SendGoal_Event {
     pub var info: ServiceEventInfo
     pub var request: list[ComputeRoute_SendGoal_Request]
     pub var response: list[ComputeRoute_SendGoal_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[ComputeRoute_SendGoal_Request]? = null,
-        response: list[ComputeRoute_SendGoal_Response]? = null,
+        response: list[ComputeRoute_SendGoal_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -4547,8 +5857,10 @@ pub class ComputeRoute_SendGoal_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ComputeRoute_SendGoal_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is ComputeRoute_SendGoal_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -4571,17 +5883,27 @@ pub class ComputeRoute_SendGoal_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/ComputeRoute_SendGoal_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/ComputeRoute_SendGoal_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/ComputeRoute_SendGoal_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/ComputeRoute_SendGoal_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -4620,7 +5942,14 @@ pub class ComputeRoute_SendGoal_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (ComputeRoute_SendGoal_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            ComputeRoute_SendGoal_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -4639,20 +5968,18 @@ pub class DockRobot_Feedback {
     pub var state: int
     pub var docking_time: Duration
     pub var num_retries: int
-    fn init(
-        self,
-        state: int = 0,
-        docking_time: Duration? = null,
-        num_retries: int = 0,
-    ) {
+
+    fn init(self, state: int = 0, docking_time: Duration? = null, num_retries: int = 0) {
         self.state = state
         self.docking_time = docking_time ?? Duration()
         self.num_retries = num_retries
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DockRobot_Feedback) { return false }
-        return self.state == other.state and self.docking_time == other.docking_time and self.num_retries == other.num_retries
+        if not other is DockRobot_Feedback { return false }
+        return self.state == other.state and
+            self.docking_time == other.docking_time and
+            self.num_retries == other.num_retries
     }
 
     fn __repr__(self) -> str {
@@ -4661,19 +5988,34 @@ pub class DockRobot_Feedback {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.state, self.docking_time.sec, self.docking_time.nanosec, self.num_retries]
+        let v: list[any] = [
+            self.state,
+            self.docking_time.sec,
+            self.docking_time.nanosec,
+            self.num_retries,
+        ]
         return _pack(2, "HiIH", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.state, self.docking_time.sec, self.docking_time.nanosec, self.num_retries]
+        let v: list[any] = [
+            self.state,
+            self.docking_time.sec,
+            self.docking_time.nanosec,
+            self.num_retries,
+        ]
         return _pack(0, "HiIH", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.state, self.docking_time.sec, self.docking_time.nanosec, self.num_retries]
+        let v1: list[any] = [
+            self.state,
+            self.docking_time.sec,
+            self.docking_time.nanosec,
+            self.num_retries,
+        ]
         _wpack("HiIH", v1)
     }
 
@@ -4706,17 +6048,14 @@ pub class DockRobot_FeedbackMessage {
     pub static let NATIVE_SIZE: int = 28
     pub var goal_id: UUID
     pub var feedback: DockRobot_Feedback
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        feedback: DockRobot_Feedback? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, feedback: DockRobot_Feedback? = null) {
         self.goal_id = goal_id ?? UUID()
         self.feedback = feedback ?? DockRobot_Feedback()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DockRobot_FeedbackMessage) { return false }
+        if not other is DockRobot_FeedbackMessage { return false }
         return self.goal_id == other.goal_id and self.feedback == other.feedback
     }
 
@@ -4726,32 +6065,56 @@ pub class DockRobot_FeedbackMessage {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.goal_id.uuid, self.feedback.state, self.feedback.docking_time.sec, self.feedback.docking_time.nanosec, self.feedback.num_retries]
+        let v: list[any] = [
+            self.goal_id.uuid,
+            self.feedback.state,
+            self.feedback.docking_time.sec,
+            self.feedback.docking_time.nanosec,
+            self.feedback.num_retries,
+        ]
         return _pack(2, "16BHiIH", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.goal_id.uuid, self.feedback.state, self.feedback.docking_time.sec, self.feedback.docking_time.nanosec, self.feedback.num_retries]
+        let v: list[any] = [
+            self.goal_id.uuid,
+            self.feedback.state,
+            self.feedback.docking_time.sec,
+            self.feedback.docking_time.nanosec,
+            self.feedback.num_retries,
+        ]
         return _pack(0, "16BHiIH", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.goal_id.uuid, self.feedback.state, self.feedback.docking_time.sec, self.feedback.docking_time.nanosec, self.feedback.num_retries]
+        let v1: list[any] = [
+            self.goal_id.uuid,
+            self.feedback.state,
+            self.feedback.docking_time.sec,
+            self.feedback.docking_time.nanosec,
+            self.feedback.num_retries,
+        ]
         _wpack("16BHiIH", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> DockRobot_FeedbackMessage {
         let r0 = _unpack("16BHiIH", data, 4, 1)
-        return DockRobot_FeedbackMessage(UUID(r0[0]), DockRobot_Feedback(r0[1], Duration(r0[2], r0[3]), r0[4]))
+        return DockRobot_FeedbackMessage(
+            UUID(r0[0]),
+            DockRobot_Feedback(r0[1], Duration(r0[2], r0[3]), r0[4])
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> DockRobot_FeedbackMessage {
         let r0 = _unpack("16BHiIH", data, 0, 0)
-        return DockRobot_FeedbackMessage(UUID(r0[0]), DockRobot_Feedback(r0[1], Duration(r0[2], r0[3]), r0[4]))
+        return DockRobot_FeedbackMessage(
+            UUID(r0[0]),
+            DockRobot_Feedback(r0[1], Duration(r0[2], r0[3]), r0[4])
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -4759,7 +6122,13 @@ pub class DockRobot_FeedbackMessage {
         var pos = p
         let r0 = _unpack("16BHiIH", b, pos, m)
         pos = r0[5]
-        return (DockRobot_FeedbackMessage(UUID(r0[0]), DockRobot_Feedback(r0[1], Duration(r0[2], r0[3]), r0[4])), pos)
+        return (
+            DockRobot_FeedbackMessage(
+                UUID(r0[0]),
+                DockRobot_Feedback(r0[1], Duration(r0[2], r0[3]), r0[4])
+            ),
+            pos
+        )
     }
 }
 
@@ -4770,15 +6139,13 @@ pub class DockRobot_GetResult_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 16
     pub var goal_id: UUID
-    fn init(
-        self,
-        goal_id: UUID? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null) {
         self.goal_id = goal_id ?? UUID()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DockRobot_GetResult_Request) { return false }
+        if not other is DockRobot_GetResult_Request { return false }
         return self.goal_id == other.goal_id
     }
 
@@ -4842,12 +6209,13 @@ pub class DockRobot_Result {
     pub var error_code: int
     pub var num_retries: int
     pub var error_msg: str
+
     fn init(
         self,
         success: bool = true,
         error_code: int = 0,
         num_retries: int = 0,
-        error_msg: str = "",
+        error_msg: str = ""
     ) {
         self.success = success
         self.error_code = error_code
@@ -4856,8 +6224,11 @@ pub class DockRobot_Result {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DockRobot_Result) { return false }
-        return self.success == other.success and self.error_code == other.error_code and self.num_retries == other.num_retries and self.error_msg == other.error_msg
+        if not other is DockRobot_Result { return false }
+        return self.success == other.success and
+            self.error_code == other.error_code and
+            self.num_retries == other.num_retries and
+            self.error_msg == other.error_msg
     }
 
     fn __repr__(self) -> str {
@@ -4910,17 +6281,14 @@ pub class DockRobot_GetResult_Response {
     pub static let PLAIN: bool = false
     pub var status: int
     pub var result: DockRobot_Result
-    fn init(
-        self,
-        status: int = 0,
-        result: DockRobot_Result? = null,
-    ) {
+
+    fn init(self, status: int = 0, result: DockRobot_Result? = null) {
         self.status = status
         self.result = result ?? DockRobot_Result()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DockRobot_GetResult_Response) { return false }
+        if not other is DockRobot_GetResult_Response { return false }
         return self.status == other.status and self.result == other.result
     }
 
@@ -4930,19 +6298,37 @@ pub class DockRobot_GetResult_Response {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.status, self.result.success, self.result.error_code, self.result.num_retries, self.result.error_msg]
+        let v: list[any] = [
+            self.status,
+            self.result.success,
+            self.result.error_code,
+            self.result.num_retries,
+            self.result.error_msg,
+        ]
         return _pack(1, "b?HHS", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.status, self.result.success, self.result.error_code, self.result.num_retries, self.result.error_msg]
+        let v: list[any] = [
+            self.status,
+            self.result.success,
+            self.result.error_code,
+            self.result.num_retries,
+            self.result.error_msg,
+        ]
         return _pack(0, "b?HHS", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.status, self.result.success, self.result.error_code, self.result.num_retries, self.result.error_msg]
+        let v1: list[any] = [
+            self.status,
+            self.result.success,
+            self.result.error_code,
+            self.result.num_retries,
+            self.result.error_msg,
+        ]
         _wpack("b?HHS", v1)
     }
 
@@ -4963,7 +6349,10 @@ pub class DockRobot_GetResult_Response {
         var pos = p
         let r0 = _unpack("b?HHS", b, pos, m)
         pos = r0[5]
-        return (DockRobot_GetResult_Response(r0[0], DockRobot_Result(r0[1], r0[2], r0[3], r0[4])), pos)
+        return (
+            DockRobot_GetResult_Response(r0[0], DockRobot_Result(r0[1], r0[2], r0[3], r0[4])),
+            pos
+        )
     }
 }
 
@@ -4975,11 +6364,12 @@ pub class DockRobot_GetResult_Event {
     pub var info: ServiceEventInfo
     pub var request: list[DockRobot_GetResult_Request]
     pub var response: list[DockRobot_GetResult_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[DockRobot_GetResult_Request]? = null,
-        response: list[DockRobot_GetResult_Response]? = null,
+        response: list[DockRobot_GetResult_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -4987,8 +6377,10 @@ pub class DockRobot_GetResult_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DockRobot_GetResult_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is DockRobot_GetResult_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -5011,17 +6403,27 @@ pub class DockRobot_GetResult_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/DockRobot_GetResult_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/DockRobot_GetResult_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/DockRobot_GetResult_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/DockRobot_GetResult_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -5060,7 +6462,14 @@ pub class DockRobot_GetResult_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (DockRobot_GetResult_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            DockRobot_GetResult_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -5075,6 +6484,7 @@ pub class DockRobot_Goal {
     pub var dock_type: str
     pub var max_staging_time: float
     pub var navigate_to_staging_pose: bool
+
     fn init(
         self,
         use_dock_id: bool = true,
@@ -5082,7 +6492,7 @@ pub class DockRobot_Goal {
         dock_pose: PoseStamped? = null,
         dock_type: str = "",
         max_staging_time: float = 1000.0,
-        navigate_to_staging_pose: bool = true,
+        navigate_to_staging_pose: bool = true
     ) {
         self.use_dock_id = use_dock_id
         self.dock_id = dock_id
@@ -5093,8 +6503,13 @@ pub class DockRobot_Goal {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DockRobot_Goal) { return false }
-        return self.use_dock_id == other.use_dock_id and self.dock_id == other.dock_id and self.dock_pose == other.dock_pose and self.dock_type == other.dock_type and self.max_staging_time == other.max_staging_time and self.navigate_to_staging_pose == other.navigate_to_staging_pose
+        if not other is DockRobot_Goal { return false }
+        return self.use_dock_id == other.use_dock_id and
+            self.dock_id == other.dock_id and
+            self.dock_pose == other.dock_pose and
+            self.dock_type == other.dock_type and
+            self.max_staging_time == other.max_staging_time and
+            self.navigate_to_staging_pose == other.navigate_to_staging_pose
     }
 
     fn __repr__(self) -> str {
@@ -5103,32 +6518,100 @@ pub class DockRobot_Goal {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.use_dock_id, self.dock_id, self.dock_pose.header.stamp.sec, self.dock_pose.header.stamp.nanosec, self.dock_pose.header.frame_id, self.dock_pose.pose.position.x, self.dock_pose.pose.position.y, self.dock_pose.pose.position.z, self.dock_pose.pose.orientation.x, self.dock_pose.pose.orientation.y, self.dock_pose.pose.orientation.z, self.dock_pose.pose.orientation.w, self.dock_type, self.max_staging_time, self.navigate_to_staging_pose]
+        let v: list[any] = [
+            self.use_dock_id,
+            self.dock_id,
+            self.dock_pose.header.stamp.sec,
+            self.dock_pose.header.stamp.nanosec,
+            self.dock_pose.header.frame_id,
+            self.dock_pose.pose.position.x,
+            self.dock_pose.pose.position.y,
+            self.dock_pose.pose.position.z,
+            self.dock_pose.pose.orientation.x,
+            self.dock_pose.pose.orientation.y,
+            self.dock_pose.pose.orientation.z,
+            self.dock_pose.pose.orientation.w,
+            self.dock_type,
+            self.max_staging_time,
+            self.navigate_to_staging_pose,
+        ]
         return _pack(1, "?SiISdddddddSf?", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.use_dock_id, self.dock_id, self.dock_pose.header.stamp.sec, self.dock_pose.header.stamp.nanosec, self.dock_pose.header.frame_id, self.dock_pose.pose.position.x, self.dock_pose.pose.position.y, self.dock_pose.pose.position.z, self.dock_pose.pose.orientation.x, self.dock_pose.pose.orientation.y, self.dock_pose.pose.orientation.z, self.dock_pose.pose.orientation.w, self.dock_type, self.max_staging_time, self.navigate_to_staging_pose]
+        let v: list[any] = [
+            self.use_dock_id,
+            self.dock_id,
+            self.dock_pose.header.stamp.sec,
+            self.dock_pose.header.stamp.nanosec,
+            self.dock_pose.header.frame_id,
+            self.dock_pose.pose.position.x,
+            self.dock_pose.pose.position.y,
+            self.dock_pose.pose.position.z,
+            self.dock_pose.pose.orientation.x,
+            self.dock_pose.pose.orientation.y,
+            self.dock_pose.pose.orientation.z,
+            self.dock_pose.pose.orientation.w,
+            self.dock_type,
+            self.max_staging_time,
+            self.navigate_to_staging_pose,
+        ]
         return _pack(0, "?SiISdddddddSf?", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.use_dock_id, self.dock_id, self.dock_pose.header.stamp.sec, self.dock_pose.header.stamp.nanosec, self.dock_pose.header.frame_id, self.dock_pose.pose.position.x, self.dock_pose.pose.position.y, self.dock_pose.pose.position.z, self.dock_pose.pose.orientation.x, self.dock_pose.pose.orientation.y, self.dock_pose.pose.orientation.z, self.dock_pose.pose.orientation.w, self.dock_type, self.max_staging_time, self.navigate_to_staging_pose]
+        let v1: list[any] = [
+            self.use_dock_id,
+            self.dock_id,
+            self.dock_pose.header.stamp.sec,
+            self.dock_pose.header.stamp.nanosec,
+            self.dock_pose.header.frame_id,
+            self.dock_pose.pose.position.x,
+            self.dock_pose.pose.position.y,
+            self.dock_pose.pose.position.z,
+            self.dock_pose.pose.orientation.x,
+            self.dock_pose.pose.orientation.y,
+            self.dock_pose.pose.orientation.z,
+            self.dock_pose.pose.orientation.w,
+            self.dock_type,
+            self.max_staging_time,
+            self.navigate_to_staging_pose,
+        ]
         _wpack("?SiISdddddddSf?", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> DockRobot_Goal {
         let r0 = _unpack("?SiISdddddddSf?", data, 4, 1)
-        return DockRobot_Goal(r0[0], r0[1], PoseStamped(Header(Time(r0[2], r0[3]), r0[4]), Pose(Point(r0[5], r0[6], r0[7]), Quaternion(r0[8], r0[9], r0[10], r0[11]))), r0[12], r0[13], r0[14])
+        return DockRobot_Goal(
+            r0[0],
+            r0[1],
+            PoseStamped(
+                Header(Time(r0[2], r0[3]), r0[4]),
+                Pose(Point(r0[5], r0[6], r0[7]), Quaternion(r0[8], r0[9], r0[10], r0[11]))
+            ),
+            r0[12],
+            r0[13],
+            r0[14]
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> DockRobot_Goal {
         let r0 = _unpack("?SiISdddddddSf?", data, 0, 0)
-        return DockRobot_Goal(r0[0], r0[1], PoseStamped(Header(Time(r0[2], r0[3]), r0[4]), Pose(Point(r0[5], r0[6], r0[7]), Quaternion(r0[8], r0[9], r0[10], r0[11]))), r0[12], r0[13], r0[14])
+        return DockRobot_Goal(
+            r0[0],
+            r0[1],
+            PoseStamped(
+                Header(Time(r0[2], r0[3]), r0[4]),
+                Pose(Point(r0[5], r0[6], r0[7]), Quaternion(r0[8], r0[9], r0[10], r0[11]))
+            ),
+            r0[12],
+            r0[13],
+            r0[14]
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -5136,7 +6619,23 @@ pub class DockRobot_Goal {
         var pos = p
         let r0 = _unpack("?SiISdddddddSf?", b, pos, m)
         pos = r0[15]
-        return (DockRobot_Goal(r0[0], r0[1], PoseStamped(Header(Time(r0[2], r0[3]), r0[4]), Pose(Point(r0[5], r0[6], r0[7]), Quaternion(r0[8], r0[9], r0[10], r0[11]))), r0[12], r0[13], r0[14]), pos)
+        return (
+            DockRobot_Goal(
+                r0[0],
+                r0[1],
+                PoseStamped(
+                    Header(Time(r0[2], r0[3]), r0[4]),
+                    Pose(
+                        Point(r0[5], r0[6], r0[7]),
+                        Quaternion(r0[8], r0[9], r0[10], r0[11])
+                    )
+                ),
+                r0[12],
+                r0[13],
+                r0[14]
+            ),
+            pos
+        )
     }
 }
 
@@ -5147,17 +6646,14 @@ pub class DockRobot_SendGoal_Request {
     pub static let PLAIN: bool = false
     pub var goal_id: UUID
     pub var goal: DockRobot_Goal
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        goal: DockRobot_Goal? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, goal: DockRobot_Goal? = null) {
         self.goal_id = goal_id ?? UUID()
         self.goal = goal ?? DockRobot_Goal()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DockRobot_SendGoal_Request) { return false }
+        if not other is DockRobot_SendGoal_Request { return false }
         return self.goal_id == other.goal_id and self.goal == other.goal
     }
 
@@ -5167,32 +6663,115 @@ pub class DockRobot_SendGoal_Request {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.goal_id.uuid, self.goal.use_dock_id, self.goal.dock_id, self.goal.dock_pose.header.stamp.sec, self.goal.dock_pose.header.stamp.nanosec, self.goal.dock_pose.header.frame_id, self.goal.dock_pose.pose.position.x, self.goal.dock_pose.pose.position.y, self.goal.dock_pose.pose.position.z, self.goal.dock_pose.pose.orientation.x, self.goal.dock_pose.pose.orientation.y, self.goal.dock_pose.pose.orientation.z, self.goal.dock_pose.pose.orientation.w, self.goal.dock_type, self.goal.max_staging_time, self.goal.navigate_to_staging_pose]
+        let v: list[any] = [
+            self.goal_id.uuid,
+            self.goal.use_dock_id,
+            self.goal.dock_id,
+            self.goal.dock_pose.header.stamp.sec,
+            self.goal.dock_pose.header.stamp.nanosec,
+            self.goal.dock_pose.header.frame_id,
+            self.goal.dock_pose.pose.position.x,
+            self.goal.dock_pose.pose.position.y,
+            self.goal.dock_pose.pose.position.z,
+            self.goal.dock_pose.pose.orientation.x,
+            self.goal.dock_pose.pose.orientation.y,
+            self.goal.dock_pose.pose.orientation.z,
+            self.goal.dock_pose.pose.orientation.w,
+            self.goal.dock_type,
+            self.goal.max_staging_time,
+            self.goal.navigate_to_staging_pose,
+        ]
         return _pack(1, "16B?SiISdddddddSf?", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.goal_id.uuid, self.goal.use_dock_id, self.goal.dock_id, self.goal.dock_pose.header.stamp.sec, self.goal.dock_pose.header.stamp.nanosec, self.goal.dock_pose.header.frame_id, self.goal.dock_pose.pose.position.x, self.goal.dock_pose.pose.position.y, self.goal.dock_pose.pose.position.z, self.goal.dock_pose.pose.orientation.x, self.goal.dock_pose.pose.orientation.y, self.goal.dock_pose.pose.orientation.z, self.goal.dock_pose.pose.orientation.w, self.goal.dock_type, self.goal.max_staging_time, self.goal.navigate_to_staging_pose]
+        let v: list[any] = [
+            self.goal_id.uuid,
+            self.goal.use_dock_id,
+            self.goal.dock_id,
+            self.goal.dock_pose.header.stamp.sec,
+            self.goal.dock_pose.header.stamp.nanosec,
+            self.goal.dock_pose.header.frame_id,
+            self.goal.dock_pose.pose.position.x,
+            self.goal.dock_pose.pose.position.y,
+            self.goal.dock_pose.pose.position.z,
+            self.goal.dock_pose.pose.orientation.x,
+            self.goal.dock_pose.pose.orientation.y,
+            self.goal.dock_pose.pose.orientation.z,
+            self.goal.dock_pose.pose.orientation.w,
+            self.goal.dock_type,
+            self.goal.max_staging_time,
+            self.goal.navigate_to_staging_pose,
+        ]
         return _pack(0, "16B?SiISdddddddSf?", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.goal_id.uuid, self.goal.use_dock_id, self.goal.dock_id, self.goal.dock_pose.header.stamp.sec, self.goal.dock_pose.header.stamp.nanosec, self.goal.dock_pose.header.frame_id, self.goal.dock_pose.pose.position.x, self.goal.dock_pose.pose.position.y, self.goal.dock_pose.pose.position.z, self.goal.dock_pose.pose.orientation.x, self.goal.dock_pose.pose.orientation.y, self.goal.dock_pose.pose.orientation.z, self.goal.dock_pose.pose.orientation.w, self.goal.dock_type, self.goal.max_staging_time, self.goal.navigate_to_staging_pose]
+        let v1: list[any] = [
+            self.goal_id.uuid,
+            self.goal.use_dock_id,
+            self.goal.dock_id,
+            self.goal.dock_pose.header.stamp.sec,
+            self.goal.dock_pose.header.stamp.nanosec,
+            self.goal.dock_pose.header.frame_id,
+            self.goal.dock_pose.pose.position.x,
+            self.goal.dock_pose.pose.position.y,
+            self.goal.dock_pose.pose.position.z,
+            self.goal.dock_pose.pose.orientation.x,
+            self.goal.dock_pose.pose.orientation.y,
+            self.goal.dock_pose.pose.orientation.z,
+            self.goal.dock_pose.pose.orientation.w,
+            self.goal.dock_type,
+            self.goal.max_staging_time,
+            self.goal.navigate_to_staging_pose,
+        ]
         _wpack("16B?SiISdddddddSf?", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> DockRobot_SendGoal_Request {
         let r0 = _unpack("16B?SiISdddddddSf?", data, 4, 1)
-        return DockRobot_SendGoal_Request(UUID(r0[0]), DockRobot_Goal(r0[1], r0[2], PoseStamped(Header(Time(r0[3], r0[4]), r0[5]), Pose(Point(r0[6], r0[7], r0[8]), Quaternion(r0[9], r0[10], r0[11], r0[12]))), r0[13], r0[14], r0[15]))
+        return DockRobot_SendGoal_Request(
+            UUID(r0[0]),
+            DockRobot_Goal(
+                r0[1],
+                r0[2],
+                PoseStamped(
+                    Header(Time(r0[3], r0[4]), r0[5]),
+                    Pose(
+                        Point(r0[6], r0[7], r0[8]),
+                        Quaternion(r0[9], r0[10], r0[11], r0[12])
+                    )
+                ),
+                r0[13],
+                r0[14],
+                r0[15]
+            )
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> DockRobot_SendGoal_Request {
         let r0 = _unpack("16B?SiISdddddddSf?", data, 0, 0)
-        return DockRobot_SendGoal_Request(UUID(r0[0]), DockRobot_Goal(r0[1], r0[2], PoseStamped(Header(Time(r0[3], r0[4]), r0[5]), Pose(Point(r0[6], r0[7], r0[8]), Quaternion(r0[9], r0[10], r0[11], r0[12]))), r0[13], r0[14], r0[15]))
+        return DockRobot_SendGoal_Request(
+            UUID(r0[0]),
+            DockRobot_Goal(
+                r0[1],
+                r0[2],
+                PoseStamped(
+                    Header(Time(r0[3], r0[4]), r0[5]),
+                    Pose(
+                        Point(r0[6], r0[7], r0[8]),
+                        Quaternion(r0[9], r0[10], r0[11], r0[12])
+                    )
+                ),
+                r0[13],
+                r0[14],
+                r0[15]
+            )
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -5200,7 +6779,26 @@ pub class DockRobot_SendGoal_Request {
         var pos = p
         let r0 = _unpack("16B?SiISdddddddSf?", b, pos, m)
         pos = r0[16]
-        return (DockRobot_SendGoal_Request(UUID(r0[0]), DockRobot_Goal(r0[1], r0[2], PoseStamped(Header(Time(r0[3], r0[4]), r0[5]), Pose(Point(r0[6], r0[7], r0[8]), Quaternion(r0[9], r0[10], r0[11], r0[12]))), r0[13], r0[14], r0[15])), pos)
+        return (
+            DockRobot_SendGoal_Request(
+                UUID(r0[0]),
+                DockRobot_Goal(
+                    r0[1],
+                    r0[2],
+                    PoseStamped(
+                        Header(Time(r0[3], r0[4]), r0[5]),
+                        Pose(
+                            Point(r0[6], r0[7], r0[8]),
+                            Quaternion(r0[9], r0[10], r0[11], r0[12])
+                        )
+                    ),
+                    r0[13],
+                    r0[14],
+                    r0[15]
+                )
+            ),
+            pos
+        )
     }
 }
 
@@ -5212,17 +6810,14 @@ pub class DockRobot_SendGoal_Response {
     pub static let NATIVE_SIZE: int = 9
     pub var accepted: bool
     pub var stamp: Time
-    fn init(
-        self,
-        accepted: bool = false,
-        stamp: Time? = null,
-    ) {
+
+    fn init(self, accepted: bool = false, stamp: Time? = null) {
         self.accepted = accepted
         self.stamp = stamp ?? Time()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DockRobot_SendGoal_Response) { return false }
+        if not other is DockRobot_SendGoal_Response { return false }
         return self.accepted == other.accepted and self.stamp == other.stamp
     }
 
@@ -5277,11 +6872,12 @@ pub class DockRobot_SendGoal_Event {
     pub var info: ServiceEventInfo
     pub var request: list[DockRobot_SendGoal_Request]
     pub var response: list[DockRobot_SendGoal_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[DockRobot_SendGoal_Request]? = null,
-        response: list[DockRobot_SendGoal_Response]? = null,
+        response: list[DockRobot_SendGoal_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -5289,8 +6885,10 @@ pub class DockRobot_SendGoal_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DockRobot_SendGoal_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is DockRobot_SendGoal_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -5313,17 +6911,27 @@ pub class DockRobot_SendGoal_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/DockRobot_SendGoal_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/DockRobot_SendGoal_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/DockRobot_SendGoal_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/DockRobot_SendGoal_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -5362,7 +6970,14 @@ pub class DockRobot_SendGoal_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (DockRobot_SendGoal_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            DockRobot_SendGoal_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -5373,15 +6988,13 @@ pub class DriveOnHeading_Feedback {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 4
     pub var distance_traveled: float
-    fn init(
-        self,
-        distance_traveled: float = 0.0,
-    ) {
+
+    fn init(self, distance_traveled: float = 0.0) {
         self.distance_traveled = distance_traveled
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DriveOnHeading_Feedback) { return false }
+        if not other is DriveOnHeading_Feedback { return false }
         return self.distance_traveled == other.distance_traveled
     }
 
@@ -5436,17 +7049,14 @@ pub class DriveOnHeading_FeedbackMessage {
     pub static let NATIVE_SIZE: int = 20
     pub var goal_id: UUID
     pub var feedback: DriveOnHeading_Feedback
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        feedback: DriveOnHeading_Feedback? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, feedback: DriveOnHeading_Feedback? = null) {
         self.goal_id = goal_id ?? UUID()
         self.feedback = feedback ?? DriveOnHeading_Feedback()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DriveOnHeading_FeedbackMessage) { return false }
+        if not other is DriveOnHeading_FeedbackMessage { return false }
         return self.goal_id == other.goal_id and self.feedback == other.feedback
     }
 
@@ -5500,15 +7110,13 @@ pub class DriveOnHeading_GetResult_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 16
     pub var goal_id: UUID
-    fn init(
-        self,
-        goal_id: UUID? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null) {
         self.goal_id = goal_id ?? UUID()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DriveOnHeading_GetResult_Request) { return false }
+        if not other is DriveOnHeading_GetResult_Request { return false }
         return self.goal_id == other.goal_id
     }
 
@@ -5569,20 +7177,18 @@ pub class DriveOnHeading_Result {
     pub var total_elapsed_time: Duration
     pub var error_code: int
     pub var error_msg: str
-    fn init(
-        self,
-        total_elapsed_time: Duration? = null,
-        error_code: int = 0,
-        error_msg: str = "",
-    ) {
+
+    fn init(self, total_elapsed_time: Duration? = null, error_code: int = 0, error_msg: str = "") {
         self.total_elapsed_time = total_elapsed_time ?? Duration()
         self.error_code = error_code
         self.error_msg = error_msg
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DriveOnHeading_Result) { return false }
-        return self.total_elapsed_time == other.total_elapsed_time and self.error_code == other.error_code and self.error_msg == other.error_msg
+        if not other is DriveOnHeading_Result { return false }
+        return self.total_elapsed_time == other.total_elapsed_time and
+            self.error_code == other.error_code and
+            self.error_msg == other.error_msg
     }
 
     fn __repr__(self) -> str {
@@ -5591,19 +7197,34 @@ pub class DriveOnHeading_Result {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.total_elapsed_time.sec, self.total_elapsed_time.nanosec, self.error_code, self.error_msg]
+        let v: list[any] = [
+            self.total_elapsed_time.sec,
+            self.total_elapsed_time.nanosec,
+            self.error_code,
+            self.error_msg,
+        ]
         return _pack(1, "iIHS", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.total_elapsed_time.sec, self.total_elapsed_time.nanosec, self.error_code, self.error_msg]
+        let v: list[any] = [
+            self.total_elapsed_time.sec,
+            self.total_elapsed_time.nanosec,
+            self.error_code,
+            self.error_msg,
+        ]
         return _pack(0, "iIHS", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.total_elapsed_time.sec, self.total_elapsed_time.nanosec, self.error_code, self.error_msg]
+        let v1: list[any] = [
+            self.total_elapsed_time.sec,
+            self.total_elapsed_time.nanosec,
+            self.error_code,
+            self.error_msg,
+        ]
         _wpack("iIHS", v1)
     }
 
@@ -5635,17 +7256,14 @@ pub class DriveOnHeading_GetResult_Response {
     pub static let PLAIN: bool = false
     pub var status: int
     pub var result: DriveOnHeading_Result
-    fn init(
-        self,
-        status: int = 0,
-        result: DriveOnHeading_Result? = null,
-    ) {
+
+    fn init(self, status: int = 0, result: DriveOnHeading_Result? = null) {
         self.status = status
         self.result = result ?? DriveOnHeading_Result()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DriveOnHeading_GetResult_Response) { return false }
+        if not other is DriveOnHeading_GetResult_Response { return false }
         return self.status == other.status and self.result == other.result
     }
 
@@ -5655,32 +7273,56 @@ pub class DriveOnHeading_GetResult_Response {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.status, self.result.total_elapsed_time.sec, self.result.total_elapsed_time.nanosec, self.result.error_code, self.result.error_msg]
+        let v: list[any] = [
+            self.status,
+            self.result.total_elapsed_time.sec,
+            self.result.total_elapsed_time.nanosec,
+            self.result.error_code,
+            self.result.error_msg,
+        ]
         return _pack(1, "biIHS", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.status, self.result.total_elapsed_time.sec, self.result.total_elapsed_time.nanosec, self.result.error_code, self.result.error_msg]
+        let v: list[any] = [
+            self.status,
+            self.result.total_elapsed_time.sec,
+            self.result.total_elapsed_time.nanosec,
+            self.result.error_code,
+            self.result.error_msg,
+        ]
         return _pack(0, "biIHS", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.status, self.result.total_elapsed_time.sec, self.result.total_elapsed_time.nanosec, self.result.error_code, self.result.error_msg]
+        let v1: list[any] = [
+            self.status,
+            self.result.total_elapsed_time.sec,
+            self.result.total_elapsed_time.nanosec,
+            self.result.error_code,
+            self.result.error_msg,
+        ]
         _wpack("biIHS", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> DriveOnHeading_GetResult_Response {
         let r0 = _unpack("biIHS", data, 4, 1)
-        return DriveOnHeading_GetResult_Response(r0[0], DriveOnHeading_Result(Duration(r0[1], r0[2]), r0[3], r0[4]))
+        return DriveOnHeading_GetResult_Response(
+            r0[0],
+            DriveOnHeading_Result(Duration(r0[1], r0[2]), r0[3], r0[4])
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> DriveOnHeading_GetResult_Response {
         let r0 = _unpack("biIHS", data, 0, 0)
-        return DriveOnHeading_GetResult_Response(r0[0], DriveOnHeading_Result(Duration(r0[1], r0[2]), r0[3], r0[4]))
+        return DriveOnHeading_GetResult_Response(
+            r0[0],
+            DriveOnHeading_Result(Duration(r0[1], r0[2]), r0[3], r0[4])
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -5688,7 +7330,13 @@ pub class DriveOnHeading_GetResult_Response {
         var pos = p
         let r0 = _unpack("biIHS", b, pos, m)
         pos = r0[5]
-        return (DriveOnHeading_GetResult_Response(r0[0], DriveOnHeading_Result(Duration(r0[1], r0[2]), r0[3], r0[4])), pos)
+        return (
+            DriveOnHeading_GetResult_Response(
+                r0[0],
+                DriveOnHeading_Result(Duration(r0[1], r0[2]), r0[3], r0[4])
+            ),
+            pos
+        )
     }
 }
 
@@ -5700,11 +7348,12 @@ pub class DriveOnHeading_GetResult_Event {
     pub var info: ServiceEventInfo
     pub var request: list[DriveOnHeading_GetResult_Request]
     pub var response: list[DriveOnHeading_GetResult_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[DriveOnHeading_GetResult_Request]? = null,
-        response: list[DriveOnHeading_GetResult_Response]? = null,
+        response: list[DriveOnHeading_GetResult_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -5712,8 +7361,10 @@ pub class DriveOnHeading_GetResult_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DriveOnHeading_GetResult_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is DriveOnHeading_GetResult_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -5736,17 +7387,27 @@ pub class DriveOnHeading_GetResult_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/DriveOnHeading_GetResult_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/DriveOnHeading_GetResult_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/DriveOnHeading_GetResult_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/DriveOnHeading_GetResult_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -5785,7 +7446,14 @@ pub class DriveOnHeading_GetResult_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (DriveOnHeading_GetResult_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            DriveOnHeading_GetResult_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -5798,20 +7466,18 @@ pub class DriveOnHeading_Goal {
     pub var target: Point
     pub var speed: float
     pub var time_allowance: Duration
-    fn init(
-        self,
-        target: Point? = null,
-        speed: float = 0.0,
-        time_allowance: Duration? = null,
-    ) {
+
+    fn init(self, target: Point? = null, speed: float = 0.0, time_allowance: Duration? = null) {
         self.target = target ?? Point()
         self.speed = speed
         self.time_allowance = time_allowance ?? Duration()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DriveOnHeading_Goal) { return false }
-        return self.target == other.target and self.speed == other.speed and self.time_allowance == other.time_allowance
+        if not other is DriveOnHeading_Goal { return false }
+        return self.target == other.target and
+            self.speed == other.speed and
+            self.time_allowance == other.time_allowance
     }
 
     fn __repr__(self) -> str {
@@ -5820,19 +7486,40 @@ pub class DriveOnHeading_Goal {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.target.x, self.target.y, self.target.z, self.speed, self.time_allowance.sec, self.time_allowance.nanosec]
+        let v: list[any] = [
+            self.target.x,
+            self.target.y,
+            self.target.z,
+            self.speed,
+            self.time_allowance.sec,
+            self.time_allowance.nanosec,
+        ]
         return _pack(2, "dddfiI", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.target.x, self.target.y, self.target.z, self.speed, self.time_allowance.sec, self.time_allowance.nanosec]
+        let v: list[any] = [
+            self.target.x,
+            self.target.y,
+            self.target.z,
+            self.speed,
+            self.time_allowance.sec,
+            self.time_allowance.nanosec,
+        ]
         return _pack(0, "dddfiI", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.target.x, self.target.y, self.target.z, self.speed, self.time_allowance.sec, self.time_allowance.nanosec]
+        let v1: list[any] = [
+            self.target.x,
+            self.target.y,
+            self.target.z,
+            self.speed,
+            self.time_allowance.sec,
+            self.time_allowance.nanosec,
+        ]
         _wpack("dddfiI", v1)
     }
 
@@ -5865,17 +7552,14 @@ pub class DriveOnHeading_SendGoal_Request {
     pub static let NATIVE_SIZE: int = 52
     pub var goal_id: UUID
     pub var goal: DriveOnHeading_Goal
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        goal: DriveOnHeading_Goal? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, goal: DriveOnHeading_Goal? = null) {
         self.goal_id = goal_id ?? UUID()
         self.goal = goal ?? DriveOnHeading_Goal()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DriveOnHeading_SendGoal_Request) { return false }
+        if not other is DriveOnHeading_SendGoal_Request { return false }
         return self.goal_id == other.goal_id and self.goal == other.goal
     }
 
@@ -5885,32 +7569,62 @@ pub class DriveOnHeading_SendGoal_Request {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.goal_id.uuid, self.goal.target.x, self.goal.target.y, self.goal.target.z, self.goal.speed, self.goal.time_allowance.sec, self.goal.time_allowance.nanosec]
+        let v: list[any] = [
+            self.goal_id.uuid,
+            self.goal.target.x,
+            self.goal.target.y,
+            self.goal.target.z,
+            self.goal.speed,
+            self.goal.time_allowance.sec,
+            self.goal.time_allowance.nanosec,
+        ]
         return _pack(2, "16BdddfiI", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.goal_id.uuid, self.goal.target.x, self.goal.target.y, self.goal.target.z, self.goal.speed, self.goal.time_allowance.sec, self.goal.time_allowance.nanosec]
+        let v: list[any] = [
+            self.goal_id.uuid,
+            self.goal.target.x,
+            self.goal.target.y,
+            self.goal.target.z,
+            self.goal.speed,
+            self.goal.time_allowance.sec,
+            self.goal.time_allowance.nanosec,
+        ]
         return _pack(0, "16BdddfiI", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.goal_id.uuid, self.goal.target.x, self.goal.target.y, self.goal.target.z, self.goal.speed, self.goal.time_allowance.sec, self.goal.time_allowance.nanosec]
+        let v1: list[any] = [
+            self.goal_id.uuid,
+            self.goal.target.x,
+            self.goal.target.y,
+            self.goal.target.z,
+            self.goal.speed,
+            self.goal.time_allowance.sec,
+            self.goal.time_allowance.nanosec,
+        ]
         _wpack("16BdddfiI", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> DriveOnHeading_SendGoal_Request {
         let r0 = _unpack("16BdddfiI", data, 4, 1)
-        return DriveOnHeading_SendGoal_Request(UUID(r0[0]), DriveOnHeading_Goal(Point(r0[1], r0[2], r0[3]), r0[4], Duration(r0[5], r0[6])))
+        return DriveOnHeading_SendGoal_Request(
+            UUID(r0[0]),
+            DriveOnHeading_Goal(Point(r0[1], r0[2], r0[3]), r0[4], Duration(r0[5], r0[6]))
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> DriveOnHeading_SendGoal_Request {
         let r0 = _unpack("16BdddfiI", data, 0, 0)
-        return DriveOnHeading_SendGoal_Request(UUID(r0[0]), DriveOnHeading_Goal(Point(r0[1], r0[2], r0[3]), r0[4], Duration(r0[5], r0[6])))
+        return DriveOnHeading_SendGoal_Request(
+            UUID(r0[0]),
+            DriveOnHeading_Goal(Point(r0[1], r0[2], r0[3]), r0[4], Duration(r0[5], r0[6]))
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -5918,7 +7632,17 @@ pub class DriveOnHeading_SendGoal_Request {
         var pos = p
         let r0 = _unpack("16BdddfiI", b, pos, m)
         pos = r0[7]
-        return (DriveOnHeading_SendGoal_Request(UUID(r0[0]), DriveOnHeading_Goal(Point(r0[1], r0[2], r0[3]), r0[4], Duration(r0[5], r0[6]))), pos)
+        return (
+            DriveOnHeading_SendGoal_Request(
+                UUID(r0[0]),
+                DriveOnHeading_Goal(
+                    Point(r0[1], r0[2], r0[3]),
+                    r0[4],
+                    Duration(r0[5], r0[6])
+                )
+            ),
+            pos
+        )
     }
 }
 
@@ -5930,17 +7654,14 @@ pub class DriveOnHeading_SendGoal_Response {
     pub static let NATIVE_SIZE: int = 9
     pub var accepted: bool
     pub var stamp: Time
-    fn init(
-        self,
-        accepted: bool = false,
-        stamp: Time? = null,
-    ) {
+
+    fn init(self, accepted: bool = false, stamp: Time? = null) {
         self.accepted = accepted
         self.stamp = stamp ?? Time()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DriveOnHeading_SendGoal_Response) { return false }
+        if not other is DriveOnHeading_SendGoal_Response { return false }
         return self.accepted == other.accepted and self.stamp == other.stamp
     }
 
@@ -5995,11 +7716,12 @@ pub class DriveOnHeading_SendGoal_Event {
     pub var info: ServiceEventInfo
     pub var request: list[DriveOnHeading_SendGoal_Request]
     pub var response: list[DriveOnHeading_SendGoal_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[DriveOnHeading_SendGoal_Request]? = null,
-        response: list[DriveOnHeading_SendGoal_Response]? = null,
+        response: list[DriveOnHeading_SendGoal_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -6007,8 +7729,10 @@ pub class DriveOnHeading_SendGoal_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DriveOnHeading_SendGoal_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is DriveOnHeading_SendGoal_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -6031,17 +7755,27 @@ pub class DriveOnHeading_SendGoal_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/DriveOnHeading_SendGoal_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/DriveOnHeading_SendGoal_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/DriveOnHeading_SendGoal_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/DriveOnHeading_SendGoal_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -6080,7 +7814,14 @@ pub class DriveOnHeading_SendGoal_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (DriveOnHeading_SendGoal_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            DriveOnHeading_SendGoal_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -6090,10 +7831,11 @@ pub class DummyBehavior_Feedback {
     pub static let FIELDS: str = "structure_needs_at_least_one_member:3:0:0:"
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DummyBehavior_Feedback) { return false }
+        if not other is DummyBehavior_Feedback { return false }
         return true
     }
 
@@ -6145,17 +7887,14 @@ pub class DummyBehavior_FeedbackMessage {
     pub static let NATIVE_SIZE: int = 17
     pub var goal_id: UUID
     pub var feedback: DummyBehavior_Feedback
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        feedback: DummyBehavior_Feedback? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, feedback: DummyBehavior_Feedback? = null) {
         self.goal_id = goal_id ?? UUID()
         self.feedback = feedback ?? DummyBehavior_Feedback()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DummyBehavior_FeedbackMessage) { return false }
+        if not other is DummyBehavior_FeedbackMessage { return false }
         return self.goal_id == other.goal_id and self.feedback == other.feedback
     }
 
@@ -6209,15 +7948,13 @@ pub class DummyBehavior_GetResult_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 16
     pub var goal_id: UUID
-    fn init(
-        self,
-        goal_id: UUID? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null) {
         self.goal_id = goal_id ?? UUID()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DummyBehavior_GetResult_Request) { return false }
+        if not other is DummyBehavior_GetResult_Request { return false }
         return self.goal_id == other.goal_id
     }
 
@@ -6272,20 +8009,18 @@ pub class DummyBehavior_Result {
     pub var total_elapsed_time: Duration
     pub var error_code: int
     pub var error_msg: str
-    fn init(
-        self,
-        total_elapsed_time: Duration? = null,
-        error_code: int = 0,
-        error_msg: str = "",
-    ) {
+
+    fn init(self, total_elapsed_time: Duration? = null, error_code: int = 0, error_msg: str = "") {
         self.total_elapsed_time = total_elapsed_time ?? Duration()
         self.error_code = error_code
         self.error_msg = error_msg
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DummyBehavior_Result) { return false }
-        return self.total_elapsed_time == other.total_elapsed_time and self.error_code == other.error_code and self.error_msg == other.error_msg
+        if not other is DummyBehavior_Result { return false }
+        return self.total_elapsed_time == other.total_elapsed_time and
+            self.error_code == other.error_code and
+            self.error_msg == other.error_msg
     }
 
     fn __repr__(self) -> str {
@@ -6294,19 +8029,34 @@ pub class DummyBehavior_Result {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.total_elapsed_time.sec, self.total_elapsed_time.nanosec, self.error_code, self.error_msg]
+        let v: list[any] = [
+            self.total_elapsed_time.sec,
+            self.total_elapsed_time.nanosec,
+            self.error_code,
+            self.error_msg,
+        ]
         return _pack(1, "iIHS", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.total_elapsed_time.sec, self.total_elapsed_time.nanosec, self.error_code, self.error_msg]
+        let v: list[any] = [
+            self.total_elapsed_time.sec,
+            self.total_elapsed_time.nanosec,
+            self.error_code,
+            self.error_msg,
+        ]
         return _pack(0, "iIHS", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.total_elapsed_time.sec, self.total_elapsed_time.nanosec, self.error_code, self.error_msg]
+        let v1: list[any] = [
+            self.total_elapsed_time.sec,
+            self.total_elapsed_time.nanosec,
+            self.error_code,
+            self.error_msg,
+        ]
         _wpack("iIHS", v1)
     }
 
@@ -6338,17 +8088,14 @@ pub class DummyBehavior_GetResult_Response {
     pub static let PLAIN: bool = false
     pub var status: int
     pub var result: DummyBehavior_Result
-    fn init(
-        self,
-        status: int = 0,
-        result: DummyBehavior_Result? = null,
-    ) {
+
+    fn init(self, status: int = 0, result: DummyBehavior_Result? = null) {
         self.status = status
         self.result = result ?? DummyBehavior_Result()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DummyBehavior_GetResult_Response) { return false }
+        if not other is DummyBehavior_GetResult_Response { return false }
         return self.status == other.status and self.result == other.result
     }
 
@@ -6358,32 +8105,56 @@ pub class DummyBehavior_GetResult_Response {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.status, self.result.total_elapsed_time.sec, self.result.total_elapsed_time.nanosec, self.result.error_code, self.result.error_msg]
+        let v: list[any] = [
+            self.status,
+            self.result.total_elapsed_time.sec,
+            self.result.total_elapsed_time.nanosec,
+            self.result.error_code,
+            self.result.error_msg,
+        ]
         return _pack(1, "biIHS", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.status, self.result.total_elapsed_time.sec, self.result.total_elapsed_time.nanosec, self.result.error_code, self.result.error_msg]
+        let v: list[any] = [
+            self.status,
+            self.result.total_elapsed_time.sec,
+            self.result.total_elapsed_time.nanosec,
+            self.result.error_code,
+            self.result.error_msg,
+        ]
         return _pack(0, "biIHS", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.status, self.result.total_elapsed_time.sec, self.result.total_elapsed_time.nanosec, self.result.error_code, self.result.error_msg]
+        let v1: list[any] = [
+            self.status,
+            self.result.total_elapsed_time.sec,
+            self.result.total_elapsed_time.nanosec,
+            self.result.error_code,
+            self.result.error_msg,
+        ]
         _wpack("biIHS", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> DummyBehavior_GetResult_Response {
         let r0 = _unpack("biIHS", data, 4, 1)
-        return DummyBehavior_GetResult_Response(r0[0], DummyBehavior_Result(Duration(r0[1], r0[2]), r0[3], r0[4]))
+        return DummyBehavior_GetResult_Response(
+            r0[0],
+            DummyBehavior_Result(Duration(r0[1], r0[2]), r0[3], r0[4])
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> DummyBehavior_GetResult_Response {
         let r0 = _unpack("biIHS", data, 0, 0)
-        return DummyBehavior_GetResult_Response(r0[0], DummyBehavior_Result(Duration(r0[1], r0[2]), r0[3], r0[4]))
+        return DummyBehavior_GetResult_Response(
+            r0[0],
+            DummyBehavior_Result(Duration(r0[1], r0[2]), r0[3], r0[4])
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -6391,7 +8162,13 @@ pub class DummyBehavior_GetResult_Response {
         var pos = p
         let r0 = _unpack("biIHS", b, pos, m)
         pos = r0[5]
-        return (DummyBehavior_GetResult_Response(r0[0], DummyBehavior_Result(Duration(r0[1], r0[2]), r0[3], r0[4])), pos)
+        return (
+            DummyBehavior_GetResult_Response(
+                r0[0],
+                DummyBehavior_Result(Duration(r0[1], r0[2]), r0[3], r0[4])
+            ),
+            pos
+        )
     }
 }
 
@@ -6403,11 +8180,12 @@ pub class DummyBehavior_GetResult_Event {
     pub var info: ServiceEventInfo
     pub var request: list[DummyBehavior_GetResult_Request]
     pub var response: list[DummyBehavior_GetResult_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[DummyBehavior_GetResult_Request]? = null,
-        response: list[DummyBehavior_GetResult_Response]? = null,
+        response: list[DummyBehavior_GetResult_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -6415,8 +8193,10 @@ pub class DummyBehavior_GetResult_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DummyBehavior_GetResult_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is DummyBehavior_GetResult_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -6439,17 +8219,27 @@ pub class DummyBehavior_GetResult_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/DummyBehavior_GetResult_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/DummyBehavior_GetResult_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/DummyBehavior_GetResult_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/DummyBehavior_GetResult_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -6488,7 +8278,14 @@ pub class DummyBehavior_GetResult_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (DummyBehavior_GetResult_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            DummyBehavior_GetResult_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -6498,15 +8295,13 @@ pub class DummyBehavior_Goal {
     pub static let FIELDS: str = "command:1:0:0:std_msgs/msg/String"
     pub static let PLAIN: bool = false
     pub var command: String
-    fn init(
-        self,
-        command: String? = null,
-    ) {
+
+    fn init(self, command: String? = null) {
         self.command = command ?? String()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DummyBehavior_Goal) { return false }
+        if not other is DummyBehavior_Goal { return false }
         return self.command == other.command
     }
 
@@ -6560,17 +8355,14 @@ pub class DummyBehavior_SendGoal_Request {
     pub static let PLAIN: bool = false
     pub var goal_id: UUID
     pub var goal: DummyBehavior_Goal
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        goal: DummyBehavior_Goal? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, goal: DummyBehavior_Goal? = null) {
         self.goal_id = goal_id ?? UUID()
         self.goal = goal ?? DummyBehavior_Goal()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DummyBehavior_SendGoal_Request) { return false }
+        if not other is DummyBehavior_SendGoal_Request { return false }
         return self.goal_id == other.goal_id and self.goal == other.goal
     }
 
@@ -6625,17 +8417,14 @@ pub class DummyBehavior_SendGoal_Response {
     pub static let NATIVE_SIZE: int = 9
     pub var accepted: bool
     pub var stamp: Time
-    fn init(
-        self,
-        accepted: bool = false,
-        stamp: Time? = null,
-    ) {
+
+    fn init(self, accepted: bool = false, stamp: Time? = null) {
         self.accepted = accepted
         self.stamp = stamp ?? Time()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DummyBehavior_SendGoal_Response) { return false }
+        if not other is DummyBehavior_SendGoal_Response { return false }
         return self.accepted == other.accepted and self.stamp == other.stamp
     }
 
@@ -6690,11 +8479,12 @@ pub class DummyBehavior_SendGoal_Event {
     pub var info: ServiceEventInfo
     pub var request: list[DummyBehavior_SendGoal_Request]
     pub var response: list[DummyBehavior_SendGoal_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[DummyBehavior_SendGoal_Request]? = null,
-        response: list[DummyBehavior_SendGoal_Response]? = null,
+        response: list[DummyBehavior_SendGoal_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -6702,8 +8492,10 @@ pub class DummyBehavior_SendGoal_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DummyBehavior_SendGoal_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is DummyBehavior_SendGoal_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -6726,17 +8518,27 @@ pub class DummyBehavior_SendGoal_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/DummyBehavior_SendGoal_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/DummyBehavior_SendGoal_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/DummyBehavior_SendGoal_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/DummyBehavior_SendGoal_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -6775,7 +8577,14 @@ pub class DummyBehavior_SendGoal_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (DummyBehavior_SendGoal_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            DummyBehavior_SendGoal_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -6786,15 +8595,13 @@ pub class FollowGPSWaypoints_Feedback {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 4
     pub var current_waypoint: int
-    fn init(
-        self,
-        current_waypoint: int = 0,
-    ) {
+
+    fn init(self, current_waypoint: int = 0) {
         self.current_waypoint = current_waypoint
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowGPSWaypoints_Feedback) { return false }
+        if not other is FollowGPSWaypoints_Feedback { return false }
         return self.current_waypoint == other.current_waypoint
     }
 
@@ -6849,17 +8656,14 @@ pub class FollowGPSWaypoints_FeedbackMessage {
     pub static let NATIVE_SIZE: int = 20
     pub var goal_id: UUID
     pub var feedback: FollowGPSWaypoints_Feedback
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        feedback: FollowGPSWaypoints_Feedback? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, feedback: FollowGPSWaypoints_Feedback? = null) {
         self.goal_id = goal_id ?? UUID()
         self.feedback = feedback ?? FollowGPSWaypoints_Feedback()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowGPSWaypoints_FeedbackMessage) { return false }
+        if not other is FollowGPSWaypoints_FeedbackMessage { return false }
         return self.goal_id == other.goal_id and self.feedback == other.feedback
     }
 
@@ -6902,7 +8706,13 @@ pub class FollowGPSWaypoints_FeedbackMessage {
         var pos = p
         let r0 = _unpack("16BI", b, pos, m)
         pos = r0[2]
-        return (FollowGPSWaypoints_FeedbackMessage(UUID(r0[0]), FollowGPSWaypoints_Feedback(r0[1])), pos)
+        return (
+            FollowGPSWaypoints_FeedbackMessage(
+                UUID(r0[0]),
+                FollowGPSWaypoints_Feedback(r0[1])
+            ),
+            pos
+        )
     }
 }
 
@@ -6913,15 +8723,13 @@ pub class FollowGPSWaypoints_GetResult_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 16
     pub var goal_id: UUID
-    fn init(
-        self,
-        goal_id: UUID? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null) {
         self.goal_id = goal_id ?? UUID()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowGPSWaypoints_GetResult_Request) { return false }
+        if not other is FollowGPSWaypoints_GetResult_Request { return false }
         return self.goal_id == other.goal_id
     }
 
@@ -6960,7 +8768,11 @@ pub class FollowGPSWaypoints_GetResult_Request {
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
-    pub static fn wire_get(b: bytes, p: int, m: int) -> (FollowGPSWaypoints_GetResult_Request, int) {
+    pub static fn wire_get(
+        b: bytes,
+        p: int,
+        m: int
+    ) -> (FollowGPSWaypoints_GetResult_Request, int) {
         var pos = p
         let r0 = _unpack("16B", b, pos, m)
         pos = r0[1]
@@ -6976,20 +8788,18 @@ pub class MissedWaypoint {
     pub var index: int
     pub var goal: PoseStamped
     pub var error_code: int
-    fn init(
-        self,
-        index: int = 0,
-        goal: PoseStamped? = null,
-        error_code: int = 0,
-    ) {
+
+    fn init(self, index: int = 0, goal: PoseStamped? = null, error_code: int = 0) {
         self.index = index
         self.goal = goal ?? PoseStamped()
         self.error_code = error_code
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MissedWaypoint) { return false }
-        return self.index == other.index and self.goal == other.goal and self.error_code == other.error_code
+        if not other is MissedWaypoint { return false }
+        return self.index == other.index and
+            self.goal == other.goal and
+            self.error_code == other.error_code
     }
 
     fn __repr__(self) -> str {
@@ -6998,32 +8808,85 @@ pub class MissedWaypoint {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.index, self.goal.header.stamp.sec, self.goal.header.stamp.nanosec, self.goal.header.frame_id, self.goal.pose.position.x, self.goal.pose.position.y, self.goal.pose.position.z, self.goal.pose.orientation.x, self.goal.pose.orientation.y, self.goal.pose.orientation.z, self.goal.pose.orientation.w, self.error_code]
+        let v: list[any] = [
+            self.index,
+            self.goal.header.stamp.sec,
+            self.goal.header.stamp.nanosec,
+            self.goal.header.frame_id,
+            self.goal.pose.position.x,
+            self.goal.pose.position.y,
+            self.goal.pose.position.z,
+            self.goal.pose.orientation.x,
+            self.goal.pose.orientation.y,
+            self.goal.pose.orientation.z,
+            self.goal.pose.orientation.w,
+            self.error_code,
+        ]
         return _pack(1, "IiISdddddddH", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.index, self.goal.header.stamp.sec, self.goal.header.stamp.nanosec, self.goal.header.frame_id, self.goal.pose.position.x, self.goal.pose.position.y, self.goal.pose.position.z, self.goal.pose.orientation.x, self.goal.pose.orientation.y, self.goal.pose.orientation.z, self.goal.pose.orientation.w, self.error_code]
+        let v: list[any] = [
+            self.index,
+            self.goal.header.stamp.sec,
+            self.goal.header.stamp.nanosec,
+            self.goal.header.frame_id,
+            self.goal.pose.position.x,
+            self.goal.pose.position.y,
+            self.goal.pose.position.z,
+            self.goal.pose.orientation.x,
+            self.goal.pose.orientation.y,
+            self.goal.pose.orientation.z,
+            self.goal.pose.orientation.w,
+            self.error_code,
+        ]
         return _pack(0, "IiISdddddddH", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.index, self.goal.header.stamp.sec, self.goal.header.stamp.nanosec, self.goal.header.frame_id, self.goal.pose.position.x, self.goal.pose.position.y, self.goal.pose.position.z, self.goal.pose.orientation.x, self.goal.pose.orientation.y, self.goal.pose.orientation.z, self.goal.pose.orientation.w, self.error_code]
+        let v1: list[any] = [
+            self.index,
+            self.goal.header.stamp.sec,
+            self.goal.header.stamp.nanosec,
+            self.goal.header.frame_id,
+            self.goal.pose.position.x,
+            self.goal.pose.position.y,
+            self.goal.pose.position.z,
+            self.goal.pose.orientation.x,
+            self.goal.pose.orientation.y,
+            self.goal.pose.orientation.z,
+            self.goal.pose.orientation.w,
+            self.error_code,
+        ]
         _wpack("IiISdddddddH", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> MissedWaypoint {
         let r0 = _unpack("IiISdddddddH", data, 4, 1)
-        return MissedWaypoint(r0[0], PoseStamped(Header(Time(r0[1], r0[2]), r0[3]), Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))), r0[11])
+        return MissedWaypoint(
+            r0[0],
+            PoseStamped(
+                Header(Time(r0[1], r0[2]), r0[3]),
+                Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))
+            ),
+            r0[11]
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> MissedWaypoint {
         let r0 = _unpack("IiISdddddddH", data, 0, 0)
-        return MissedWaypoint(r0[0], PoseStamped(Header(Time(r0[1], r0[2]), r0[3]), Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))), r0[11])
+        return MissedWaypoint(
+            r0[0],
+            PoseStamped(
+                Header(Time(r0[1], r0[2]), r0[3]),
+                Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))
+            ),
+            r0[11]
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -7031,7 +8894,17 @@ pub class MissedWaypoint {
         var pos = p
         let r0 = _unpack("IiISdddddddH", b, pos, m)
         pos = r0[12]
-        return (MissedWaypoint(r0[0], PoseStamped(Header(Time(r0[1], r0[2]), r0[3]), Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))), r0[11]), pos)
+        return (
+            MissedWaypoint(
+                r0[0],
+                PoseStamped(
+                    Header(Time(r0[1], r0[2]), r0[3]),
+                    Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))
+                ),
+                r0[11]
+            ),
+            pos
+        )
     }
 }
 
@@ -7046,11 +8919,12 @@ pub class FollowGPSWaypoints_Result {
     pub var missed_waypoints: list[MissedWaypoint]
     pub var error_code: int
     pub var error_msg: str
+
     fn init(
         self,
         missed_waypoints: list[MissedWaypoint]? = null,
         error_code: int = 0,
-        error_msg: str = "",
+        error_msg: str = ""
     ) {
         self.missed_waypoints = missed_waypoints ?? []
         self.error_code = error_code
@@ -7058,8 +8932,10 @@ pub class FollowGPSWaypoints_Result {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowGPSWaypoints_Result) { return false }
-        return self.missed_waypoints == other.missed_waypoints and self.error_code == other.error_code and self.error_msg == other.error_msg
+        if not other is FollowGPSWaypoints_Result { return false }
+        return self.missed_waypoints == other.missed_waypoints and
+            self.error_code == other.error_code and
+            self.error_msg == other.error_msg
     }
 
     fn __repr__(self) -> str {
@@ -7124,17 +9000,14 @@ pub class FollowGPSWaypoints_GetResult_Response {
     pub static let PLAIN: bool = false
     pub var status: int
     pub var result: FollowGPSWaypoints_Result
-    fn init(
-        self,
-        status: int = 0,
-        result: FollowGPSWaypoints_Result? = null,
-    ) {
+
+    fn init(self, status: int = 0, result: FollowGPSWaypoints_Result? = null) {
         self.status = status
         self.result = result ?? FollowGPSWaypoints_Result()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowGPSWaypoints_GetResult_Response) { return false }
+        if not other is FollowGPSWaypoints_GetResult_Response { return false }
         return self.status == other.status and self.result == other.result
     }
 
@@ -7174,7 +9047,11 @@ pub class FollowGPSWaypoints_GetResult_Response {
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
-    pub static fn wire_get(b: bytes, p: int, m: int) -> (FollowGPSWaypoints_GetResult_Response, int) {
+    pub static fn wire_get(
+        b: bytes,
+        p: int,
+        m: int
+    ) -> (FollowGPSWaypoints_GetResult_Response, int) {
         var pos = p
         let r0 = _unpack("b", b, pos, m)
         pos = r0[1]
@@ -7192,11 +9069,12 @@ pub class FollowGPSWaypoints_GetResult_Event {
     pub var info: ServiceEventInfo
     pub var request: list[FollowGPSWaypoints_GetResult_Request]
     pub var response: list[FollowGPSWaypoints_GetResult_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[FollowGPSWaypoints_GetResult_Request]? = null,
-        response: list[FollowGPSWaypoints_GetResult_Response]? = null,
+        response: list[FollowGPSWaypoints_GetResult_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -7204,8 +9082,10 @@ pub class FollowGPSWaypoints_GetResult_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowGPSWaypoints_GetResult_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is FollowGPSWaypoints_GetResult_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -7228,17 +9108,27 @@ pub class FollowGPSWaypoints_GetResult_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/FollowGPSWaypoints_GetResult_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/FollowGPSWaypoints_GetResult_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/FollowGPSWaypoints_GetResult_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/FollowGPSWaypoints_GetResult_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -7277,7 +9167,14 @@ pub class FollowGPSWaypoints_GetResult_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (FollowGPSWaypoints_GetResult_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            FollowGPSWaypoints_GetResult_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -7289,20 +9186,18 @@ pub class FollowGPSWaypoints_Goal {
     pub var number_of_loops: int
     pub var goal_index: int
     pub var gps_poses: list[GeoPose]
-    fn init(
-        self,
-        number_of_loops: int = 0,
-        goal_index: int = 0,
-        gps_poses: list[GeoPose]? = null,
-    ) {
+
+    fn init(self, number_of_loops: int = 0, goal_index: int = 0, gps_poses: list[GeoPose]? = null) {
         self.number_of_loops = number_of_loops
         self.goal_index = goal_index
         self.gps_poses = gps_poses ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowGPSWaypoints_Goal) { return false }
-        return self.number_of_loops == other.number_of_loops and self.goal_index == other.goal_index and self.gps_poses == other.gps_poses
+        if not other is FollowGPSWaypoints_Goal { return false }
+        return self.number_of_loops == other.number_of_loops and
+            self.goal_index == other.goal_index and
+            self.gps_poses == other.gps_poses
     }
 
     fn __repr__(self) -> str {
@@ -7367,17 +9262,14 @@ pub class FollowGPSWaypoints_SendGoal_Request {
     pub static let PLAIN: bool = false
     pub var goal_id: UUID
     pub var goal: FollowGPSWaypoints_Goal
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        goal: FollowGPSWaypoints_Goal? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, goal: FollowGPSWaypoints_Goal? = null) {
         self.goal_id = goal_id ?? UUID()
         self.goal = goal ?? FollowGPSWaypoints_Goal()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowGPSWaypoints_SendGoal_Request) { return false }
+        if not other is FollowGPSWaypoints_SendGoal_Request { return false }
         return self.goal_id == other.goal_id and self.goal == other.goal
     }
 
@@ -7435,17 +9327,14 @@ pub class FollowGPSWaypoints_SendGoal_Response {
     pub static let NATIVE_SIZE: int = 9
     pub var accepted: bool
     pub var stamp: Time
-    fn init(
-        self,
-        accepted: bool = false,
-        stamp: Time? = null,
-    ) {
+
+    fn init(self, accepted: bool = false, stamp: Time? = null) {
         self.accepted = accepted
         self.stamp = stamp ?? Time()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowGPSWaypoints_SendGoal_Response) { return false }
+        if not other is FollowGPSWaypoints_SendGoal_Response { return false }
         return self.accepted == other.accepted and self.stamp == other.stamp
     }
 
@@ -7484,7 +9373,11 @@ pub class FollowGPSWaypoints_SendGoal_Response {
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
-    pub static fn wire_get(b: bytes, p: int, m: int) -> (FollowGPSWaypoints_SendGoal_Response, int) {
+    pub static fn wire_get(
+        b: bytes,
+        p: int,
+        m: int
+    ) -> (FollowGPSWaypoints_SendGoal_Response, int) {
         var pos = p
         let r0 = _unpack("?iI", b, pos, m)
         pos = r0[3]
@@ -7500,11 +9393,12 @@ pub class FollowGPSWaypoints_SendGoal_Event {
     pub var info: ServiceEventInfo
     pub var request: list[FollowGPSWaypoints_SendGoal_Request]
     pub var response: list[FollowGPSWaypoints_SendGoal_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[FollowGPSWaypoints_SendGoal_Request]? = null,
-        response: list[FollowGPSWaypoints_SendGoal_Response]? = null,
+        response: list[FollowGPSWaypoints_SendGoal_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -7512,8 +9406,10 @@ pub class FollowGPSWaypoints_SendGoal_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowGPSWaypoints_SendGoal_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is FollowGPSWaypoints_SendGoal_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -7536,17 +9432,27 @@ pub class FollowGPSWaypoints_SendGoal_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/FollowGPSWaypoints_SendGoal_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/FollowGPSWaypoints_SendGoal_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/FollowGPSWaypoints_SendGoal_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/FollowGPSWaypoints_SendGoal_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -7585,7 +9491,14 @@ pub class FollowGPSWaypoints_SendGoal_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (FollowGPSWaypoints_SendGoal_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            FollowGPSWaypoints_SendGoal_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -7603,20 +9516,18 @@ pub class FollowObject_Feedback {
     pub var state: int
     pub var following_time: Duration
     pub var num_retries: int
-    fn init(
-        self,
-        state: int = 0,
-        following_time: Duration? = null,
-        num_retries: int = 0,
-    ) {
+
+    fn init(self, state: int = 0, following_time: Duration? = null, num_retries: int = 0) {
         self.state = state
         self.following_time = following_time ?? Duration()
         self.num_retries = num_retries
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowObject_Feedback) { return false }
-        return self.state == other.state and self.following_time == other.following_time and self.num_retries == other.num_retries
+        if not other is FollowObject_Feedback { return false }
+        return self.state == other.state and
+            self.following_time == other.following_time and
+            self.num_retries == other.num_retries
     }
 
     fn __repr__(self) -> str {
@@ -7625,19 +9536,34 @@ pub class FollowObject_Feedback {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.state, self.following_time.sec, self.following_time.nanosec, self.num_retries]
+        let v: list[any] = [
+            self.state,
+            self.following_time.sec,
+            self.following_time.nanosec,
+            self.num_retries,
+        ]
         return _pack(2, "HiIH", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.state, self.following_time.sec, self.following_time.nanosec, self.num_retries]
+        let v: list[any] = [
+            self.state,
+            self.following_time.sec,
+            self.following_time.nanosec,
+            self.num_retries,
+        ]
         return _pack(0, "HiIH", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.state, self.following_time.sec, self.following_time.nanosec, self.num_retries]
+        let v1: list[any] = [
+            self.state,
+            self.following_time.sec,
+            self.following_time.nanosec,
+            self.num_retries,
+        ]
         _wpack("HiIH", v1)
     }
 
@@ -7670,17 +9596,14 @@ pub class FollowObject_FeedbackMessage {
     pub static let NATIVE_SIZE: int = 28
     pub var goal_id: UUID
     pub var feedback: FollowObject_Feedback
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        feedback: FollowObject_Feedback? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, feedback: FollowObject_Feedback? = null) {
         self.goal_id = goal_id ?? UUID()
         self.feedback = feedback ?? FollowObject_Feedback()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowObject_FeedbackMessage) { return false }
+        if not other is FollowObject_FeedbackMessage { return false }
         return self.goal_id == other.goal_id and self.feedback == other.feedback
     }
 
@@ -7690,32 +9613,56 @@ pub class FollowObject_FeedbackMessage {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.goal_id.uuid, self.feedback.state, self.feedback.following_time.sec, self.feedback.following_time.nanosec, self.feedback.num_retries]
+        let v: list[any] = [
+            self.goal_id.uuid,
+            self.feedback.state,
+            self.feedback.following_time.sec,
+            self.feedback.following_time.nanosec,
+            self.feedback.num_retries,
+        ]
         return _pack(2, "16BHiIH", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.goal_id.uuid, self.feedback.state, self.feedback.following_time.sec, self.feedback.following_time.nanosec, self.feedback.num_retries]
+        let v: list[any] = [
+            self.goal_id.uuid,
+            self.feedback.state,
+            self.feedback.following_time.sec,
+            self.feedback.following_time.nanosec,
+            self.feedback.num_retries,
+        ]
         return _pack(0, "16BHiIH", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.goal_id.uuid, self.feedback.state, self.feedback.following_time.sec, self.feedback.following_time.nanosec, self.feedback.num_retries]
+        let v1: list[any] = [
+            self.goal_id.uuid,
+            self.feedback.state,
+            self.feedback.following_time.sec,
+            self.feedback.following_time.nanosec,
+            self.feedback.num_retries,
+        ]
         _wpack("16BHiIH", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> FollowObject_FeedbackMessage {
         let r0 = _unpack("16BHiIH", data, 4, 1)
-        return FollowObject_FeedbackMessage(UUID(r0[0]), FollowObject_Feedback(r0[1], Duration(r0[2], r0[3]), r0[4]))
+        return FollowObject_FeedbackMessage(
+            UUID(r0[0]),
+            FollowObject_Feedback(r0[1], Duration(r0[2], r0[3]), r0[4])
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> FollowObject_FeedbackMessage {
         let r0 = _unpack("16BHiIH", data, 0, 0)
-        return FollowObject_FeedbackMessage(UUID(r0[0]), FollowObject_Feedback(r0[1], Duration(r0[2], r0[3]), r0[4]))
+        return FollowObject_FeedbackMessage(
+            UUID(r0[0]),
+            FollowObject_Feedback(r0[1], Duration(r0[2], r0[3]), r0[4])
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -7723,7 +9670,13 @@ pub class FollowObject_FeedbackMessage {
         var pos = p
         let r0 = _unpack("16BHiIH", b, pos, m)
         pos = r0[5]
-        return (FollowObject_FeedbackMessage(UUID(r0[0]), FollowObject_Feedback(r0[1], Duration(r0[2], r0[3]), r0[4])), pos)
+        return (
+            FollowObject_FeedbackMessage(
+                UUID(r0[0]),
+                FollowObject_Feedback(r0[1], Duration(r0[2], r0[3]), r0[4])
+            ),
+            pos
+        )
     }
 }
 
@@ -7734,15 +9687,13 @@ pub class FollowObject_GetResult_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 16
     pub var goal_id: UUID
-    fn init(
-        self,
-        goal_id: UUID? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null) {
         self.goal_id = goal_id ?? UUID()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowObject_GetResult_Request) { return false }
+        if not other is FollowObject_GetResult_Request { return false }
         return self.goal_id == other.goal_id
     }
 
@@ -7804,12 +9755,13 @@ pub class FollowObject_Result {
     pub var error_code: int
     pub var num_retries: int
     pub var error_msg: str
+
     fn init(
         self,
         total_elapsed_time: Duration? = null,
         error_code: int = 0,
         num_retries: int = 0,
-        error_msg: str = "",
+        error_msg: str = ""
     ) {
         self.total_elapsed_time = total_elapsed_time ?? Duration()
         self.error_code = error_code
@@ -7818,8 +9770,11 @@ pub class FollowObject_Result {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowObject_Result) { return false }
-        return self.total_elapsed_time == other.total_elapsed_time and self.error_code == other.error_code and self.num_retries == other.num_retries and self.error_msg == other.error_msg
+        if not other is FollowObject_Result { return false }
+        return self.total_elapsed_time == other.total_elapsed_time and
+            self.error_code == other.error_code and
+            self.num_retries == other.num_retries and
+            self.error_msg == other.error_msg
     }
 
     fn __repr__(self) -> str {
@@ -7828,19 +9783,37 @@ pub class FollowObject_Result {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.total_elapsed_time.sec, self.total_elapsed_time.nanosec, self.error_code, self.num_retries, self.error_msg]
+        let v: list[any] = [
+            self.total_elapsed_time.sec,
+            self.total_elapsed_time.nanosec,
+            self.error_code,
+            self.num_retries,
+            self.error_msg,
+        ]
         return _pack(1, "iIHHS", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.total_elapsed_time.sec, self.total_elapsed_time.nanosec, self.error_code, self.num_retries, self.error_msg]
+        let v: list[any] = [
+            self.total_elapsed_time.sec,
+            self.total_elapsed_time.nanosec,
+            self.error_code,
+            self.num_retries,
+            self.error_msg,
+        ]
         return _pack(0, "iIHHS", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.total_elapsed_time.sec, self.total_elapsed_time.nanosec, self.error_code, self.num_retries, self.error_msg]
+        let v1: list[any] = [
+            self.total_elapsed_time.sec,
+            self.total_elapsed_time.nanosec,
+            self.error_code,
+            self.num_retries,
+            self.error_msg,
+        ]
         _wpack("iIHHS", v1)
     }
 
@@ -7872,17 +9845,14 @@ pub class FollowObject_GetResult_Response {
     pub static let PLAIN: bool = false
     pub var status: int
     pub var result: FollowObject_Result
-    fn init(
-        self,
-        status: int = 0,
-        result: FollowObject_Result? = null,
-    ) {
+
+    fn init(self, status: int = 0, result: FollowObject_Result? = null) {
         self.status = status
         self.result = result ?? FollowObject_Result()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowObject_GetResult_Response) { return false }
+        if not other is FollowObject_GetResult_Response { return false }
         return self.status == other.status and self.result == other.result
     }
 
@@ -7892,32 +9862,59 @@ pub class FollowObject_GetResult_Response {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.status, self.result.total_elapsed_time.sec, self.result.total_elapsed_time.nanosec, self.result.error_code, self.result.num_retries, self.result.error_msg]
+        let v: list[any] = [
+            self.status,
+            self.result.total_elapsed_time.sec,
+            self.result.total_elapsed_time.nanosec,
+            self.result.error_code,
+            self.result.num_retries,
+            self.result.error_msg,
+        ]
         return _pack(1, "biIHHS", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.status, self.result.total_elapsed_time.sec, self.result.total_elapsed_time.nanosec, self.result.error_code, self.result.num_retries, self.result.error_msg]
+        let v: list[any] = [
+            self.status,
+            self.result.total_elapsed_time.sec,
+            self.result.total_elapsed_time.nanosec,
+            self.result.error_code,
+            self.result.num_retries,
+            self.result.error_msg,
+        ]
         return _pack(0, "biIHHS", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.status, self.result.total_elapsed_time.sec, self.result.total_elapsed_time.nanosec, self.result.error_code, self.result.num_retries, self.result.error_msg]
+        let v1: list[any] = [
+            self.status,
+            self.result.total_elapsed_time.sec,
+            self.result.total_elapsed_time.nanosec,
+            self.result.error_code,
+            self.result.num_retries,
+            self.result.error_msg,
+        ]
         _wpack("biIHHS", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> FollowObject_GetResult_Response {
         let r0 = _unpack("biIHHS", data, 4, 1)
-        return FollowObject_GetResult_Response(r0[0], FollowObject_Result(Duration(r0[1], r0[2]), r0[3], r0[4], r0[5]))
+        return FollowObject_GetResult_Response(
+            r0[0],
+            FollowObject_Result(Duration(r0[1], r0[2]), r0[3], r0[4], r0[5])
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> FollowObject_GetResult_Response {
         let r0 = _unpack("biIHHS", data, 0, 0)
-        return FollowObject_GetResult_Response(r0[0], FollowObject_Result(Duration(r0[1], r0[2]), r0[3], r0[4], r0[5]))
+        return FollowObject_GetResult_Response(
+            r0[0],
+            FollowObject_Result(Duration(r0[1], r0[2]), r0[3], r0[4], r0[5])
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -7925,7 +9922,13 @@ pub class FollowObject_GetResult_Response {
         var pos = p
         let r0 = _unpack("biIHHS", b, pos, m)
         pos = r0[6]
-        return (FollowObject_GetResult_Response(r0[0], FollowObject_Result(Duration(r0[1], r0[2]), r0[3], r0[4], r0[5])), pos)
+        return (
+            FollowObject_GetResult_Response(
+                r0[0],
+                FollowObject_Result(Duration(r0[1], r0[2]), r0[3], r0[4], r0[5])
+            ),
+            pos
+        )
     }
 }
 
@@ -7937,11 +9940,12 @@ pub class FollowObject_GetResult_Event {
     pub var info: ServiceEventInfo
     pub var request: list[FollowObject_GetResult_Request]
     pub var response: list[FollowObject_GetResult_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[FollowObject_GetResult_Request]? = null,
-        response: list[FollowObject_GetResult_Response]? = null,
+        response: list[FollowObject_GetResult_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -7949,8 +9953,10 @@ pub class FollowObject_GetResult_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowObject_GetResult_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is FollowObject_GetResult_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -7973,17 +9979,27 @@ pub class FollowObject_GetResult_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/FollowObject_GetResult_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/FollowObject_GetResult_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/FollowObject_GetResult_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/FollowObject_GetResult_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -8022,7 +10038,14 @@ pub class FollowObject_GetResult_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (FollowObject_GetResult_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            FollowObject_GetResult_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -8034,20 +10057,18 @@ pub class FollowObject_Goal {
     pub var pose_topic: str
     pub var tracked_frame: str
     pub var max_duration: Duration
-    fn init(
-        self,
-        pose_topic: str = "",
-        tracked_frame: str = "",
-        max_duration: Duration? = null,
-    ) {
+
+    fn init(self, pose_topic: str = "", tracked_frame: str = "", max_duration: Duration? = null) {
         self.pose_topic = pose_topic
         self.tracked_frame = tracked_frame
         self.max_duration = max_duration ?? Duration()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowObject_Goal) { return false }
-        return self.pose_topic == other.pose_topic and self.tracked_frame == other.tracked_frame and self.max_duration == other.max_duration
+        if not other is FollowObject_Goal { return false }
+        return self.pose_topic == other.pose_topic and
+            self.tracked_frame == other.tracked_frame and
+            self.max_duration == other.max_duration
     }
 
     fn __repr__(self) -> str {
@@ -8056,19 +10077,34 @@ pub class FollowObject_Goal {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.pose_topic, self.tracked_frame, self.max_duration.sec, self.max_duration.nanosec]
+        let v: list[any] = [
+            self.pose_topic,
+            self.tracked_frame,
+            self.max_duration.sec,
+            self.max_duration.nanosec,
+        ]
         return _pack(1, "SSiI", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.pose_topic, self.tracked_frame, self.max_duration.sec, self.max_duration.nanosec]
+        let v: list[any] = [
+            self.pose_topic,
+            self.tracked_frame,
+            self.max_duration.sec,
+            self.max_duration.nanosec,
+        ]
         return _pack(0, "SSiI", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.pose_topic, self.tracked_frame, self.max_duration.sec, self.max_duration.nanosec]
+        let v1: list[any] = [
+            self.pose_topic,
+            self.tracked_frame,
+            self.max_duration.sec,
+            self.max_duration.nanosec,
+        ]
         _wpack("SSiI", v1)
     }
 
@@ -8100,17 +10136,14 @@ pub class FollowObject_SendGoal_Request {
     pub static let PLAIN: bool = false
     pub var goal_id: UUID
     pub var goal: FollowObject_Goal
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        goal: FollowObject_Goal? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, goal: FollowObject_Goal? = null) {
         self.goal_id = goal_id ?? UUID()
         self.goal = goal ?? FollowObject_Goal()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowObject_SendGoal_Request) { return false }
+        if not other is FollowObject_SendGoal_Request { return false }
         return self.goal_id == other.goal_id and self.goal == other.goal
     }
 
@@ -8120,32 +10153,56 @@ pub class FollowObject_SendGoal_Request {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.goal_id.uuid, self.goal.pose_topic, self.goal.tracked_frame, self.goal.max_duration.sec, self.goal.max_duration.nanosec]
+        let v: list[any] = [
+            self.goal_id.uuid,
+            self.goal.pose_topic,
+            self.goal.tracked_frame,
+            self.goal.max_duration.sec,
+            self.goal.max_duration.nanosec,
+        ]
         return _pack(1, "16BSSiI", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.goal_id.uuid, self.goal.pose_topic, self.goal.tracked_frame, self.goal.max_duration.sec, self.goal.max_duration.nanosec]
+        let v: list[any] = [
+            self.goal_id.uuid,
+            self.goal.pose_topic,
+            self.goal.tracked_frame,
+            self.goal.max_duration.sec,
+            self.goal.max_duration.nanosec,
+        ]
         return _pack(0, "16BSSiI", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.goal_id.uuid, self.goal.pose_topic, self.goal.tracked_frame, self.goal.max_duration.sec, self.goal.max_duration.nanosec]
+        let v1: list[any] = [
+            self.goal_id.uuid,
+            self.goal.pose_topic,
+            self.goal.tracked_frame,
+            self.goal.max_duration.sec,
+            self.goal.max_duration.nanosec,
+        ]
         _wpack("16BSSiI", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> FollowObject_SendGoal_Request {
         let r0 = _unpack("16BSSiI", data, 4, 1)
-        return FollowObject_SendGoal_Request(UUID(r0[0]), FollowObject_Goal(r0[1], r0[2], Duration(r0[3], r0[4])))
+        return FollowObject_SendGoal_Request(
+            UUID(r0[0]),
+            FollowObject_Goal(r0[1], r0[2], Duration(r0[3], r0[4]))
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> FollowObject_SendGoal_Request {
         let r0 = _unpack("16BSSiI", data, 0, 0)
-        return FollowObject_SendGoal_Request(UUID(r0[0]), FollowObject_Goal(r0[1], r0[2], Duration(r0[3], r0[4])))
+        return FollowObject_SendGoal_Request(
+            UUID(r0[0]),
+            FollowObject_Goal(r0[1], r0[2], Duration(r0[3], r0[4]))
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -8153,7 +10210,13 @@ pub class FollowObject_SendGoal_Request {
         var pos = p
         let r0 = _unpack("16BSSiI", b, pos, m)
         pos = r0[5]
-        return (FollowObject_SendGoal_Request(UUID(r0[0]), FollowObject_Goal(r0[1], r0[2], Duration(r0[3], r0[4]))), pos)
+        return (
+            FollowObject_SendGoal_Request(
+                UUID(r0[0]),
+                FollowObject_Goal(r0[1], r0[2], Duration(r0[3], r0[4]))
+            ),
+            pos
+        )
     }
 }
 
@@ -8165,17 +10228,14 @@ pub class FollowObject_SendGoal_Response {
     pub static let NATIVE_SIZE: int = 9
     pub var accepted: bool
     pub var stamp: Time
-    fn init(
-        self,
-        accepted: bool = false,
-        stamp: Time? = null,
-    ) {
+
+    fn init(self, accepted: bool = false, stamp: Time? = null) {
         self.accepted = accepted
         self.stamp = stamp ?? Time()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowObject_SendGoal_Response) { return false }
+        if not other is FollowObject_SendGoal_Response { return false }
         return self.accepted == other.accepted and self.stamp == other.stamp
     }
 
@@ -8230,11 +10290,12 @@ pub class FollowObject_SendGoal_Event {
     pub var info: ServiceEventInfo
     pub var request: list[FollowObject_SendGoal_Request]
     pub var response: list[FollowObject_SendGoal_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[FollowObject_SendGoal_Request]? = null,
-        response: list[FollowObject_SendGoal_Response]? = null,
+        response: list[FollowObject_SendGoal_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -8242,8 +10303,10 @@ pub class FollowObject_SendGoal_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowObject_SendGoal_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is FollowObject_SendGoal_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -8266,17 +10329,27 @@ pub class FollowObject_SendGoal_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/FollowObject_SendGoal_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/FollowObject_SendGoal_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/FollowObject_SendGoal_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/FollowObject_SendGoal_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -8315,7 +10388,14 @@ pub class FollowObject_SendGoal_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (FollowObject_SendGoal_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            FollowObject_SendGoal_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -8327,17 +10407,14 @@ pub class FollowPath_Feedback {
     pub static let NATIVE_SIZE: int = 8
     pub var distance_to_goal: float
     pub var speed: float
-    fn init(
-        self,
-        distance_to_goal: float = 0.0,
-        speed: float = 0.0,
-    ) {
+
+    fn init(self, distance_to_goal: float = 0.0, speed: float = 0.0) {
         self.distance_to_goal = distance_to_goal
         self.speed = speed
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowPath_Feedback) { return false }
+        if not other is FollowPath_Feedback { return false }
         return self.distance_to_goal == other.distance_to_goal and self.speed == other.speed
     }
 
@@ -8392,17 +10469,14 @@ pub class FollowPath_FeedbackMessage {
     pub static let NATIVE_SIZE: int = 24
     pub var goal_id: UUID
     pub var feedback: FollowPath_Feedback
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        feedback: FollowPath_Feedback? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, feedback: FollowPath_Feedback? = null) {
         self.goal_id = goal_id ?? UUID()
         self.feedback = feedback ?? FollowPath_Feedback()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowPath_FeedbackMessage) { return false }
+        if not other is FollowPath_FeedbackMessage { return false }
         return self.goal_id == other.goal_id and self.feedback == other.feedback
     }
 
@@ -8456,15 +10530,13 @@ pub class FollowPath_GetResult_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 16
     pub var goal_id: UUID
-    fn init(
-        self,
-        goal_id: UUID? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null) {
         self.goal_id = goal_id ?? UUID()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowPath_GetResult_Request) { return false }
+        if not other is FollowPath_GetResult_Request { return false }
         return self.goal_id == other.goal_id
     }
 
@@ -8528,20 +10600,18 @@ pub class FollowPath_Result {
     pub var result: Empty
     pub var error_code: int
     pub var error_msg: str
-    fn init(
-        self,
-        result: Empty? = null,
-        error_code: int = 0,
-        error_msg: str = "",
-    ) {
+
+    fn init(self, result: Empty? = null, error_code: int = 0, error_msg: str = "") {
         self.result = result ?? Empty()
         self.error_code = error_code
         self.error_msg = error_msg
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowPath_Result) { return false }
-        return self.result == other.result and self.error_code == other.error_code and self.error_msg == other.error_msg
+        if not other is FollowPath_Result { return false }
+        return self.result == other.result and
+            self.error_code == other.error_code and
+            self.error_msg == other.error_msg
     }
 
     fn __repr__(self) -> str {
@@ -8594,17 +10664,14 @@ pub class FollowPath_GetResult_Response {
     pub static let PLAIN: bool = false
     pub var status: int
     pub var result: FollowPath_Result
-    fn init(
-        self,
-        status: int = 0,
-        result: FollowPath_Result? = null,
-    ) {
+
+    fn init(self, status: int = 0, result: FollowPath_Result? = null) {
         self.status = status
         self.result = result ?? FollowPath_Result()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowPath_GetResult_Response) { return false }
+        if not other is FollowPath_GetResult_Response { return false }
         return self.status == other.status and self.result == other.result
     }
 
@@ -8659,11 +10726,12 @@ pub class FollowPath_GetResult_Event {
     pub var info: ServiceEventInfo
     pub var request: list[FollowPath_GetResult_Request]
     pub var response: list[FollowPath_GetResult_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[FollowPath_GetResult_Request]? = null,
-        response: list[FollowPath_GetResult_Response]? = null,
+        response: list[FollowPath_GetResult_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -8671,8 +10739,10 @@ pub class FollowPath_GetResult_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowPath_GetResult_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is FollowPath_GetResult_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -8695,17 +10765,27 @@ pub class FollowPath_GetResult_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/FollowPath_GetResult_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/FollowPath_GetResult_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/FollowPath_GetResult_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/FollowPath_GetResult_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -8744,7 +10824,14 @@ pub class FollowPath_GetResult_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (FollowPath_GetResult_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            FollowPath_GetResult_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -8757,12 +10844,13 @@ pub class FollowPath_Goal {
     pub var controller_id: str
     pub var goal_checker_id: str
     pub var progress_checker_id: str
+
     fn init(
         self,
         path: Path? = null,
         controller_id: str = "",
         goal_checker_id: str = "",
-        progress_checker_id: str = "",
+        progress_checker_id: str = ""
     ) {
         self.path = path ?? Path()
         self.controller_id = controller_id
@@ -8771,8 +10859,11 @@ pub class FollowPath_Goal {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowPath_Goal) { return false }
-        return self.path == other.path and self.controller_id == other.controller_id and self.goal_checker_id == other.goal_checker_id and self.progress_checker_id == other.progress_checker_id
+        if not other is FollowPath_Goal { return false }
+        return self.path == other.path and
+            self.controller_id == other.controller_id and
+            self.goal_checker_id == other.goal_checker_id and
+            self.progress_checker_id == other.progress_checker_id
     }
 
     fn __repr__(self) -> str {
@@ -8828,17 +10919,14 @@ pub class FollowPath_SendGoal_Request {
     pub static let PLAIN: bool = false
     pub var goal_id: UUID
     pub var goal: FollowPath_Goal
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        goal: FollowPath_Goal? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, goal: FollowPath_Goal? = null) {
         self.goal_id = goal_id ?? UUID()
         self.goal = goal ?? FollowPath_Goal()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowPath_SendGoal_Request) { return false }
+        if not other is FollowPath_SendGoal_Request { return false }
         return self.goal_id == other.goal_id and self.goal == other.goal
     }
 
@@ -8896,17 +10984,14 @@ pub class FollowPath_SendGoal_Response {
     pub static let NATIVE_SIZE: int = 9
     pub var accepted: bool
     pub var stamp: Time
-    fn init(
-        self,
-        accepted: bool = false,
-        stamp: Time? = null,
-    ) {
+
+    fn init(self, accepted: bool = false, stamp: Time? = null) {
         self.accepted = accepted
         self.stamp = stamp ?? Time()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowPath_SendGoal_Response) { return false }
+        if not other is FollowPath_SendGoal_Response { return false }
         return self.accepted == other.accepted and self.stamp == other.stamp
     }
 
@@ -8961,11 +11046,12 @@ pub class FollowPath_SendGoal_Event {
     pub var info: ServiceEventInfo
     pub var request: list[FollowPath_SendGoal_Request]
     pub var response: list[FollowPath_SendGoal_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[FollowPath_SendGoal_Request]? = null,
-        response: list[FollowPath_SendGoal_Response]? = null,
+        response: list[FollowPath_SendGoal_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -8973,8 +11059,10 @@ pub class FollowPath_SendGoal_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowPath_SendGoal_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is FollowPath_SendGoal_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -8997,17 +11085,27 @@ pub class FollowPath_SendGoal_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/FollowPath_SendGoal_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/FollowPath_SendGoal_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/FollowPath_SendGoal_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/FollowPath_SendGoal_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -9046,7 +11144,14 @@ pub class FollowPath_SendGoal_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (FollowPath_SendGoal_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            FollowPath_SendGoal_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -9057,15 +11162,13 @@ pub class FollowWaypoints_Feedback {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 4
     pub var current_waypoint: int
-    fn init(
-        self,
-        current_waypoint: int = 0,
-    ) {
+
+    fn init(self, current_waypoint: int = 0) {
         self.current_waypoint = current_waypoint
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowWaypoints_Feedback) { return false }
+        if not other is FollowWaypoints_Feedback { return false }
         return self.current_waypoint == other.current_waypoint
     }
 
@@ -9120,17 +11223,14 @@ pub class FollowWaypoints_FeedbackMessage {
     pub static let NATIVE_SIZE: int = 20
     pub var goal_id: UUID
     pub var feedback: FollowWaypoints_Feedback
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        feedback: FollowWaypoints_Feedback? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, feedback: FollowWaypoints_Feedback? = null) {
         self.goal_id = goal_id ?? UUID()
         self.feedback = feedback ?? FollowWaypoints_Feedback()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowWaypoints_FeedbackMessage) { return false }
+        if not other is FollowWaypoints_FeedbackMessage { return false }
         return self.goal_id == other.goal_id and self.feedback == other.feedback
     }
 
@@ -9184,15 +11284,13 @@ pub class FollowWaypoints_GetResult_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 16
     pub var goal_id: UUID
-    fn init(
-        self,
-        goal_id: UUID? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null) {
         self.goal_id = goal_id ?? UUID()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowWaypoints_GetResult_Request) { return false }
+        if not other is FollowWaypoints_GetResult_Request { return false }
         return self.goal_id == other.goal_id
     }
 
@@ -9250,11 +11348,12 @@ pub class FollowWaypoints_Result {
     pub var missed_waypoints: list[MissedWaypoint]
     pub var error_code: int
     pub var error_msg: str
+
     fn init(
         self,
         missed_waypoints: list[MissedWaypoint]? = null,
         error_code: int = 0,
-        error_msg: str = "",
+        error_msg: str = ""
     ) {
         self.missed_waypoints = missed_waypoints ?? []
         self.error_code = error_code
@@ -9262,8 +11361,10 @@ pub class FollowWaypoints_Result {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowWaypoints_Result) { return false }
-        return self.missed_waypoints == other.missed_waypoints and self.error_code == other.error_code and self.error_msg == other.error_msg
+        if not other is FollowWaypoints_Result { return false }
+        return self.missed_waypoints == other.missed_waypoints and
+            self.error_code == other.error_code and
+            self.error_msg == other.error_msg
     }
 
     fn __repr__(self) -> str {
@@ -9328,17 +11429,14 @@ pub class FollowWaypoints_GetResult_Response {
     pub static let PLAIN: bool = false
     pub var status: int
     pub var result: FollowWaypoints_Result
-    fn init(
-        self,
-        status: int = 0,
-        result: FollowWaypoints_Result? = null,
-    ) {
+
+    fn init(self, status: int = 0, result: FollowWaypoints_Result? = null) {
         self.status = status
         self.result = result ?? FollowWaypoints_Result()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowWaypoints_GetResult_Response) { return false }
+        if not other is FollowWaypoints_GetResult_Response { return false }
         return self.status == other.status and self.result == other.result
     }
 
@@ -9396,11 +11494,12 @@ pub class FollowWaypoints_GetResult_Event {
     pub var info: ServiceEventInfo
     pub var request: list[FollowWaypoints_GetResult_Request]
     pub var response: list[FollowWaypoints_GetResult_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[FollowWaypoints_GetResult_Request]? = null,
-        response: list[FollowWaypoints_GetResult_Response]? = null,
+        response: list[FollowWaypoints_GetResult_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -9408,8 +11507,10 @@ pub class FollowWaypoints_GetResult_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowWaypoints_GetResult_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is FollowWaypoints_GetResult_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -9432,17 +11533,27 @@ pub class FollowWaypoints_GetResult_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/FollowWaypoints_GetResult_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/FollowWaypoints_GetResult_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/FollowWaypoints_GetResult_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/FollowWaypoints_GetResult_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -9481,7 +11592,14 @@ pub class FollowWaypoints_GetResult_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (FollowWaypoints_GetResult_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            FollowWaypoints_GetResult_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -9493,20 +11611,18 @@ pub class FollowWaypoints_Goal {
     pub var number_of_loops: int
     pub var goal_index: int
     pub var poses: list[PoseStamped]
-    fn init(
-        self,
-        number_of_loops: int = 0,
-        goal_index: int = 0,
-        poses: list[PoseStamped]? = null,
-    ) {
+
+    fn init(self, number_of_loops: int = 0, goal_index: int = 0, poses: list[PoseStamped]? = null) {
         self.number_of_loops = number_of_loops
         self.goal_index = goal_index
         self.poses = poses ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowWaypoints_Goal) { return false }
-        return self.number_of_loops == other.number_of_loops and self.goal_index == other.goal_index and self.poses == other.poses
+        if not other is FollowWaypoints_Goal { return false }
+        return self.number_of_loops == other.number_of_loops and
+            self.goal_index == other.goal_index and
+            self.poses == other.poses
     }
 
     fn __repr__(self) -> str {
@@ -9571,17 +11687,14 @@ pub class FollowWaypoints_SendGoal_Request {
     pub static let PLAIN: bool = false
     pub var goal_id: UUID
     pub var goal: FollowWaypoints_Goal
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        goal: FollowWaypoints_Goal? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, goal: FollowWaypoints_Goal? = null) {
         self.goal_id = goal_id ?? UUID()
         self.goal = goal ?? FollowWaypoints_Goal()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowWaypoints_SendGoal_Request) { return false }
+        if not other is FollowWaypoints_SendGoal_Request { return false }
         return self.goal_id == other.goal_id and self.goal == other.goal
     }
 
@@ -9639,17 +11752,14 @@ pub class FollowWaypoints_SendGoal_Response {
     pub static let NATIVE_SIZE: int = 9
     pub var accepted: bool
     pub var stamp: Time
-    fn init(
-        self,
-        accepted: bool = false,
-        stamp: Time? = null,
-    ) {
+
+    fn init(self, accepted: bool = false, stamp: Time? = null) {
         self.accepted = accepted
         self.stamp = stamp ?? Time()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowWaypoints_SendGoal_Response) { return false }
+        if not other is FollowWaypoints_SendGoal_Response { return false }
         return self.accepted == other.accepted and self.stamp == other.stamp
     }
 
@@ -9704,11 +11814,12 @@ pub class FollowWaypoints_SendGoal_Event {
     pub var info: ServiceEventInfo
     pub var request: list[FollowWaypoints_SendGoal_Request]
     pub var response: list[FollowWaypoints_SendGoal_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[FollowWaypoints_SendGoal_Request]? = null,
-        response: list[FollowWaypoints_SendGoal_Response]? = null,
+        response: list[FollowWaypoints_SendGoal_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -9716,8 +11827,10 @@ pub class FollowWaypoints_SendGoal_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FollowWaypoints_SendGoal_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is FollowWaypoints_SendGoal_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -9740,17 +11853,27 @@ pub class FollowWaypoints_SendGoal_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/FollowWaypoints_SendGoal_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/FollowWaypoints_SendGoal_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/FollowWaypoints_SendGoal_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/FollowWaypoints_SendGoal_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -9789,7 +11912,14 @@ pub class FollowWaypoints_SendGoal_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (FollowWaypoints_SendGoal_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            FollowWaypoints_SendGoal_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -9804,6 +11934,7 @@ pub class NavigateThroughPoses_Feedback {
     pub var number_of_recoveries: int
     pub var distance_remaining: float
     pub var number_of_poses_remaining: int
+
     fn init(
         self,
         current_pose: PoseStamped? = null,
@@ -9811,7 +11942,7 @@ pub class NavigateThroughPoses_Feedback {
         estimated_time_remaining: Duration? = null,
         number_of_recoveries: int = 0,
         distance_remaining: float = 0.0,
-        number_of_poses_remaining: int = 0,
+        number_of_poses_remaining: int = 0
     ) {
         self.current_pose = current_pose ?? PoseStamped()
         self.navigation_time = navigation_time ?? Duration()
@@ -9822,8 +11953,13 @@ pub class NavigateThroughPoses_Feedback {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is NavigateThroughPoses_Feedback) { return false }
-        return self.current_pose == other.current_pose and self.navigation_time == other.navigation_time and self.estimated_time_remaining == other.estimated_time_remaining and self.number_of_recoveries == other.number_of_recoveries and self.distance_remaining == other.distance_remaining and self.number_of_poses_remaining == other.number_of_poses_remaining
+        if not other is NavigateThroughPoses_Feedback { return false }
+        return self.current_pose == other.current_pose and
+            self.navigation_time == other.navigation_time and
+            self.estimated_time_remaining == other.estimated_time_remaining and
+            self.number_of_recoveries == other.number_of_recoveries and
+            self.distance_remaining == other.distance_remaining and
+            self.number_of_poses_remaining == other.number_of_poses_remaining
     }
 
     fn __repr__(self) -> str {
@@ -9832,32 +11968,106 @@ pub class NavigateThroughPoses_Feedback {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.current_pose.header.stamp.sec, self.current_pose.header.stamp.nanosec, self.current_pose.header.frame_id, self.current_pose.pose.position.x, self.current_pose.pose.position.y, self.current_pose.pose.position.z, self.current_pose.pose.orientation.x, self.current_pose.pose.orientation.y, self.current_pose.pose.orientation.z, self.current_pose.pose.orientation.w, self.navigation_time.sec, self.navigation_time.nanosec, self.estimated_time_remaining.sec, self.estimated_time_remaining.nanosec, self.number_of_recoveries, self.distance_remaining, self.number_of_poses_remaining]
+        let v: list[any] = [
+            self.current_pose.header.stamp.sec,
+            self.current_pose.header.stamp.nanosec,
+            self.current_pose.header.frame_id,
+            self.current_pose.pose.position.x,
+            self.current_pose.pose.position.y,
+            self.current_pose.pose.position.z,
+            self.current_pose.pose.orientation.x,
+            self.current_pose.pose.orientation.y,
+            self.current_pose.pose.orientation.z,
+            self.current_pose.pose.orientation.w,
+            self.navigation_time.sec,
+            self.navigation_time.nanosec,
+            self.estimated_time_remaining.sec,
+            self.estimated_time_remaining.nanosec,
+            self.number_of_recoveries,
+            self.distance_remaining,
+            self.number_of_poses_remaining,
+        ]
         return _pack(1, "iISdddddddiIiIhfh", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.current_pose.header.stamp.sec, self.current_pose.header.stamp.nanosec, self.current_pose.header.frame_id, self.current_pose.pose.position.x, self.current_pose.pose.position.y, self.current_pose.pose.position.z, self.current_pose.pose.orientation.x, self.current_pose.pose.orientation.y, self.current_pose.pose.orientation.z, self.current_pose.pose.orientation.w, self.navigation_time.sec, self.navigation_time.nanosec, self.estimated_time_remaining.sec, self.estimated_time_remaining.nanosec, self.number_of_recoveries, self.distance_remaining, self.number_of_poses_remaining]
+        let v: list[any] = [
+            self.current_pose.header.stamp.sec,
+            self.current_pose.header.stamp.nanosec,
+            self.current_pose.header.frame_id,
+            self.current_pose.pose.position.x,
+            self.current_pose.pose.position.y,
+            self.current_pose.pose.position.z,
+            self.current_pose.pose.orientation.x,
+            self.current_pose.pose.orientation.y,
+            self.current_pose.pose.orientation.z,
+            self.current_pose.pose.orientation.w,
+            self.navigation_time.sec,
+            self.navigation_time.nanosec,
+            self.estimated_time_remaining.sec,
+            self.estimated_time_remaining.nanosec,
+            self.number_of_recoveries,
+            self.distance_remaining,
+            self.number_of_poses_remaining,
+        ]
         return _pack(0, "iISdddddddiIiIhfh", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.current_pose.header.stamp.sec, self.current_pose.header.stamp.nanosec, self.current_pose.header.frame_id, self.current_pose.pose.position.x, self.current_pose.pose.position.y, self.current_pose.pose.position.z, self.current_pose.pose.orientation.x, self.current_pose.pose.orientation.y, self.current_pose.pose.orientation.z, self.current_pose.pose.orientation.w, self.navigation_time.sec, self.navigation_time.nanosec, self.estimated_time_remaining.sec, self.estimated_time_remaining.nanosec, self.number_of_recoveries, self.distance_remaining, self.number_of_poses_remaining]
+        let v1: list[any] = [
+            self.current_pose.header.stamp.sec,
+            self.current_pose.header.stamp.nanosec,
+            self.current_pose.header.frame_id,
+            self.current_pose.pose.position.x,
+            self.current_pose.pose.position.y,
+            self.current_pose.pose.position.z,
+            self.current_pose.pose.orientation.x,
+            self.current_pose.pose.orientation.y,
+            self.current_pose.pose.orientation.z,
+            self.current_pose.pose.orientation.w,
+            self.navigation_time.sec,
+            self.navigation_time.nanosec,
+            self.estimated_time_remaining.sec,
+            self.estimated_time_remaining.nanosec,
+            self.number_of_recoveries,
+            self.distance_remaining,
+            self.number_of_poses_remaining,
+        ]
         _wpack("iISdddddddiIiIhfh", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> NavigateThroughPoses_Feedback {
         let r0 = _unpack("iISdddddddiIiIhfh", data, 4, 1)
-        return NavigateThroughPoses_Feedback(PoseStamped(Header(Time(r0[0], r0[1]), r0[2]), Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))), Duration(r0[10], r0[11]), Duration(r0[12], r0[13]), r0[14], r0[15], r0[16])
+        return NavigateThroughPoses_Feedback(
+            PoseStamped(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))
+            ),
+            Duration(r0[10], r0[11]),
+            Duration(r0[12], r0[13]),
+            r0[14],
+            r0[15],
+            r0[16]
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> NavigateThroughPoses_Feedback {
         let r0 = _unpack("iISdddddddiIiIhfh", data, 0, 0)
-        return NavigateThroughPoses_Feedback(PoseStamped(Header(Time(r0[0], r0[1]), r0[2]), Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))), Duration(r0[10], r0[11]), Duration(r0[12], r0[13]), r0[14], r0[15], r0[16])
+        return NavigateThroughPoses_Feedback(
+            PoseStamped(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))
+            ),
+            Duration(r0[10], r0[11]),
+            Duration(r0[12], r0[13]),
+            r0[14],
+            r0[15],
+            r0[16]
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -9865,7 +12075,20 @@ pub class NavigateThroughPoses_Feedback {
         var pos = p
         let r0 = _unpack("iISdddddddiIiIhfh", b, pos, m)
         pos = r0[17]
-        return (NavigateThroughPoses_Feedback(PoseStamped(Header(Time(r0[0], r0[1]), r0[2]), Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))), Duration(r0[10], r0[11]), Duration(r0[12], r0[13]), r0[14], r0[15], r0[16]), pos)
+        return (
+            NavigateThroughPoses_Feedback(
+                PoseStamped(
+                    Header(Time(r0[0], r0[1]), r0[2]),
+                    Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))
+                ),
+                Duration(r0[10], r0[11]),
+                Duration(r0[12], r0[13]),
+                r0[14],
+                r0[15],
+                r0[16]
+            ),
+            pos
+        )
     }
 }
 
@@ -9876,17 +12099,14 @@ pub class NavigateThroughPoses_FeedbackMessage {
     pub static let PLAIN: bool = false
     pub var goal_id: UUID
     pub var feedback: NavigateThroughPoses_Feedback
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        feedback: NavigateThroughPoses_Feedback? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, feedback: NavigateThroughPoses_Feedback? = null) {
         self.goal_id = goal_id ?? UUID()
         self.feedback = feedback ?? NavigateThroughPoses_Feedback()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is NavigateThroughPoses_FeedbackMessage) { return false }
+        if not other is NavigateThroughPoses_FeedbackMessage { return false }
         return self.goal_id == other.goal_id and self.feedback == other.feedback
     }
 
@@ -9896,40 +12116,146 @@ pub class NavigateThroughPoses_FeedbackMessage {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.goal_id.uuid, self.feedback.current_pose.header.stamp.sec, self.feedback.current_pose.header.stamp.nanosec, self.feedback.current_pose.header.frame_id, self.feedback.current_pose.pose.position.x, self.feedback.current_pose.pose.position.y, self.feedback.current_pose.pose.position.z, self.feedback.current_pose.pose.orientation.x, self.feedback.current_pose.pose.orientation.y, self.feedback.current_pose.pose.orientation.z, self.feedback.current_pose.pose.orientation.w, self.feedback.navigation_time.sec, self.feedback.navigation_time.nanosec, self.feedback.estimated_time_remaining.sec, self.feedback.estimated_time_remaining.nanosec, self.feedback.number_of_recoveries, self.feedback.distance_remaining, self.feedback.number_of_poses_remaining]
+        let v: list[any] = [
+            self.goal_id.uuid,
+            self.feedback.current_pose.header.stamp.sec,
+            self.feedback.current_pose.header.stamp.nanosec,
+            self.feedback.current_pose.header.frame_id,
+            self.feedback.current_pose.pose.position.x,
+            self.feedback.current_pose.pose.position.y,
+            self.feedback.current_pose.pose.position.z,
+            self.feedback.current_pose.pose.orientation.x,
+            self.feedback.current_pose.pose.orientation.y,
+            self.feedback.current_pose.pose.orientation.z,
+            self.feedback.current_pose.pose.orientation.w,
+            self.feedback.navigation_time.sec,
+            self.feedback.navigation_time.nanosec,
+            self.feedback.estimated_time_remaining.sec,
+            self.feedback.estimated_time_remaining.nanosec,
+            self.feedback.number_of_recoveries,
+            self.feedback.distance_remaining,
+            self.feedback.number_of_poses_remaining,
+        ]
         return _pack(1, "16BiISdddddddiIiIhfh", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.goal_id.uuid, self.feedback.current_pose.header.stamp.sec, self.feedback.current_pose.header.stamp.nanosec, self.feedback.current_pose.header.frame_id, self.feedback.current_pose.pose.position.x, self.feedback.current_pose.pose.position.y, self.feedback.current_pose.pose.position.z, self.feedback.current_pose.pose.orientation.x, self.feedback.current_pose.pose.orientation.y, self.feedback.current_pose.pose.orientation.z, self.feedback.current_pose.pose.orientation.w, self.feedback.navigation_time.sec, self.feedback.navigation_time.nanosec, self.feedback.estimated_time_remaining.sec, self.feedback.estimated_time_remaining.nanosec, self.feedback.number_of_recoveries, self.feedback.distance_remaining, self.feedback.number_of_poses_remaining]
+        let v: list[any] = [
+            self.goal_id.uuid,
+            self.feedback.current_pose.header.stamp.sec,
+            self.feedback.current_pose.header.stamp.nanosec,
+            self.feedback.current_pose.header.frame_id,
+            self.feedback.current_pose.pose.position.x,
+            self.feedback.current_pose.pose.position.y,
+            self.feedback.current_pose.pose.position.z,
+            self.feedback.current_pose.pose.orientation.x,
+            self.feedback.current_pose.pose.orientation.y,
+            self.feedback.current_pose.pose.orientation.z,
+            self.feedback.current_pose.pose.orientation.w,
+            self.feedback.navigation_time.sec,
+            self.feedback.navigation_time.nanosec,
+            self.feedback.estimated_time_remaining.sec,
+            self.feedback.estimated_time_remaining.nanosec,
+            self.feedback.number_of_recoveries,
+            self.feedback.distance_remaining,
+            self.feedback.number_of_poses_remaining,
+        ]
         return _pack(0, "16BiISdddddddiIiIhfh", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.goal_id.uuid, self.feedback.current_pose.header.stamp.sec, self.feedback.current_pose.header.stamp.nanosec, self.feedback.current_pose.header.frame_id, self.feedback.current_pose.pose.position.x, self.feedback.current_pose.pose.position.y, self.feedback.current_pose.pose.position.z, self.feedback.current_pose.pose.orientation.x, self.feedback.current_pose.pose.orientation.y, self.feedback.current_pose.pose.orientation.z, self.feedback.current_pose.pose.orientation.w, self.feedback.navigation_time.sec, self.feedback.navigation_time.nanosec, self.feedback.estimated_time_remaining.sec, self.feedback.estimated_time_remaining.nanosec, self.feedback.number_of_recoveries, self.feedback.distance_remaining, self.feedback.number_of_poses_remaining]
+        let v1: list[any] = [
+            self.goal_id.uuid,
+            self.feedback.current_pose.header.stamp.sec,
+            self.feedback.current_pose.header.stamp.nanosec,
+            self.feedback.current_pose.header.frame_id,
+            self.feedback.current_pose.pose.position.x,
+            self.feedback.current_pose.pose.position.y,
+            self.feedback.current_pose.pose.position.z,
+            self.feedback.current_pose.pose.orientation.x,
+            self.feedback.current_pose.pose.orientation.y,
+            self.feedback.current_pose.pose.orientation.z,
+            self.feedback.current_pose.pose.orientation.w,
+            self.feedback.navigation_time.sec,
+            self.feedback.navigation_time.nanosec,
+            self.feedback.estimated_time_remaining.sec,
+            self.feedback.estimated_time_remaining.nanosec,
+            self.feedback.number_of_recoveries,
+            self.feedback.distance_remaining,
+            self.feedback.number_of_poses_remaining,
+        ]
         _wpack("16BiISdddddddiIiIhfh", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> NavigateThroughPoses_FeedbackMessage {
         let r0 = _unpack("16BiISdddddddiIiIhfh", data, 4, 1)
-        return NavigateThroughPoses_FeedbackMessage(UUID(r0[0]), NavigateThroughPoses_Feedback(PoseStamped(Header(Time(r0[1], r0[2]), r0[3]), Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))), Duration(r0[11], r0[12]), Duration(r0[13], r0[14]), r0[15], r0[16], r0[17]))
+        return NavigateThroughPoses_FeedbackMessage(
+            UUID(r0[0]),
+            NavigateThroughPoses_Feedback(
+                PoseStamped(
+                    Header(Time(r0[1], r0[2]), r0[3]),
+                    Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))
+                ),
+                Duration(r0[11], r0[12]),
+                Duration(r0[13], r0[14]),
+                r0[15],
+                r0[16],
+                r0[17]
+            )
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> NavigateThroughPoses_FeedbackMessage {
         let r0 = _unpack("16BiISdddddddiIiIhfh", data, 0, 0)
-        return NavigateThroughPoses_FeedbackMessage(UUID(r0[0]), NavigateThroughPoses_Feedback(PoseStamped(Header(Time(r0[1], r0[2]), r0[3]), Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))), Duration(r0[11], r0[12]), Duration(r0[13], r0[14]), r0[15], r0[16], r0[17]))
+        return NavigateThroughPoses_FeedbackMessage(
+            UUID(r0[0]),
+            NavigateThroughPoses_Feedback(
+                PoseStamped(
+                    Header(Time(r0[1], r0[2]), r0[3]),
+                    Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))
+                ),
+                Duration(r0[11], r0[12]),
+                Duration(r0[13], r0[14]),
+                r0[15],
+                r0[16],
+                r0[17]
+            )
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
-    pub static fn wire_get(b: bytes, p: int, m: int) -> (NavigateThroughPoses_FeedbackMessage, int) {
+    pub static fn wire_get(
+        b: bytes,
+        p: int,
+        m: int
+    ) -> (NavigateThroughPoses_FeedbackMessage, int) {
         var pos = p
         let r0 = _unpack("16BiISdddddddiIiIhfh", b, pos, m)
         pos = r0[18]
-        return (NavigateThroughPoses_FeedbackMessage(UUID(r0[0]), NavigateThroughPoses_Feedback(PoseStamped(Header(Time(r0[1], r0[2]), r0[3]), Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))), Duration(r0[11], r0[12]), Duration(r0[13], r0[14]), r0[15], r0[16], r0[17])), pos)
+        return (
+            NavigateThroughPoses_FeedbackMessage(
+                UUID(r0[0]),
+                NavigateThroughPoses_Feedback(
+                    PoseStamped(
+                        Header(Time(r0[1], r0[2]), r0[3]),
+                        Pose(
+                            Point(r0[4], r0[5], r0[6]),
+                            Quaternion(r0[7], r0[8], r0[9], r0[10])
+                        )
+                    ),
+                    Duration(r0[11], r0[12]),
+                    Duration(r0[13], r0[14]),
+                    r0[15],
+                    r0[16],
+                    r0[17]
+                )
+            ),
+            pos
+        )
     }
 }
 
@@ -9940,15 +12266,13 @@ pub class NavigateThroughPoses_GetResult_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 16
     pub var goal_id: UUID
-    fn init(
-        self,
-        goal_id: UUID? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null) {
         self.goal_id = goal_id ?? UUID()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is NavigateThroughPoses_GetResult_Request) { return false }
+        if not other is NavigateThroughPoses_GetResult_Request { return false }
         return self.goal_id == other.goal_id
     }
 
@@ -9987,7 +12311,11 @@ pub class NavigateThroughPoses_GetResult_Request {
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
-    pub static fn wire_get(b: bytes, p: int, m: int) -> (NavigateThroughPoses_GetResult_Request, int) {
+    pub static fn wire_get(
+        b: bytes,
+        p: int,
+        m: int
+    ) -> (NavigateThroughPoses_GetResult_Request, int) {
         var pos = p
         let r0 = _unpack("16B", b, pos, m)
         pos = r0[1]
@@ -10003,17 +12331,14 @@ pub class NavigateThroughPoses_Result {
     pub static let NONE: int = 0
     pub var error_code: int
     pub var error_msg: str
-    fn init(
-        self,
-        error_code: int = 0,
-        error_msg: str = "",
-    ) {
+
+    fn init(self, error_code: int = 0, error_msg: str = "") {
         self.error_code = error_code
         self.error_msg = error_msg
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is NavigateThroughPoses_Result) { return false }
+        if not other is NavigateThroughPoses_Result { return false }
         return self.error_code == other.error_code and self.error_msg == other.error_msg
     }
 
@@ -10067,17 +12392,14 @@ pub class NavigateThroughPoses_GetResult_Response {
     pub static let PLAIN: bool = false
     pub var status: int
     pub var result: NavigateThroughPoses_Result
-    fn init(
-        self,
-        status: int = 0,
-        result: NavigateThroughPoses_Result? = null,
-    ) {
+
+    fn init(self, status: int = 0, result: NavigateThroughPoses_Result? = null) {
         self.status = status
         self.result = result ?? NavigateThroughPoses_Result()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is NavigateThroughPoses_GetResult_Response) { return false }
+        if not other is NavigateThroughPoses_GetResult_Response { return false }
         return self.status == other.status and self.result == other.result
     }
 
@@ -10106,21 +12428,37 @@ pub class NavigateThroughPoses_GetResult_Response {
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> NavigateThroughPoses_GetResult_Response {
         let r0 = _unpack("bHS", data, 4, 1)
-        return NavigateThroughPoses_GetResult_Response(r0[0], NavigateThroughPoses_Result(r0[1], r0[2]))
+        return NavigateThroughPoses_GetResult_Response(
+            r0[0],
+            NavigateThroughPoses_Result(r0[1], r0[2])
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> NavigateThroughPoses_GetResult_Response {
         let r0 = _unpack("bHS", data, 0, 0)
-        return NavigateThroughPoses_GetResult_Response(r0[0], NavigateThroughPoses_Result(r0[1], r0[2]))
+        return NavigateThroughPoses_GetResult_Response(
+            r0[0],
+            NavigateThroughPoses_Result(r0[1], r0[2])
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
-    pub static fn wire_get(b: bytes, p: int, m: int) -> (NavigateThroughPoses_GetResult_Response, int) {
+    pub static fn wire_get(
+        b: bytes,
+        p: int,
+        m: int
+    ) -> (NavigateThroughPoses_GetResult_Response, int) {
         var pos = p
         let r0 = _unpack("bHS", b, pos, m)
         pos = r0[3]
-        return (NavigateThroughPoses_GetResult_Response(r0[0], NavigateThroughPoses_Result(r0[1], r0[2])), pos)
+        return (
+            NavigateThroughPoses_GetResult_Response(
+                r0[0],
+                NavigateThroughPoses_Result(r0[1], r0[2])
+            ),
+            pos
+        )
     }
 }
 
@@ -10132,11 +12470,12 @@ pub class NavigateThroughPoses_GetResult_Event {
     pub var info: ServiceEventInfo
     pub var request: list[NavigateThroughPoses_GetResult_Request]
     pub var response: list[NavigateThroughPoses_GetResult_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[NavigateThroughPoses_GetResult_Request]? = null,
-        response: list[NavigateThroughPoses_GetResult_Response]? = null,
+        response: list[NavigateThroughPoses_GetResult_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -10144,8 +12483,10 @@ pub class NavigateThroughPoses_GetResult_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is NavigateThroughPoses_GetResult_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is NavigateThroughPoses_GetResult_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -10168,17 +12509,27 @@ pub class NavigateThroughPoses_GetResult_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/NavigateThroughPoses_GetResult_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/NavigateThroughPoses_GetResult_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/NavigateThroughPoses_GetResult_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/NavigateThroughPoses_GetResult_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -10197,7 +12548,11 @@ pub class NavigateThroughPoses_GetResult_Event {
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
-    pub static fn wire_get(b: bytes, p: int, m: int) -> (NavigateThroughPoses_GetResult_Event, int) {
+    pub static fn wire_get(
+        b: bytes,
+        p: int,
+        m: int
+    ) -> (NavigateThroughPoses_GetResult_Event, int) {
         var pos = p
         let r0 = _unpack("BiI16Bq", b, pos, m)
         pos = r0[5]
@@ -10217,7 +12572,14 @@ pub class NavigateThroughPoses_GetResult_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (NavigateThroughPoses_GetResult_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            NavigateThroughPoses_GetResult_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -10228,17 +12590,14 @@ pub class NavigateThroughPoses_Goal {
     pub static let PLAIN: bool = false
     pub var poses: list[PoseStamped]
     pub var behavior_tree: str
-    fn init(
-        self,
-        poses: list[PoseStamped]? = null,
-        behavior_tree: str = "",
-    ) {
+
+    fn init(self, poses: list[PoseStamped]? = null, behavior_tree: str = "") {
         self.poses = poses ?? []
         self.behavior_tree = behavior_tree
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is NavigateThroughPoses_Goal) { return false }
+        if not other is NavigateThroughPoses_Goal { return false }
         return self.poses == other.poses and self.behavior_tree == other.behavior_tree
     }
 
@@ -10304,17 +12663,14 @@ pub class NavigateThroughPoses_SendGoal_Request {
     pub static let PLAIN: bool = false
     pub var goal_id: UUID
     pub var goal: NavigateThroughPoses_Goal
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        goal: NavigateThroughPoses_Goal? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, goal: NavigateThroughPoses_Goal? = null) {
         self.goal_id = goal_id ?? UUID()
         self.goal = goal ?? NavigateThroughPoses_Goal()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is NavigateThroughPoses_SendGoal_Request) { return false }
+        if not other is NavigateThroughPoses_SendGoal_Request { return false }
         return self.goal_id == other.goal_id and self.goal == other.goal
     }
 
@@ -10354,7 +12710,11 @@ pub class NavigateThroughPoses_SendGoal_Request {
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
-    pub static fn wire_get(b: bytes, p: int, m: int) -> (NavigateThroughPoses_SendGoal_Request, int) {
+    pub static fn wire_get(
+        b: bytes,
+        p: int,
+        m: int
+    ) -> (NavigateThroughPoses_SendGoal_Request, int) {
         var pos = p
         let r0 = _unpack("16B", b, pos, m)
         pos = r0[1]
@@ -10372,17 +12732,14 @@ pub class NavigateThroughPoses_SendGoal_Response {
     pub static let NATIVE_SIZE: int = 9
     pub var accepted: bool
     pub var stamp: Time
-    fn init(
-        self,
-        accepted: bool = false,
-        stamp: Time? = null,
-    ) {
+
+    fn init(self, accepted: bool = false, stamp: Time? = null) {
         self.accepted = accepted
         self.stamp = stamp ?? Time()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is NavigateThroughPoses_SendGoal_Response) { return false }
+        if not other is NavigateThroughPoses_SendGoal_Response { return false }
         return self.accepted == other.accepted and self.stamp == other.stamp
     }
 
@@ -10421,7 +12778,11 @@ pub class NavigateThroughPoses_SendGoal_Response {
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
-    pub static fn wire_get(b: bytes, p: int, m: int) -> (NavigateThroughPoses_SendGoal_Response, int) {
+    pub static fn wire_get(
+        b: bytes,
+        p: int,
+        m: int
+    ) -> (NavigateThroughPoses_SendGoal_Response, int) {
         var pos = p
         let r0 = _unpack("?iI", b, pos, m)
         pos = r0[3]
@@ -10437,11 +12798,12 @@ pub class NavigateThroughPoses_SendGoal_Event {
     pub var info: ServiceEventInfo
     pub var request: list[NavigateThroughPoses_SendGoal_Request]
     pub var response: list[NavigateThroughPoses_SendGoal_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[NavigateThroughPoses_SendGoal_Request]? = null,
-        response: list[NavigateThroughPoses_SendGoal_Response]? = null,
+        response: list[NavigateThroughPoses_SendGoal_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -10449,8 +12811,10 @@ pub class NavigateThroughPoses_SendGoal_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is NavigateThroughPoses_SendGoal_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is NavigateThroughPoses_SendGoal_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -10473,17 +12837,27 @@ pub class NavigateThroughPoses_SendGoal_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/NavigateThroughPoses_SendGoal_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/NavigateThroughPoses_SendGoal_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/NavigateThroughPoses_SendGoal_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/NavigateThroughPoses_SendGoal_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -10522,7 +12896,14 @@ pub class NavigateThroughPoses_SendGoal_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (NavigateThroughPoses_SendGoal_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            NavigateThroughPoses_SendGoal_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -10536,13 +12917,14 @@ pub class NavigateToPose_Feedback {
     pub var estimated_time_remaining: Duration
     pub var number_of_recoveries: int
     pub var distance_remaining: float
+
     fn init(
         self,
         current_pose: PoseStamped? = null,
         navigation_time: Duration? = null,
         estimated_time_remaining: Duration? = null,
         number_of_recoveries: int = 0,
-        distance_remaining: float = 0.0,
+        distance_remaining: float = 0.0
     ) {
         self.current_pose = current_pose ?? PoseStamped()
         self.navigation_time = navigation_time ?? Duration()
@@ -10552,8 +12934,12 @@ pub class NavigateToPose_Feedback {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is NavigateToPose_Feedback) { return false }
-        return self.current_pose == other.current_pose and self.navigation_time == other.navigation_time and self.estimated_time_remaining == other.estimated_time_remaining and self.number_of_recoveries == other.number_of_recoveries and self.distance_remaining == other.distance_remaining
+        if not other is NavigateToPose_Feedback { return false }
+        return self.current_pose == other.current_pose and
+            self.navigation_time == other.navigation_time and
+            self.estimated_time_remaining == other.estimated_time_remaining and
+            self.number_of_recoveries == other.number_of_recoveries and
+            self.distance_remaining == other.distance_remaining
     }
 
     fn __repr__(self) -> str {
@@ -10562,32 +12948,101 @@ pub class NavigateToPose_Feedback {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.current_pose.header.stamp.sec, self.current_pose.header.stamp.nanosec, self.current_pose.header.frame_id, self.current_pose.pose.position.x, self.current_pose.pose.position.y, self.current_pose.pose.position.z, self.current_pose.pose.orientation.x, self.current_pose.pose.orientation.y, self.current_pose.pose.orientation.z, self.current_pose.pose.orientation.w, self.navigation_time.sec, self.navigation_time.nanosec, self.estimated_time_remaining.sec, self.estimated_time_remaining.nanosec, self.number_of_recoveries, self.distance_remaining]
+        let v: list[any] = [
+            self.current_pose.header.stamp.sec,
+            self.current_pose.header.stamp.nanosec,
+            self.current_pose.header.frame_id,
+            self.current_pose.pose.position.x,
+            self.current_pose.pose.position.y,
+            self.current_pose.pose.position.z,
+            self.current_pose.pose.orientation.x,
+            self.current_pose.pose.orientation.y,
+            self.current_pose.pose.orientation.z,
+            self.current_pose.pose.orientation.w,
+            self.navigation_time.sec,
+            self.navigation_time.nanosec,
+            self.estimated_time_remaining.sec,
+            self.estimated_time_remaining.nanosec,
+            self.number_of_recoveries,
+            self.distance_remaining,
+        ]
         return _pack(1, "iISdddddddiIiIhf", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.current_pose.header.stamp.sec, self.current_pose.header.stamp.nanosec, self.current_pose.header.frame_id, self.current_pose.pose.position.x, self.current_pose.pose.position.y, self.current_pose.pose.position.z, self.current_pose.pose.orientation.x, self.current_pose.pose.orientation.y, self.current_pose.pose.orientation.z, self.current_pose.pose.orientation.w, self.navigation_time.sec, self.navigation_time.nanosec, self.estimated_time_remaining.sec, self.estimated_time_remaining.nanosec, self.number_of_recoveries, self.distance_remaining]
+        let v: list[any] = [
+            self.current_pose.header.stamp.sec,
+            self.current_pose.header.stamp.nanosec,
+            self.current_pose.header.frame_id,
+            self.current_pose.pose.position.x,
+            self.current_pose.pose.position.y,
+            self.current_pose.pose.position.z,
+            self.current_pose.pose.orientation.x,
+            self.current_pose.pose.orientation.y,
+            self.current_pose.pose.orientation.z,
+            self.current_pose.pose.orientation.w,
+            self.navigation_time.sec,
+            self.navigation_time.nanosec,
+            self.estimated_time_remaining.sec,
+            self.estimated_time_remaining.nanosec,
+            self.number_of_recoveries,
+            self.distance_remaining,
+        ]
         return _pack(0, "iISdddddddiIiIhf", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.current_pose.header.stamp.sec, self.current_pose.header.stamp.nanosec, self.current_pose.header.frame_id, self.current_pose.pose.position.x, self.current_pose.pose.position.y, self.current_pose.pose.position.z, self.current_pose.pose.orientation.x, self.current_pose.pose.orientation.y, self.current_pose.pose.orientation.z, self.current_pose.pose.orientation.w, self.navigation_time.sec, self.navigation_time.nanosec, self.estimated_time_remaining.sec, self.estimated_time_remaining.nanosec, self.number_of_recoveries, self.distance_remaining]
+        let v1: list[any] = [
+            self.current_pose.header.stamp.sec,
+            self.current_pose.header.stamp.nanosec,
+            self.current_pose.header.frame_id,
+            self.current_pose.pose.position.x,
+            self.current_pose.pose.position.y,
+            self.current_pose.pose.position.z,
+            self.current_pose.pose.orientation.x,
+            self.current_pose.pose.orientation.y,
+            self.current_pose.pose.orientation.z,
+            self.current_pose.pose.orientation.w,
+            self.navigation_time.sec,
+            self.navigation_time.nanosec,
+            self.estimated_time_remaining.sec,
+            self.estimated_time_remaining.nanosec,
+            self.number_of_recoveries,
+            self.distance_remaining,
+        ]
         _wpack("iISdddddddiIiIhf", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> NavigateToPose_Feedback {
         let r0 = _unpack("iISdddddddiIiIhf", data, 4, 1)
-        return NavigateToPose_Feedback(PoseStamped(Header(Time(r0[0], r0[1]), r0[2]), Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))), Duration(r0[10], r0[11]), Duration(r0[12], r0[13]), r0[14], r0[15])
+        return NavigateToPose_Feedback(
+            PoseStamped(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))
+            ),
+            Duration(r0[10], r0[11]),
+            Duration(r0[12], r0[13]),
+            r0[14],
+            r0[15]
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> NavigateToPose_Feedback {
         let r0 = _unpack("iISdddddddiIiIhf", data, 0, 0)
-        return NavigateToPose_Feedback(PoseStamped(Header(Time(r0[0], r0[1]), r0[2]), Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))), Duration(r0[10], r0[11]), Duration(r0[12], r0[13]), r0[14], r0[15])
+        return NavigateToPose_Feedback(
+            PoseStamped(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))
+            ),
+            Duration(r0[10], r0[11]),
+            Duration(r0[12], r0[13]),
+            r0[14],
+            r0[15]
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -10595,7 +13050,19 @@ pub class NavigateToPose_Feedback {
         var pos = p
         let r0 = _unpack("iISdddddddiIiIhf", b, pos, m)
         pos = r0[16]
-        return (NavigateToPose_Feedback(PoseStamped(Header(Time(r0[0], r0[1]), r0[2]), Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))), Duration(r0[10], r0[11]), Duration(r0[12], r0[13]), r0[14], r0[15]), pos)
+        return (
+            NavigateToPose_Feedback(
+                PoseStamped(
+                    Header(Time(r0[0], r0[1]), r0[2]),
+                    Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))
+                ),
+                Duration(r0[10], r0[11]),
+                Duration(r0[12], r0[13]),
+                r0[14],
+                r0[15]
+            ),
+            pos
+        )
     }
 }
 
@@ -10606,17 +13073,14 @@ pub class NavigateToPose_FeedbackMessage {
     pub static let PLAIN: bool = false
     pub var goal_id: UUID
     pub var feedback: NavigateToPose_Feedback
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        feedback: NavigateToPose_Feedback? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, feedback: NavigateToPose_Feedback? = null) {
         self.goal_id = goal_id ?? UUID()
         self.feedback = feedback ?? NavigateToPose_Feedback()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is NavigateToPose_FeedbackMessage) { return false }
+        if not other is NavigateToPose_FeedbackMessage { return false }
         return self.goal_id == other.goal_id and self.feedback == other.feedback
     }
 
@@ -10626,32 +13090,110 @@ pub class NavigateToPose_FeedbackMessage {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.goal_id.uuid, self.feedback.current_pose.header.stamp.sec, self.feedback.current_pose.header.stamp.nanosec, self.feedback.current_pose.header.frame_id, self.feedback.current_pose.pose.position.x, self.feedback.current_pose.pose.position.y, self.feedback.current_pose.pose.position.z, self.feedback.current_pose.pose.orientation.x, self.feedback.current_pose.pose.orientation.y, self.feedback.current_pose.pose.orientation.z, self.feedback.current_pose.pose.orientation.w, self.feedback.navigation_time.sec, self.feedback.navigation_time.nanosec, self.feedback.estimated_time_remaining.sec, self.feedback.estimated_time_remaining.nanosec, self.feedback.number_of_recoveries, self.feedback.distance_remaining]
+        let v: list[any] = [
+            self.goal_id.uuid,
+            self.feedback.current_pose.header.stamp.sec,
+            self.feedback.current_pose.header.stamp.nanosec,
+            self.feedback.current_pose.header.frame_id,
+            self.feedback.current_pose.pose.position.x,
+            self.feedback.current_pose.pose.position.y,
+            self.feedback.current_pose.pose.position.z,
+            self.feedback.current_pose.pose.orientation.x,
+            self.feedback.current_pose.pose.orientation.y,
+            self.feedback.current_pose.pose.orientation.z,
+            self.feedback.current_pose.pose.orientation.w,
+            self.feedback.navigation_time.sec,
+            self.feedback.navigation_time.nanosec,
+            self.feedback.estimated_time_remaining.sec,
+            self.feedback.estimated_time_remaining.nanosec,
+            self.feedback.number_of_recoveries,
+            self.feedback.distance_remaining,
+        ]
         return _pack(1, "16BiISdddddddiIiIhf", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.goal_id.uuid, self.feedback.current_pose.header.stamp.sec, self.feedback.current_pose.header.stamp.nanosec, self.feedback.current_pose.header.frame_id, self.feedback.current_pose.pose.position.x, self.feedback.current_pose.pose.position.y, self.feedback.current_pose.pose.position.z, self.feedback.current_pose.pose.orientation.x, self.feedback.current_pose.pose.orientation.y, self.feedback.current_pose.pose.orientation.z, self.feedback.current_pose.pose.orientation.w, self.feedback.navigation_time.sec, self.feedback.navigation_time.nanosec, self.feedback.estimated_time_remaining.sec, self.feedback.estimated_time_remaining.nanosec, self.feedback.number_of_recoveries, self.feedback.distance_remaining]
+        let v: list[any] = [
+            self.goal_id.uuid,
+            self.feedback.current_pose.header.stamp.sec,
+            self.feedback.current_pose.header.stamp.nanosec,
+            self.feedback.current_pose.header.frame_id,
+            self.feedback.current_pose.pose.position.x,
+            self.feedback.current_pose.pose.position.y,
+            self.feedback.current_pose.pose.position.z,
+            self.feedback.current_pose.pose.orientation.x,
+            self.feedback.current_pose.pose.orientation.y,
+            self.feedback.current_pose.pose.orientation.z,
+            self.feedback.current_pose.pose.orientation.w,
+            self.feedback.navigation_time.sec,
+            self.feedback.navigation_time.nanosec,
+            self.feedback.estimated_time_remaining.sec,
+            self.feedback.estimated_time_remaining.nanosec,
+            self.feedback.number_of_recoveries,
+            self.feedback.distance_remaining,
+        ]
         return _pack(0, "16BiISdddddddiIiIhf", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.goal_id.uuid, self.feedback.current_pose.header.stamp.sec, self.feedback.current_pose.header.stamp.nanosec, self.feedback.current_pose.header.frame_id, self.feedback.current_pose.pose.position.x, self.feedback.current_pose.pose.position.y, self.feedback.current_pose.pose.position.z, self.feedback.current_pose.pose.orientation.x, self.feedback.current_pose.pose.orientation.y, self.feedback.current_pose.pose.orientation.z, self.feedback.current_pose.pose.orientation.w, self.feedback.navigation_time.sec, self.feedback.navigation_time.nanosec, self.feedback.estimated_time_remaining.sec, self.feedback.estimated_time_remaining.nanosec, self.feedback.number_of_recoveries, self.feedback.distance_remaining]
+        let v1: list[any] = [
+            self.goal_id.uuid,
+            self.feedback.current_pose.header.stamp.sec,
+            self.feedback.current_pose.header.stamp.nanosec,
+            self.feedback.current_pose.header.frame_id,
+            self.feedback.current_pose.pose.position.x,
+            self.feedback.current_pose.pose.position.y,
+            self.feedback.current_pose.pose.position.z,
+            self.feedback.current_pose.pose.orientation.x,
+            self.feedback.current_pose.pose.orientation.y,
+            self.feedback.current_pose.pose.orientation.z,
+            self.feedback.current_pose.pose.orientation.w,
+            self.feedback.navigation_time.sec,
+            self.feedback.navigation_time.nanosec,
+            self.feedback.estimated_time_remaining.sec,
+            self.feedback.estimated_time_remaining.nanosec,
+            self.feedback.number_of_recoveries,
+            self.feedback.distance_remaining,
+        ]
         _wpack("16BiISdddddddiIiIhf", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> NavigateToPose_FeedbackMessage {
         let r0 = _unpack("16BiISdddddddiIiIhf", data, 4, 1)
-        return NavigateToPose_FeedbackMessage(UUID(r0[0]), NavigateToPose_Feedback(PoseStamped(Header(Time(r0[1], r0[2]), r0[3]), Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))), Duration(r0[11], r0[12]), Duration(r0[13], r0[14]), r0[15], r0[16]))
+        return NavigateToPose_FeedbackMessage(
+            UUID(r0[0]),
+            NavigateToPose_Feedback(
+                PoseStamped(
+                    Header(Time(r0[1], r0[2]), r0[3]),
+                    Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))
+                ),
+                Duration(r0[11], r0[12]),
+                Duration(r0[13], r0[14]),
+                r0[15],
+                r0[16]
+            )
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> NavigateToPose_FeedbackMessage {
         let r0 = _unpack("16BiISdddddddiIiIhf", data, 0, 0)
-        return NavigateToPose_FeedbackMessage(UUID(r0[0]), NavigateToPose_Feedback(PoseStamped(Header(Time(r0[1], r0[2]), r0[3]), Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))), Duration(r0[11], r0[12]), Duration(r0[13], r0[14]), r0[15], r0[16]))
+        return NavigateToPose_FeedbackMessage(
+            UUID(r0[0]),
+            NavigateToPose_Feedback(
+                PoseStamped(
+                    Header(Time(r0[1], r0[2]), r0[3]),
+                    Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))
+                ),
+                Duration(r0[11], r0[12]),
+                Duration(r0[13], r0[14]),
+                r0[15],
+                r0[16]
+            )
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -10659,7 +13201,25 @@ pub class NavigateToPose_FeedbackMessage {
         var pos = p
         let r0 = _unpack("16BiISdddddddiIiIhf", b, pos, m)
         pos = r0[17]
-        return (NavigateToPose_FeedbackMessage(UUID(r0[0]), NavigateToPose_Feedback(PoseStamped(Header(Time(r0[1], r0[2]), r0[3]), Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))), Duration(r0[11], r0[12]), Duration(r0[13], r0[14]), r0[15], r0[16])), pos)
+        return (
+            NavigateToPose_FeedbackMessage(
+                UUID(r0[0]),
+                NavigateToPose_Feedback(
+                    PoseStamped(
+                        Header(Time(r0[1], r0[2]), r0[3]),
+                        Pose(
+                            Point(r0[4], r0[5], r0[6]),
+                            Quaternion(r0[7], r0[8], r0[9], r0[10])
+                        )
+                    ),
+                    Duration(r0[11], r0[12]),
+                    Duration(r0[13], r0[14]),
+                    r0[15],
+                    r0[16]
+                )
+            ),
+            pos
+        )
     }
 }
 
@@ -10670,15 +13230,13 @@ pub class NavigateToPose_GetResult_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 16
     pub var goal_id: UUID
-    fn init(
-        self,
-        goal_id: UUID? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null) {
         self.goal_id = goal_id ?? UUID()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is NavigateToPose_GetResult_Request) { return false }
+        if not other is NavigateToPose_GetResult_Request { return false }
         return self.goal_id == other.goal_id
     }
 
@@ -10733,17 +13291,14 @@ pub class NavigateToPose_Result {
     pub static let NONE: int = 0
     pub var error_code: int
     pub var error_msg: str
-    fn init(
-        self,
-        error_code: int = 0,
-        error_msg: str = "",
-    ) {
+
+    fn init(self, error_code: int = 0, error_msg: str = "") {
         self.error_code = error_code
         self.error_msg = error_msg
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is NavigateToPose_Result) { return false }
+        if not other is NavigateToPose_Result { return false }
         return self.error_code == other.error_code and self.error_msg == other.error_msg
     }
 
@@ -10797,17 +13352,14 @@ pub class NavigateToPose_GetResult_Response {
     pub static let PLAIN: bool = false
     pub var status: int
     pub var result: NavigateToPose_Result
-    fn init(
-        self,
-        status: int = 0,
-        result: NavigateToPose_Result? = null,
-    ) {
+
+    fn init(self, status: int = 0, result: NavigateToPose_Result? = null) {
         self.status = status
         self.result = result ?? NavigateToPose_Result()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is NavigateToPose_GetResult_Response) { return false }
+        if not other is NavigateToPose_GetResult_Response { return false }
         return self.status == other.status and self.result == other.result
     }
 
@@ -10862,11 +13414,12 @@ pub class NavigateToPose_GetResult_Event {
     pub var info: ServiceEventInfo
     pub var request: list[NavigateToPose_GetResult_Request]
     pub var response: list[NavigateToPose_GetResult_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[NavigateToPose_GetResult_Request]? = null,
-        response: list[NavigateToPose_GetResult_Response]? = null,
+        response: list[NavigateToPose_GetResult_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -10874,8 +13427,10 @@ pub class NavigateToPose_GetResult_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is NavigateToPose_GetResult_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is NavigateToPose_GetResult_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -10898,17 +13453,27 @@ pub class NavigateToPose_GetResult_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/NavigateToPose_GetResult_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/NavigateToPose_GetResult_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/NavigateToPose_GetResult_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/NavigateToPose_GetResult_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -10947,7 +13512,14 @@ pub class NavigateToPose_GetResult_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (NavigateToPose_GetResult_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            NavigateToPose_GetResult_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -10958,17 +13530,14 @@ pub class NavigateToPose_Goal {
     pub static let PLAIN: bool = false
     pub var pose: PoseStamped
     pub var behavior_tree: str
-    fn init(
-        self,
-        pose: PoseStamped? = null,
-        behavior_tree: str = "",
-    ) {
+
+    fn init(self, pose: PoseStamped? = null, behavior_tree: str = "") {
         self.pose = pose ?? PoseStamped()
         self.behavior_tree = behavior_tree
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is NavigateToPose_Goal) { return false }
+        if not other is NavigateToPose_Goal { return false }
         return self.pose == other.pose and self.behavior_tree == other.behavior_tree
     }
 
@@ -10978,32 +13547,80 @@ pub class NavigateToPose_Goal {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.pose.header.stamp.sec, self.pose.header.stamp.nanosec, self.pose.header.frame_id, self.pose.pose.position.x, self.pose.pose.position.y, self.pose.pose.position.z, self.pose.pose.orientation.x, self.pose.pose.orientation.y, self.pose.pose.orientation.z, self.pose.pose.orientation.w, self.behavior_tree]
+        let v: list[any] = [
+            self.pose.header.stamp.sec,
+            self.pose.header.stamp.nanosec,
+            self.pose.header.frame_id,
+            self.pose.pose.position.x,
+            self.pose.pose.position.y,
+            self.pose.pose.position.z,
+            self.pose.pose.orientation.x,
+            self.pose.pose.orientation.y,
+            self.pose.pose.orientation.z,
+            self.pose.pose.orientation.w,
+            self.behavior_tree,
+        ]
         return _pack(1, "iISdddddddS", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.pose.header.stamp.sec, self.pose.header.stamp.nanosec, self.pose.header.frame_id, self.pose.pose.position.x, self.pose.pose.position.y, self.pose.pose.position.z, self.pose.pose.orientation.x, self.pose.pose.orientation.y, self.pose.pose.orientation.z, self.pose.pose.orientation.w, self.behavior_tree]
+        let v: list[any] = [
+            self.pose.header.stamp.sec,
+            self.pose.header.stamp.nanosec,
+            self.pose.header.frame_id,
+            self.pose.pose.position.x,
+            self.pose.pose.position.y,
+            self.pose.pose.position.z,
+            self.pose.pose.orientation.x,
+            self.pose.pose.orientation.y,
+            self.pose.pose.orientation.z,
+            self.pose.pose.orientation.w,
+            self.behavior_tree,
+        ]
         return _pack(0, "iISdddddddS", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.pose.header.stamp.sec, self.pose.header.stamp.nanosec, self.pose.header.frame_id, self.pose.pose.position.x, self.pose.pose.position.y, self.pose.pose.position.z, self.pose.pose.orientation.x, self.pose.pose.orientation.y, self.pose.pose.orientation.z, self.pose.pose.orientation.w, self.behavior_tree]
+        let v1: list[any] = [
+            self.pose.header.stamp.sec,
+            self.pose.header.stamp.nanosec,
+            self.pose.header.frame_id,
+            self.pose.pose.position.x,
+            self.pose.pose.position.y,
+            self.pose.pose.position.z,
+            self.pose.pose.orientation.x,
+            self.pose.pose.orientation.y,
+            self.pose.pose.orientation.z,
+            self.pose.pose.orientation.w,
+            self.behavior_tree,
+        ]
         _wpack("iISdddddddS", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> NavigateToPose_Goal {
         let r0 = _unpack("iISdddddddS", data, 4, 1)
-        return NavigateToPose_Goal(PoseStamped(Header(Time(r0[0], r0[1]), r0[2]), Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))), r0[10])
+        return NavigateToPose_Goal(
+            PoseStamped(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))
+            ),
+            r0[10]
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> NavigateToPose_Goal {
         let r0 = _unpack("iISdddddddS", data, 0, 0)
-        return NavigateToPose_Goal(PoseStamped(Header(Time(r0[0], r0[1]), r0[2]), Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))), r0[10])
+        return NavigateToPose_Goal(
+            PoseStamped(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))
+            ),
+            r0[10]
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -11011,7 +13628,16 @@ pub class NavigateToPose_Goal {
         var pos = p
         let r0 = _unpack("iISdddddddS", b, pos, m)
         pos = r0[11]
-        return (NavigateToPose_Goal(PoseStamped(Header(Time(r0[0], r0[1]), r0[2]), Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))), r0[10]), pos)
+        return (
+            NavigateToPose_Goal(
+                PoseStamped(
+                    Header(Time(r0[0], r0[1]), r0[2]),
+                    Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))
+                ),
+                r0[10]
+            ),
+            pos
+        )
     }
 }
 
@@ -11022,17 +13648,14 @@ pub class NavigateToPose_SendGoal_Request {
     pub static let PLAIN: bool = false
     pub var goal_id: UUID
     pub var goal: NavigateToPose_Goal
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        goal: NavigateToPose_Goal? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, goal: NavigateToPose_Goal? = null) {
         self.goal_id = goal_id ?? UUID()
         self.goal = goal ?? NavigateToPose_Goal()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is NavigateToPose_SendGoal_Request) { return false }
+        if not other is NavigateToPose_SendGoal_Request { return false }
         return self.goal_id == other.goal_id and self.goal == other.goal
     }
 
@@ -11042,32 +13665,89 @@ pub class NavigateToPose_SendGoal_Request {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.goal_id.uuid, self.goal.pose.header.stamp.sec, self.goal.pose.header.stamp.nanosec, self.goal.pose.header.frame_id, self.goal.pose.pose.position.x, self.goal.pose.pose.position.y, self.goal.pose.pose.position.z, self.goal.pose.pose.orientation.x, self.goal.pose.pose.orientation.y, self.goal.pose.pose.orientation.z, self.goal.pose.pose.orientation.w, self.goal.behavior_tree]
+        let v: list[any] = [
+            self.goal_id.uuid,
+            self.goal.pose.header.stamp.sec,
+            self.goal.pose.header.stamp.nanosec,
+            self.goal.pose.header.frame_id,
+            self.goal.pose.pose.position.x,
+            self.goal.pose.pose.position.y,
+            self.goal.pose.pose.position.z,
+            self.goal.pose.pose.orientation.x,
+            self.goal.pose.pose.orientation.y,
+            self.goal.pose.pose.orientation.z,
+            self.goal.pose.pose.orientation.w,
+            self.goal.behavior_tree,
+        ]
         return _pack(1, "16BiISdddddddS", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.goal_id.uuid, self.goal.pose.header.stamp.sec, self.goal.pose.header.stamp.nanosec, self.goal.pose.header.frame_id, self.goal.pose.pose.position.x, self.goal.pose.pose.position.y, self.goal.pose.pose.position.z, self.goal.pose.pose.orientation.x, self.goal.pose.pose.orientation.y, self.goal.pose.pose.orientation.z, self.goal.pose.pose.orientation.w, self.goal.behavior_tree]
+        let v: list[any] = [
+            self.goal_id.uuid,
+            self.goal.pose.header.stamp.sec,
+            self.goal.pose.header.stamp.nanosec,
+            self.goal.pose.header.frame_id,
+            self.goal.pose.pose.position.x,
+            self.goal.pose.pose.position.y,
+            self.goal.pose.pose.position.z,
+            self.goal.pose.pose.orientation.x,
+            self.goal.pose.pose.orientation.y,
+            self.goal.pose.pose.orientation.z,
+            self.goal.pose.pose.orientation.w,
+            self.goal.behavior_tree,
+        ]
         return _pack(0, "16BiISdddddddS", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.goal_id.uuid, self.goal.pose.header.stamp.sec, self.goal.pose.header.stamp.nanosec, self.goal.pose.header.frame_id, self.goal.pose.pose.position.x, self.goal.pose.pose.position.y, self.goal.pose.pose.position.z, self.goal.pose.pose.orientation.x, self.goal.pose.pose.orientation.y, self.goal.pose.pose.orientation.z, self.goal.pose.pose.orientation.w, self.goal.behavior_tree]
+        let v1: list[any] = [
+            self.goal_id.uuid,
+            self.goal.pose.header.stamp.sec,
+            self.goal.pose.header.stamp.nanosec,
+            self.goal.pose.header.frame_id,
+            self.goal.pose.pose.position.x,
+            self.goal.pose.pose.position.y,
+            self.goal.pose.pose.position.z,
+            self.goal.pose.pose.orientation.x,
+            self.goal.pose.pose.orientation.y,
+            self.goal.pose.pose.orientation.z,
+            self.goal.pose.pose.orientation.w,
+            self.goal.behavior_tree,
+        ]
         _wpack("16BiISdddddddS", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> NavigateToPose_SendGoal_Request {
         let r0 = _unpack("16BiISdddddddS", data, 4, 1)
-        return NavigateToPose_SendGoal_Request(UUID(r0[0]), NavigateToPose_Goal(PoseStamped(Header(Time(r0[1], r0[2]), r0[3]), Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))), r0[11]))
+        return NavigateToPose_SendGoal_Request(
+            UUID(r0[0]),
+            NavigateToPose_Goal(
+                PoseStamped(
+                    Header(Time(r0[1], r0[2]), r0[3]),
+                    Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))
+                ),
+                r0[11]
+            )
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> NavigateToPose_SendGoal_Request {
         let r0 = _unpack("16BiISdddddddS", data, 0, 0)
-        return NavigateToPose_SendGoal_Request(UUID(r0[0]), NavigateToPose_Goal(PoseStamped(Header(Time(r0[1], r0[2]), r0[3]), Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))), r0[11]))
+        return NavigateToPose_SendGoal_Request(
+            UUID(r0[0]),
+            NavigateToPose_Goal(
+                PoseStamped(
+                    Header(Time(r0[1], r0[2]), r0[3]),
+                    Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))
+                ),
+                r0[11]
+            )
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -11075,7 +13755,22 @@ pub class NavigateToPose_SendGoal_Request {
         var pos = p
         let r0 = _unpack("16BiISdddddddS", b, pos, m)
         pos = r0[12]
-        return (NavigateToPose_SendGoal_Request(UUID(r0[0]), NavigateToPose_Goal(PoseStamped(Header(Time(r0[1], r0[2]), r0[3]), Pose(Point(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))), r0[11])), pos)
+        return (
+            NavigateToPose_SendGoal_Request(
+                UUID(r0[0]),
+                NavigateToPose_Goal(
+                    PoseStamped(
+                        Header(Time(r0[1], r0[2]), r0[3]),
+                        Pose(
+                            Point(r0[4], r0[5], r0[6]),
+                            Quaternion(r0[7], r0[8], r0[9], r0[10])
+                        )
+                    ),
+                    r0[11]
+                )
+            ),
+            pos
+        )
     }
 }
 
@@ -11087,17 +13782,14 @@ pub class NavigateToPose_SendGoal_Response {
     pub static let NATIVE_SIZE: int = 9
     pub var accepted: bool
     pub var stamp: Time
-    fn init(
-        self,
-        accepted: bool = false,
-        stamp: Time? = null,
-    ) {
+
+    fn init(self, accepted: bool = false, stamp: Time? = null) {
         self.accepted = accepted
         self.stamp = stamp ?? Time()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is NavigateToPose_SendGoal_Response) { return false }
+        if not other is NavigateToPose_SendGoal_Response { return false }
         return self.accepted == other.accepted and self.stamp == other.stamp
     }
 
@@ -11152,11 +13844,12 @@ pub class NavigateToPose_SendGoal_Event {
     pub var info: ServiceEventInfo
     pub var request: list[NavigateToPose_SendGoal_Request]
     pub var response: list[NavigateToPose_SendGoal_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[NavigateToPose_SendGoal_Request]? = null,
-        response: list[NavigateToPose_SendGoal_Response]? = null,
+        response: list[NavigateToPose_SendGoal_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -11164,8 +13857,10 @@ pub class NavigateToPose_SendGoal_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is NavigateToPose_SendGoal_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is NavigateToPose_SendGoal_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -11188,17 +13883,27 @@ pub class NavigateToPose_SendGoal_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/NavigateToPose_SendGoal_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/NavigateToPose_SendGoal_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/NavigateToPose_SendGoal_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/NavigateToPose_SendGoal_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -11237,7 +13942,14 @@ pub class NavigateToPose_SendGoal_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (NavigateToPose_SendGoal_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            NavigateToPose_SendGoal_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -11247,10 +13959,11 @@ pub class SmoothPath_Feedback {
     pub static let FIELDS: str = "structure_needs_at_least_one_member:3:0:0:"
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SmoothPath_Feedback) { return false }
+        if not other is SmoothPath_Feedback { return false }
         return true
     }
 
@@ -11302,17 +14015,14 @@ pub class SmoothPath_FeedbackMessage {
     pub static let NATIVE_SIZE: int = 17
     pub var goal_id: UUID
     pub var feedback: SmoothPath_Feedback
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        feedback: SmoothPath_Feedback? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, feedback: SmoothPath_Feedback? = null) {
         self.goal_id = goal_id ?? UUID()
         self.feedback = feedback ?? SmoothPath_Feedback()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SmoothPath_FeedbackMessage) { return false }
+        if not other is SmoothPath_FeedbackMessage { return false }
         return self.goal_id == other.goal_id and self.feedback == other.feedback
     }
 
@@ -11366,15 +14076,13 @@ pub class SmoothPath_GetResult_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 16
     pub var goal_id: UUID
-    fn init(
-        self,
-        goal_id: UUID? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null) {
         self.goal_id = goal_id ?? UUID()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SmoothPath_GetResult_Request) { return false }
+        if not other is SmoothPath_GetResult_Request { return false }
         return self.goal_id == other.goal_id
     }
 
@@ -11438,13 +14146,14 @@ pub class SmoothPath_Result {
     pub var was_completed: bool
     pub var error_code: int
     pub var error_msg: str
+
     fn init(
         self,
         path: Path? = null,
         smoothing_duration: Duration? = null,
         was_completed: bool = false,
         error_code: int = 0,
-        error_msg: str = "",
+        error_msg: str = ""
     ) {
         self.path = path ?? Path()
         self.smoothing_duration = smoothing_duration ?? Duration()
@@ -11454,8 +14163,12 @@ pub class SmoothPath_Result {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SmoothPath_Result) { return false }
-        return self.path == other.path and self.smoothing_duration == other.smoothing_duration and self.was_completed == other.was_completed and self.error_code == other.error_code and self.error_msg == other.error_msg
+        if not other is SmoothPath_Result { return false }
+        return self.path == other.path and
+            self.smoothing_duration == other.smoothing_duration and
+            self.was_completed == other.was_completed and
+            self.error_code == other.error_code and
+            self.error_msg == other.error_msg
     }
 
     fn __repr__(self) -> str {
@@ -11479,7 +14192,13 @@ pub class SmoothPath_Result {
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
         self.path.wire_put()
-        let v1: list[any] = [self.smoothing_duration.sec, self.smoothing_duration.nanosec, self.was_completed, self.error_code, self.error_msg]
+        let v1: list[any] = [
+            self.smoothing_duration.sec,
+            self.smoothing_duration.nanosec,
+            self.was_completed,
+            self.error_code,
+            self.error_msg,
+        ]
         _wpack("iI?HS", v1)
     }
 
@@ -11511,17 +14230,14 @@ pub class SmoothPath_GetResult_Response {
     pub static let PLAIN: bool = false
     pub var status: int
     pub var result: SmoothPath_Result
-    fn init(
-        self,
-        status: int = 0,
-        result: SmoothPath_Result? = null,
-    ) {
+
+    fn init(self, status: int = 0, result: SmoothPath_Result? = null) {
         self.status = status
         self.result = result ?? SmoothPath_Result()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SmoothPath_GetResult_Response) { return false }
+        if not other is SmoothPath_GetResult_Response { return false }
         return self.status == other.status and self.result == other.result
     }
 
@@ -11579,11 +14295,12 @@ pub class SmoothPath_GetResult_Event {
     pub var info: ServiceEventInfo
     pub var request: list[SmoothPath_GetResult_Request]
     pub var response: list[SmoothPath_GetResult_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[SmoothPath_GetResult_Request]? = null,
-        response: list[SmoothPath_GetResult_Response]? = null,
+        response: list[SmoothPath_GetResult_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -11591,8 +14308,10 @@ pub class SmoothPath_GetResult_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SmoothPath_GetResult_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is SmoothPath_GetResult_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -11615,17 +14334,27 @@ pub class SmoothPath_GetResult_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/SmoothPath_GetResult_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/SmoothPath_GetResult_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/SmoothPath_GetResult_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/SmoothPath_GetResult_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -11664,7 +14393,14 @@ pub class SmoothPath_GetResult_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (SmoothPath_GetResult_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            SmoothPath_GetResult_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -11677,12 +14413,13 @@ pub class SmoothPath_Goal {
     pub var smoother_id: str
     pub var max_smoothing_duration: Duration
     pub var check_for_collisions: bool
+
     fn init(
         self,
         path: Path? = null,
         smoother_id: str = "",
         max_smoothing_duration: Duration? = null,
-        check_for_collisions: bool = false,
+        check_for_collisions: bool = false
     ) {
         self.path = path ?? Path()
         self.smoother_id = smoother_id
@@ -11691,8 +14428,11 @@ pub class SmoothPath_Goal {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SmoothPath_Goal) { return false }
-        return self.path == other.path and self.smoother_id == other.smoother_id and self.max_smoothing_duration == other.max_smoothing_duration and self.check_for_collisions == other.check_for_collisions
+        if not other is SmoothPath_Goal { return false }
+        return self.path == other.path and
+            self.smoother_id == other.smoother_id and
+            self.max_smoothing_duration == other.max_smoothing_duration and
+            self.check_for_collisions == other.check_for_collisions
     }
 
     fn __repr__(self) -> str {
@@ -11716,7 +14456,12 @@ pub class SmoothPath_Goal {
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
         self.path.wire_put()
-        let v1: list[any] = [self.smoother_id, self.max_smoothing_duration.sec, self.max_smoothing_duration.nanosec, self.check_for_collisions]
+        let v1: list[any] = [
+            self.smoother_id,
+            self.max_smoothing_duration.sec,
+            self.max_smoothing_duration.nanosec,
+            self.check_for_collisions,
+        ]
         _wpack("SiI?", v1)
     }
 
@@ -11748,17 +14493,14 @@ pub class SmoothPath_SendGoal_Request {
     pub static let PLAIN: bool = false
     pub var goal_id: UUID
     pub var goal: SmoothPath_Goal
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        goal: SmoothPath_Goal? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, goal: SmoothPath_Goal? = null) {
         self.goal_id = goal_id ?? UUID()
         self.goal = goal ?? SmoothPath_Goal()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SmoothPath_SendGoal_Request) { return false }
+        if not other is SmoothPath_SendGoal_Request { return false }
         return self.goal_id == other.goal_id and self.goal == other.goal
     }
 
@@ -11816,17 +14558,14 @@ pub class SmoothPath_SendGoal_Response {
     pub static let NATIVE_SIZE: int = 9
     pub var accepted: bool
     pub var stamp: Time
-    fn init(
-        self,
-        accepted: bool = false,
-        stamp: Time? = null,
-    ) {
+
+    fn init(self, accepted: bool = false, stamp: Time? = null) {
         self.accepted = accepted
         self.stamp = stamp ?? Time()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SmoothPath_SendGoal_Response) { return false }
+        if not other is SmoothPath_SendGoal_Response { return false }
         return self.accepted == other.accepted and self.stamp == other.stamp
     }
 
@@ -11881,11 +14620,12 @@ pub class SmoothPath_SendGoal_Event {
     pub var info: ServiceEventInfo
     pub var request: list[SmoothPath_SendGoal_Request]
     pub var response: list[SmoothPath_SendGoal_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[SmoothPath_SendGoal_Request]? = null,
-        response: list[SmoothPath_SendGoal_Response]? = null,
+        response: list[SmoothPath_SendGoal_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -11893,8 +14633,10 @@ pub class SmoothPath_SendGoal_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SmoothPath_SendGoal_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is SmoothPath_SendGoal_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -11917,17 +14659,27 @@ pub class SmoothPath_SendGoal_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/SmoothPath_SendGoal_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/SmoothPath_SendGoal_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/SmoothPath_SendGoal_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/SmoothPath_SendGoal_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -11966,7 +14718,14 @@ pub class SmoothPath_SendGoal_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (SmoothPath_SendGoal_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            SmoothPath_SendGoal_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -11977,15 +14736,13 @@ pub class Spin_Feedback {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 4
     pub var angular_distance_traveled: float
-    fn init(
-        self,
-        angular_distance_traveled: float = 0.0,
-    ) {
+
+    fn init(self, angular_distance_traveled: float = 0.0) {
         self.angular_distance_traveled = angular_distance_traveled
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Spin_Feedback) { return false }
+        if not other is Spin_Feedback { return false }
         return self.angular_distance_traveled == other.angular_distance_traveled
     }
 
@@ -12040,17 +14797,14 @@ pub class Spin_FeedbackMessage {
     pub static let NATIVE_SIZE: int = 20
     pub var goal_id: UUID
     pub var feedback: Spin_Feedback
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        feedback: Spin_Feedback? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, feedback: Spin_Feedback? = null) {
         self.goal_id = goal_id ?? UUID()
         self.feedback = feedback ?? Spin_Feedback()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Spin_FeedbackMessage) { return false }
+        if not other is Spin_FeedbackMessage { return false }
         return self.goal_id == other.goal_id and self.feedback == other.feedback
     }
 
@@ -12104,15 +14858,13 @@ pub class Spin_GetResult_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 16
     pub var goal_id: UUID
-    fn init(
-        self,
-        goal_id: UUID? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null) {
         self.goal_id = goal_id ?? UUID()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Spin_GetResult_Request) { return false }
+        if not other is Spin_GetResult_Request { return false }
         return self.goal_id == other.goal_id
     }
 
@@ -12172,20 +14924,18 @@ pub class Spin_Result {
     pub var total_elapsed_time: Duration
     pub var error_code: int
     pub var error_msg: str
-    fn init(
-        self,
-        total_elapsed_time: Duration? = null,
-        error_code: int = 0,
-        error_msg: str = "",
-    ) {
+
+    fn init(self, total_elapsed_time: Duration? = null, error_code: int = 0, error_msg: str = "") {
         self.total_elapsed_time = total_elapsed_time ?? Duration()
         self.error_code = error_code
         self.error_msg = error_msg
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Spin_Result) { return false }
-        return self.total_elapsed_time == other.total_elapsed_time and self.error_code == other.error_code and self.error_msg == other.error_msg
+        if not other is Spin_Result { return false }
+        return self.total_elapsed_time == other.total_elapsed_time and
+            self.error_code == other.error_code and
+            self.error_msg == other.error_msg
     }
 
     fn __repr__(self) -> str {
@@ -12194,19 +14944,34 @@ pub class Spin_Result {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.total_elapsed_time.sec, self.total_elapsed_time.nanosec, self.error_code, self.error_msg]
+        let v: list[any] = [
+            self.total_elapsed_time.sec,
+            self.total_elapsed_time.nanosec,
+            self.error_code,
+            self.error_msg,
+        ]
         return _pack(1, "iIHS", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.total_elapsed_time.sec, self.total_elapsed_time.nanosec, self.error_code, self.error_msg]
+        let v: list[any] = [
+            self.total_elapsed_time.sec,
+            self.total_elapsed_time.nanosec,
+            self.error_code,
+            self.error_msg,
+        ]
         return _pack(0, "iIHS", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.total_elapsed_time.sec, self.total_elapsed_time.nanosec, self.error_code, self.error_msg]
+        let v1: list[any] = [
+            self.total_elapsed_time.sec,
+            self.total_elapsed_time.nanosec,
+            self.error_code,
+            self.error_msg,
+        ]
         _wpack("iIHS", v1)
     }
 
@@ -12238,17 +15003,14 @@ pub class Spin_GetResult_Response {
     pub static let PLAIN: bool = false
     pub var status: int
     pub var result: Spin_Result
-    fn init(
-        self,
-        status: int = 0,
-        result: Spin_Result? = null,
-    ) {
+
+    fn init(self, status: int = 0, result: Spin_Result? = null) {
         self.status = status
         self.result = result ?? Spin_Result()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Spin_GetResult_Response) { return false }
+        if not other is Spin_GetResult_Response { return false }
         return self.status == other.status and self.result == other.result
     }
 
@@ -12258,19 +15020,37 @@ pub class Spin_GetResult_Response {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.status, self.result.total_elapsed_time.sec, self.result.total_elapsed_time.nanosec, self.result.error_code, self.result.error_msg]
+        let v: list[any] = [
+            self.status,
+            self.result.total_elapsed_time.sec,
+            self.result.total_elapsed_time.nanosec,
+            self.result.error_code,
+            self.result.error_msg,
+        ]
         return _pack(1, "biIHS", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.status, self.result.total_elapsed_time.sec, self.result.total_elapsed_time.nanosec, self.result.error_code, self.result.error_msg]
+        let v: list[any] = [
+            self.status,
+            self.result.total_elapsed_time.sec,
+            self.result.total_elapsed_time.nanosec,
+            self.result.error_code,
+            self.result.error_msg,
+        ]
         return _pack(0, "biIHS", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.status, self.result.total_elapsed_time.sec, self.result.total_elapsed_time.nanosec, self.result.error_code, self.result.error_msg]
+        let v1: list[any] = [
+            self.status,
+            self.result.total_elapsed_time.sec,
+            self.result.total_elapsed_time.nanosec,
+            self.result.error_code,
+            self.result.error_msg,
+        ]
         _wpack("biIHS", v1)
     }
 
@@ -12291,7 +15071,10 @@ pub class Spin_GetResult_Response {
         var pos = p
         let r0 = _unpack("biIHS", b, pos, m)
         pos = r0[5]
-        return (Spin_GetResult_Response(r0[0], Spin_Result(Duration(r0[1], r0[2]), r0[3], r0[4])), pos)
+        return (
+            Spin_GetResult_Response(r0[0], Spin_Result(Duration(r0[1], r0[2]), r0[3], r0[4])),
+            pos
+        )
     }
 }
 
@@ -12303,11 +15086,12 @@ pub class Spin_GetResult_Event {
     pub var info: ServiceEventInfo
     pub var request: list[Spin_GetResult_Request]
     pub var response: list[Spin_GetResult_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[Spin_GetResult_Request]? = null,
-        response: list[Spin_GetResult_Response]? = null,
+        response: list[Spin_GetResult_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -12315,8 +15099,10 @@ pub class Spin_GetResult_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Spin_GetResult_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is Spin_GetResult_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -12339,17 +15125,27 @@ pub class Spin_GetResult_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/Spin_GetResult_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/Spin_GetResult_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/Spin_GetResult_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/Spin_GetResult_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -12388,7 +15184,14 @@ pub class Spin_GetResult_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (Spin_GetResult_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            Spin_GetResult_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -12400,17 +15203,14 @@ pub class Spin_Goal {
     pub static let NATIVE_SIZE: int = 12
     pub var target_yaw: float
     pub var time_allowance: Duration
-    fn init(
-        self,
-        target_yaw: float = 0.0,
-        time_allowance: Duration? = null,
-    ) {
+
+    fn init(self, target_yaw: float = 0.0, time_allowance: Duration? = null) {
         self.target_yaw = target_yaw
         self.time_allowance = time_allowance ?? Duration()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Spin_Goal) { return false }
+        if not other is Spin_Goal { return false }
         return self.target_yaw == other.target_yaw and self.time_allowance == other.time_allowance
     }
 
@@ -12465,17 +15265,14 @@ pub class Spin_SendGoal_Request {
     pub static let NATIVE_SIZE: int = 28
     pub var goal_id: UUID
     pub var goal: Spin_Goal
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        goal: Spin_Goal? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, goal: Spin_Goal? = null) {
         self.goal_id = goal_id ?? UUID()
         self.goal = goal ?? Spin_Goal()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Spin_SendGoal_Request) { return false }
+        if not other is Spin_SendGoal_Request { return false }
         return self.goal_id == other.goal_id and self.goal == other.goal
     }
 
@@ -12485,19 +15282,34 @@ pub class Spin_SendGoal_Request {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.goal_id.uuid, self.goal.target_yaw, self.goal.time_allowance.sec, self.goal.time_allowance.nanosec]
+        let v: list[any] = [
+            self.goal_id.uuid,
+            self.goal.target_yaw,
+            self.goal.time_allowance.sec,
+            self.goal.time_allowance.nanosec,
+        ]
         return _pack(2, "16BfiI", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.goal_id.uuid, self.goal.target_yaw, self.goal.time_allowance.sec, self.goal.time_allowance.nanosec]
+        let v: list[any] = [
+            self.goal_id.uuid,
+            self.goal.target_yaw,
+            self.goal.time_allowance.sec,
+            self.goal.time_allowance.nanosec,
+        ]
         return _pack(0, "16BfiI", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.goal_id.uuid, self.goal.target_yaw, self.goal.time_allowance.sec, self.goal.time_allowance.nanosec]
+        let v1: list[any] = [
+            self.goal_id.uuid,
+            self.goal.target_yaw,
+            self.goal.time_allowance.sec,
+            self.goal.time_allowance.nanosec,
+        ]
         _wpack("16BfiI", v1)
     }
 
@@ -12530,17 +15342,14 @@ pub class Spin_SendGoal_Response {
     pub static let NATIVE_SIZE: int = 9
     pub var accepted: bool
     pub var stamp: Time
-    fn init(
-        self,
-        accepted: bool = false,
-        stamp: Time? = null,
-    ) {
+
+    fn init(self, accepted: bool = false, stamp: Time? = null) {
         self.accepted = accepted
         self.stamp = stamp ?? Time()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Spin_SendGoal_Response) { return false }
+        if not other is Spin_SendGoal_Response { return false }
         return self.accepted == other.accepted and self.stamp == other.stamp
     }
 
@@ -12595,11 +15404,12 @@ pub class Spin_SendGoal_Event {
     pub var info: ServiceEventInfo
     pub var request: list[Spin_SendGoal_Request]
     pub var response: list[Spin_SendGoal_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[Spin_SendGoal_Request]? = null,
-        response: list[Spin_SendGoal_Response]? = null,
+        response: list[Spin_SendGoal_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -12607,8 +15417,10 @@ pub class Spin_SendGoal_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Spin_SendGoal_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is Spin_SendGoal_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -12631,17 +15443,27 @@ pub class Spin_SendGoal_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/Spin_SendGoal_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/Spin_SendGoal_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/Spin_SendGoal_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/Spin_SendGoal_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -12680,7 +15502,14 @@ pub class Spin_SendGoal_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (Spin_SendGoal_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            Spin_SendGoal_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -12690,10 +15519,11 @@ pub class UndockRobot_Feedback {
     pub static let FIELDS: str = "structure_needs_at_least_one_member:3:0:0:"
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UndockRobot_Feedback) { return false }
+        if not other is UndockRobot_Feedback { return false }
         return true
     }
 
@@ -12745,17 +15575,14 @@ pub class UndockRobot_FeedbackMessage {
     pub static let NATIVE_SIZE: int = 17
     pub var goal_id: UUID
     pub var feedback: UndockRobot_Feedback
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        feedback: UndockRobot_Feedback? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, feedback: UndockRobot_Feedback? = null) {
         self.goal_id = goal_id ?? UUID()
         self.feedback = feedback ?? UndockRobot_Feedback()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UndockRobot_FeedbackMessage) { return false }
+        if not other is UndockRobot_FeedbackMessage { return false }
         return self.goal_id == other.goal_id and self.feedback == other.feedback
     }
 
@@ -12809,15 +15636,13 @@ pub class UndockRobot_GetResult_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 16
     pub var goal_id: UUID
-    fn init(
-        self,
-        goal_id: UUID? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null) {
         self.goal_id = goal_id ?? UUID()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UndockRobot_GetResult_Request) { return false }
+        if not other is UndockRobot_GetResult_Request { return false }
         return self.goal_id == other.goal_id
     }
 
@@ -12876,20 +15701,18 @@ pub class UndockRobot_Result {
     pub var success: bool
     pub var error_code: int
     pub var error_msg: str
-    fn init(
-        self,
-        success: bool = true,
-        error_code: int = 0,
-        error_msg: str = "",
-    ) {
+
+    fn init(self, success: bool = true, error_code: int = 0, error_msg: str = "") {
         self.success = success
         self.error_code = error_code
         self.error_msg = error_msg
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UndockRobot_Result) { return false }
-        return self.success == other.success and self.error_code == other.error_code and self.error_msg == other.error_msg
+        if not other is UndockRobot_Result { return false }
+        return self.success == other.success and
+            self.error_code == other.error_code and
+            self.error_msg == other.error_msg
     }
 
     fn __repr__(self) -> str {
@@ -12942,17 +15765,14 @@ pub class UndockRobot_GetResult_Response {
     pub static let PLAIN: bool = false
     pub var status: int
     pub var result: UndockRobot_Result
-    fn init(
-        self,
-        status: int = 0,
-        result: UndockRobot_Result? = null,
-    ) {
+
+    fn init(self, status: int = 0, result: UndockRobot_Result? = null) {
         self.status = status
         self.result = result ?? UndockRobot_Result()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UndockRobot_GetResult_Response) { return false }
+        if not other is UndockRobot_GetResult_Response { return false }
         return self.status == other.status and self.result == other.result
     }
 
@@ -12962,19 +15782,34 @@ pub class UndockRobot_GetResult_Response {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.status, self.result.success, self.result.error_code, self.result.error_msg]
+        let v: list[any] = [
+            self.status,
+            self.result.success,
+            self.result.error_code,
+            self.result.error_msg,
+        ]
         return _pack(1, "b?HS", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.status, self.result.success, self.result.error_code, self.result.error_msg]
+        let v: list[any] = [
+            self.status,
+            self.result.success,
+            self.result.error_code,
+            self.result.error_msg,
+        ]
         return _pack(0, "b?HS", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.status, self.result.success, self.result.error_code, self.result.error_msg]
+        let v1: list[any] = [
+            self.status,
+            self.result.success,
+            self.result.error_code,
+            self.result.error_msg,
+        ]
         _wpack("b?HS", v1)
     }
 
@@ -13007,11 +15842,12 @@ pub class UndockRobot_GetResult_Event {
     pub var info: ServiceEventInfo
     pub var request: list[UndockRobot_GetResult_Request]
     pub var response: list[UndockRobot_GetResult_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[UndockRobot_GetResult_Request]? = null,
-        response: list[UndockRobot_GetResult_Response]? = null,
+        response: list[UndockRobot_GetResult_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -13019,8 +15855,10 @@ pub class UndockRobot_GetResult_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UndockRobot_GetResult_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is UndockRobot_GetResult_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -13043,17 +15881,27 @@ pub class UndockRobot_GetResult_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/UndockRobot_GetResult_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/UndockRobot_GetResult_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/UndockRobot_GetResult_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/UndockRobot_GetResult_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -13092,7 +15940,14 @@ pub class UndockRobot_GetResult_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (UndockRobot_GetResult_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            UndockRobot_GetResult_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -13103,18 +15958,16 @@ pub class UndockRobot_Goal {
     pub static let PLAIN: bool = false
     pub var dock_type: str
     pub var max_undocking_time: float
-    fn init(
-        self,
-        dock_type: str = "",
-        max_undocking_time: float = 30.0,
-    ) {
+
+    fn init(self, dock_type: str = "", max_undocking_time: float = 30.0) {
         self.dock_type = dock_type
         self.max_undocking_time = max_undocking_time
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UndockRobot_Goal) { return false }
-        return self.dock_type == other.dock_type and self.max_undocking_time == other.max_undocking_time
+        if not other is UndockRobot_Goal { return false }
+        return self.dock_type == other.dock_type and
+            self.max_undocking_time == other.max_undocking_time
     }
 
     fn __repr__(self) -> str {
@@ -13167,17 +16020,14 @@ pub class UndockRobot_SendGoal_Request {
     pub static let PLAIN: bool = false
     pub var goal_id: UUID
     pub var goal: UndockRobot_Goal
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        goal: UndockRobot_Goal? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, goal: UndockRobot_Goal? = null) {
         self.goal_id = goal_id ?? UUID()
         self.goal = goal ?? UndockRobot_Goal()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UndockRobot_SendGoal_Request) { return false }
+        if not other is UndockRobot_SendGoal_Request { return false }
         return self.goal_id == other.goal_id and self.goal == other.goal
     }
 
@@ -13232,17 +16082,14 @@ pub class UndockRobot_SendGoal_Response {
     pub static let NATIVE_SIZE: int = 9
     pub var accepted: bool
     pub var stamp: Time
-    fn init(
-        self,
-        accepted: bool = false,
-        stamp: Time? = null,
-    ) {
+
+    fn init(self, accepted: bool = false, stamp: Time? = null) {
         self.accepted = accepted
         self.stamp = stamp ?? Time()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UndockRobot_SendGoal_Response) { return false }
+        if not other is UndockRobot_SendGoal_Response { return false }
         return self.accepted == other.accepted and self.stamp == other.stamp
     }
 
@@ -13297,11 +16144,12 @@ pub class UndockRobot_SendGoal_Event {
     pub var info: ServiceEventInfo
     pub var request: list[UndockRobot_SendGoal_Request]
     pub var response: list[UndockRobot_SendGoal_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[UndockRobot_SendGoal_Request]? = null,
-        response: list[UndockRobot_SendGoal_Response]? = null,
+        response: list[UndockRobot_SendGoal_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -13309,8 +16157,10 @@ pub class UndockRobot_SendGoal_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UndockRobot_SendGoal_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is UndockRobot_SendGoal_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -13333,17 +16183,27 @@ pub class UndockRobot_SendGoal_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/UndockRobot_SendGoal_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/UndockRobot_SendGoal_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/UndockRobot_SendGoal_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/UndockRobot_SendGoal_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -13382,7 +16242,14 @@ pub class UndockRobot_SendGoal_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (UndockRobot_SendGoal_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            UndockRobot_SendGoal_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -13393,15 +16260,13 @@ pub class Wait_Feedback {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 8
     pub var time_left: Duration
-    fn init(
-        self,
-        time_left: Duration? = null,
-    ) {
+
+    fn init(self, time_left: Duration? = null) {
         self.time_left = time_left ?? Duration()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Wait_Feedback) { return false }
+        if not other is Wait_Feedback { return false }
         return self.time_left == other.time_left
     }
 
@@ -13456,17 +16321,14 @@ pub class Wait_FeedbackMessage {
     pub static let NATIVE_SIZE: int = 24
     pub var goal_id: UUID
     pub var feedback: Wait_Feedback
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        feedback: Wait_Feedback? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, feedback: Wait_Feedback? = null) {
         self.goal_id = goal_id ?? UUID()
         self.feedback = feedback ?? Wait_Feedback()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Wait_FeedbackMessage) { return false }
+        if not other is Wait_FeedbackMessage { return false }
         return self.goal_id == other.goal_id and self.feedback == other.feedback
     }
 
@@ -13476,19 +16338,31 @@ pub class Wait_FeedbackMessage {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.goal_id.uuid, self.feedback.time_left.sec, self.feedback.time_left.nanosec]
+        let v: list[any] = [
+            self.goal_id.uuid,
+            self.feedback.time_left.sec,
+            self.feedback.time_left.nanosec,
+        ]
         return _pack(2, "16BiI", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.goal_id.uuid, self.feedback.time_left.sec, self.feedback.time_left.nanosec]
+        let v: list[any] = [
+            self.goal_id.uuid,
+            self.feedback.time_left.sec,
+            self.feedback.time_left.nanosec,
+        ]
         return _pack(0, "16BiI", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.goal_id.uuid, self.feedback.time_left.sec, self.feedback.time_left.nanosec]
+        let v1: list[any] = [
+            self.goal_id.uuid,
+            self.feedback.time_left.sec,
+            self.feedback.time_left.nanosec,
+        ]
         _wpack("16BiI", v1)
     }
 
@@ -13520,15 +16394,13 @@ pub class Wait_GetResult_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 16
     pub var goal_id: UUID
-    fn init(
-        self,
-        goal_id: UUID? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null) {
         self.goal_id = goal_id ?? UUID()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Wait_GetResult_Request) { return false }
+        if not other is Wait_GetResult_Request { return false }
         return self.goal_id == other.goal_id
     }
 
@@ -13583,20 +16455,18 @@ pub class Wait_Result {
     pub var total_elapsed_time: Duration
     pub var error_code: int
     pub var error_msg: str
-    fn init(
-        self,
-        total_elapsed_time: Duration? = null,
-        error_code: int = 0,
-        error_msg: str = "",
-    ) {
+
+    fn init(self, total_elapsed_time: Duration? = null, error_code: int = 0, error_msg: str = "") {
         self.total_elapsed_time = total_elapsed_time ?? Duration()
         self.error_code = error_code
         self.error_msg = error_msg
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Wait_Result) { return false }
-        return self.total_elapsed_time == other.total_elapsed_time and self.error_code == other.error_code and self.error_msg == other.error_msg
+        if not other is Wait_Result { return false }
+        return self.total_elapsed_time == other.total_elapsed_time and
+            self.error_code == other.error_code and
+            self.error_msg == other.error_msg
     }
 
     fn __repr__(self) -> str {
@@ -13605,19 +16475,34 @@ pub class Wait_Result {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.total_elapsed_time.sec, self.total_elapsed_time.nanosec, self.error_code, self.error_msg]
+        let v: list[any] = [
+            self.total_elapsed_time.sec,
+            self.total_elapsed_time.nanosec,
+            self.error_code,
+            self.error_msg,
+        ]
         return _pack(1, "iIHS", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.total_elapsed_time.sec, self.total_elapsed_time.nanosec, self.error_code, self.error_msg]
+        let v: list[any] = [
+            self.total_elapsed_time.sec,
+            self.total_elapsed_time.nanosec,
+            self.error_code,
+            self.error_msg,
+        ]
         return _pack(0, "iIHS", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.total_elapsed_time.sec, self.total_elapsed_time.nanosec, self.error_code, self.error_msg]
+        let v1: list[any] = [
+            self.total_elapsed_time.sec,
+            self.total_elapsed_time.nanosec,
+            self.error_code,
+            self.error_msg,
+        ]
         _wpack("iIHS", v1)
     }
 
@@ -13649,17 +16534,14 @@ pub class Wait_GetResult_Response {
     pub static let PLAIN: bool = false
     pub var status: int
     pub var result: Wait_Result
-    fn init(
-        self,
-        status: int = 0,
-        result: Wait_Result? = null,
-    ) {
+
+    fn init(self, status: int = 0, result: Wait_Result? = null) {
         self.status = status
         self.result = result ?? Wait_Result()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Wait_GetResult_Response) { return false }
+        if not other is Wait_GetResult_Response { return false }
         return self.status == other.status and self.result == other.result
     }
 
@@ -13669,19 +16551,37 @@ pub class Wait_GetResult_Response {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.status, self.result.total_elapsed_time.sec, self.result.total_elapsed_time.nanosec, self.result.error_code, self.result.error_msg]
+        let v: list[any] = [
+            self.status,
+            self.result.total_elapsed_time.sec,
+            self.result.total_elapsed_time.nanosec,
+            self.result.error_code,
+            self.result.error_msg,
+        ]
         return _pack(1, "biIHS", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.status, self.result.total_elapsed_time.sec, self.result.total_elapsed_time.nanosec, self.result.error_code, self.result.error_msg]
+        let v: list[any] = [
+            self.status,
+            self.result.total_elapsed_time.sec,
+            self.result.total_elapsed_time.nanosec,
+            self.result.error_code,
+            self.result.error_msg,
+        ]
         return _pack(0, "biIHS", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.status, self.result.total_elapsed_time.sec, self.result.total_elapsed_time.nanosec, self.result.error_code, self.result.error_msg]
+        let v1: list[any] = [
+            self.status,
+            self.result.total_elapsed_time.sec,
+            self.result.total_elapsed_time.nanosec,
+            self.result.error_code,
+            self.result.error_msg,
+        ]
         _wpack("biIHS", v1)
     }
 
@@ -13702,7 +16602,10 @@ pub class Wait_GetResult_Response {
         var pos = p
         let r0 = _unpack("biIHS", b, pos, m)
         pos = r0[5]
-        return (Wait_GetResult_Response(r0[0], Wait_Result(Duration(r0[1], r0[2]), r0[3], r0[4])), pos)
+        return (
+            Wait_GetResult_Response(r0[0], Wait_Result(Duration(r0[1], r0[2]), r0[3], r0[4])),
+            pos
+        )
     }
 }
 
@@ -13714,11 +16617,12 @@ pub class Wait_GetResult_Event {
     pub var info: ServiceEventInfo
     pub var request: list[Wait_GetResult_Request]
     pub var response: list[Wait_GetResult_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[Wait_GetResult_Request]? = null,
-        response: list[Wait_GetResult_Response]? = null,
+        response: list[Wait_GetResult_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -13726,8 +16630,10 @@ pub class Wait_GetResult_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Wait_GetResult_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is Wait_GetResult_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -13750,17 +16656,27 @@ pub class Wait_GetResult_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/Wait_GetResult_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/Wait_GetResult_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/Wait_GetResult_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/Wait_GetResult_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -13799,7 +16715,14 @@ pub class Wait_GetResult_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (Wait_GetResult_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            Wait_GetResult_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -13810,15 +16733,13 @@ pub class Wait_Goal {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 8
     pub var time: Duration
-    fn init(
-        self,
-        time: Duration? = null,
-    ) {
+
+    fn init(self, time: Duration? = null) {
         self.time = time ?? Duration()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Wait_Goal) { return false }
+        if not other is Wait_Goal { return false }
         return self.time == other.time
     }
 
@@ -13873,17 +16794,14 @@ pub class Wait_SendGoal_Request {
     pub static let NATIVE_SIZE: int = 24
     pub var goal_id: UUID
     pub var goal: Wait_Goal
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        goal: Wait_Goal? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, goal: Wait_Goal? = null) {
         self.goal_id = goal_id ?? UUID()
         self.goal = goal ?? Wait_Goal()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Wait_SendGoal_Request) { return false }
+        if not other is Wait_SendGoal_Request { return false }
         return self.goal_id == other.goal_id and self.goal == other.goal
     }
 
@@ -13938,17 +16856,14 @@ pub class Wait_SendGoal_Response {
     pub static let NATIVE_SIZE: int = 9
     pub var accepted: bool
     pub var stamp: Time
-    fn init(
-        self,
-        accepted: bool = false,
-        stamp: Time? = null,
-    ) {
+
+    fn init(self, accepted: bool = false, stamp: Time? = null) {
         self.accepted = accepted
         self.stamp = stamp ?? Time()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Wait_SendGoal_Response) { return false }
+        if not other is Wait_SendGoal_Response { return false }
         return self.accepted == other.accepted and self.stamp == other.stamp
     }
 
@@ -14003,11 +16918,12 @@ pub class Wait_SendGoal_Event {
     pub var info: ServiceEventInfo
     pub var request: list[Wait_SendGoal_Request]
     pub var response: list[Wait_SendGoal_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[Wait_SendGoal_Request]? = null,
-        response: list[Wait_SendGoal_Response]? = null,
+        response: list[Wait_SendGoal_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -14015,8 +16931,10 @@ pub class Wait_SendGoal_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Wait_SendGoal_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is Wait_SendGoal_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -14039,17 +16957,27 @@ pub class Wait_SendGoal_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/action/Wait_SendGoal_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/Wait_SendGoal_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/action/Wait_SendGoal_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/action/Wait_SendGoal_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -14088,7 +17016,14 @@ pub class Wait_SendGoal_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (Wait_SendGoal_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            Wait_SendGoal_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -14102,13 +17037,14 @@ pub class BehaviorTreeStatusChange {
     pub var uid: int
     pub var previous_status: str
     pub var current_status: str
+
     fn init(
         self,
         timestamp: Time? = null,
         node_name: str = "",
         uid: int = 0,
         previous_status: str = "",
-        current_status: str = "",
+        current_status: str = ""
     ) {
         self.timestamp = timestamp ?? Time()
         self.node_name = node_name
@@ -14118,8 +17054,12 @@ pub class BehaviorTreeStatusChange {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is BehaviorTreeStatusChange) { return false }
-        return self.timestamp == other.timestamp and self.node_name == other.node_name and self.uid == other.uid and self.previous_status == other.previous_status and self.current_status == other.current_status
+        if not other is BehaviorTreeStatusChange { return false }
+        return self.timestamp == other.timestamp and
+            self.node_name == other.node_name and
+            self.uid == other.uid and
+            self.previous_status == other.previous_status and
+            self.current_status == other.current_status
     }
 
     fn __repr__(self) -> str {
@@ -14128,19 +17068,40 @@ pub class BehaviorTreeStatusChange {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.timestamp.sec, self.timestamp.nanosec, self.node_name, self.uid, self.previous_status, self.current_status]
+        let v: list[any] = [
+            self.timestamp.sec,
+            self.timestamp.nanosec,
+            self.node_name,
+            self.uid,
+            self.previous_status,
+            self.current_status,
+        ]
         return _pack(1, "iISHSS", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.timestamp.sec, self.timestamp.nanosec, self.node_name, self.uid, self.previous_status, self.current_status]
+        let v: list[any] = [
+            self.timestamp.sec,
+            self.timestamp.nanosec,
+            self.node_name,
+            self.uid,
+            self.previous_status,
+            self.current_status,
+        ]
         return _pack(0, "iISHSS", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.timestamp.sec, self.timestamp.nanosec, self.node_name, self.uid, self.previous_status, self.current_status]
+        let v1: list[any] = [
+            self.timestamp.sec,
+            self.timestamp.nanosec,
+            self.node_name,
+            self.uid,
+            self.previous_status,
+            self.current_status,
+        ]
         _wpack("iISHSS", v1)
     }
 
@@ -14172,17 +17133,14 @@ pub class BehaviorTreeLog {
     pub static let PLAIN: bool = false
     pub var timestamp: Time
     pub var event_log: list[BehaviorTreeStatusChange]
-    fn init(
-        self,
-        timestamp: Time? = null,
-        event_log: list[BehaviorTreeStatusChange]? = null,
-    ) {
+
+    fn init(self, timestamp: Time? = null, event_log: list[BehaviorTreeStatusChange]? = null) {
         self.timestamp = timestamp ?? Time()
         self.event_log = event_log ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is BehaviorTreeLog) { return false }
+        if not other is BehaviorTreeLog { return false }
         return self.timestamp == other.timestamp and self.event_log == other.event_log
     }
 
@@ -14248,17 +17206,14 @@ pub class CollisionDetectorState {
     pub static let PLAIN: bool = false
     pub var polygons: list[str]
     pub var detections: list[bool]
-    fn init(
-        self,
-        polygons: list[str]? = null,
-        detections: list[bool]? = null,
-    ) {
+
+    fn init(self, polygons: list[str]? = null, detections: list[bool]? = null) {
         self.polygons = polygons ?? []
         self.detections = detections ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is CollisionDetectorState) { return false }
+        if not other is CollisionDetectorState { return false }
         return self.polygons == other.polygons and self.detections == other.detections
     }
 
@@ -14317,17 +17272,14 @@ pub class CollisionMonitorState {
     pub static let LIMIT: int = 4
     pub var action_type: int
     pub var polygon_name: str
-    fn init(
-        self,
-        action_type: int = 0,
-        polygon_name: str = "",
-    ) {
+
+    fn init(self, action_type: int = 0, polygon_name: str = "") {
         self.action_type = action_type
         self.polygon_name = polygon_name
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is CollisionMonitorState) { return false }
+        if not other is CollisionMonitorState { return false }
         return self.action_type == other.action_type and self.polygon_name == other.polygon_name
     }
 
@@ -14386,6 +17338,7 @@ pub class CostmapMetaData {
     pub var size_x: int
     pub var size_y: int
     pub var origin: Pose
+
     fn init(
         self,
         map_load_time: Time? = null,
@@ -14394,7 +17347,7 @@ pub class CostmapMetaData {
         resolution: float = 0.0,
         size_x: int = 0,
         size_y: int = 0,
-        origin: Pose? = null,
+        origin: Pose? = null
     ) {
         self.map_load_time = map_load_time ?? Time()
         self.update_time = update_time ?? Time()
@@ -14406,8 +17359,14 @@ pub class CostmapMetaData {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is CostmapMetaData) { return false }
-        return self.map_load_time == other.map_load_time and self.update_time == other.update_time and self.layer == other.layer and self.resolution == other.resolution and self.size_x == other.size_x and self.size_y == other.size_y and self.origin == other.origin
+        if not other is CostmapMetaData { return false }
+        return self.map_load_time == other.map_load_time and
+            self.update_time == other.update_time and
+            self.layer == other.layer and
+            self.resolution == other.resolution and
+            self.size_x == other.size_x and
+            self.size_y == other.size_y and
+            self.origin == other.origin
     }
 
     fn __repr__(self) -> str {
@@ -14416,32 +17375,96 @@ pub class CostmapMetaData {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.map_load_time.sec, self.map_load_time.nanosec, self.update_time.sec, self.update_time.nanosec, self.layer, self.resolution, self.size_x, self.size_y, self.origin.position.x, self.origin.position.y, self.origin.position.z, self.origin.orientation.x, self.origin.orientation.y, self.origin.orientation.z, self.origin.orientation.w]
+        let v: list[any] = [
+            self.map_load_time.sec,
+            self.map_load_time.nanosec,
+            self.update_time.sec,
+            self.update_time.nanosec,
+            self.layer,
+            self.resolution,
+            self.size_x,
+            self.size_y,
+            self.origin.position.x,
+            self.origin.position.y,
+            self.origin.position.z,
+            self.origin.orientation.x,
+            self.origin.orientation.y,
+            self.origin.orientation.z,
+            self.origin.orientation.w,
+        ]
         return _pack(1, "iIiISfIIddddddd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.map_load_time.sec, self.map_load_time.nanosec, self.update_time.sec, self.update_time.nanosec, self.layer, self.resolution, self.size_x, self.size_y, self.origin.position.x, self.origin.position.y, self.origin.position.z, self.origin.orientation.x, self.origin.orientation.y, self.origin.orientation.z, self.origin.orientation.w]
+        let v: list[any] = [
+            self.map_load_time.sec,
+            self.map_load_time.nanosec,
+            self.update_time.sec,
+            self.update_time.nanosec,
+            self.layer,
+            self.resolution,
+            self.size_x,
+            self.size_y,
+            self.origin.position.x,
+            self.origin.position.y,
+            self.origin.position.z,
+            self.origin.orientation.x,
+            self.origin.orientation.y,
+            self.origin.orientation.z,
+            self.origin.orientation.w,
+        ]
         return _pack(0, "iIiISfIIddddddd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.map_load_time.sec, self.map_load_time.nanosec, self.update_time.sec, self.update_time.nanosec, self.layer, self.resolution, self.size_x, self.size_y, self.origin.position.x, self.origin.position.y, self.origin.position.z, self.origin.orientation.x, self.origin.orientation.y, self.origin.orientation.z, self.origin.orientation.w]
+        let v1: list[any] = [
+            self.map_load_time.sec,
+            self.map_load_time.nanosec,
+            self.update_time.sec,
+            self.update_time.nanosec,
+            self.layer,
+            self.resolution,
+            self.size_x,
+            self.size_y,
+            self.origin.position.x,
+            self.origin.position.y,
+            self.origin.position.z,
+            self.origin.orientation.x,
+            self.origin.orientation.y,
+            self.origin.orientation.z,
+            self.origin.orientation.w,
+        ]
         _wpack("iIiISfIIddddddd", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> CostmapMetaData {
         let r0 = _unpack("iIiISfIIddddddd", data, 4, 1)
-        return CostmapMetaData(Time(r0[0], r0[1]), Time(r0[2], r0[3]), r0[4], r0[5], r0[6], r0[7], Pose(Point(r0[8], r0[9], r0[10]), Quaternion(r0[11], r0[12], r0[13], r0[14])))
+        return CostmapMetaData(
+            Time(r0[0], r0[1]),
+            Time(r0[2], r0[3]),
+            r0[4],
+            r0[5],
+            r0[6],
+            r0[7],
+            Pose(Point(r0[8], r0[9], r0[10]), Quaternion(r0[11], r0[12], r0[13], r0[14]))
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> CostmapMetaData {
         let r0 = _unpack("iIiISfIIddddddd", data, 0, 0)
-        return CostmapMetaData(Time(r0[0], r0[1]), Time(r0[2], r0[3]), r0[4], r0[5], r0[6], r0[7], Pose(Point(r0[8], r0[9], r0[10]), Quaternion(r0[11], r0[12], r0[13], r0[14])))
+        return CostmapMetaData(
+            Time(r0[0], r0[1]),
+            Time(r0[2], r0[3]),
+            r0[4],
+            r0[5],
+            r0[6],
+            r0[7],
+            Pose(Point(r0[8], r0[9], r0[10]), Quaternion(r0[11], r0[12], r0[13], r0[14]))
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -14449,7 +17472,18 @@ pub class CostmapMetaData {
         var pos = p
         let r0 = _unpack("iIiISfIIddddddd", b, pos, m)
         pos = r0[15]
-        return (CostmapMetaData(Time(r0[0], r0[1]), Time(r0[2], r0[3]), r0[4], r0[5], r0[6], r0[7], Pose(Point(r0[8], r0[9], r0[10]), Quaternion(r0[11], r0[12], r0[13], r0[14]))), pos)
+        return (
+            CostmapMetaData(
+                Time(r0[0], r0[1]),
+                Time(r0[2], r0[3]),
+                r0[4],
+                r0[5],
+                r0[6],
+                r0[7],
+                Pose(Point(r0[8], r0[9], r0[10]), Quaternion(r0[11], r0[12], r0[13], r0[14]))
+            ),
+            pos
+        )
     }
 }
 
@@ -14461,20 +17495,18 @@ pub class Costmap {
     pub var header: Header
     pub var metadata: CostmapMetaData
     pub var data: bytes
-    fn init(
-        self,
-        header: Header? = null,
-        metadata: CostmapMetaData? = null,
-        data: bytes? = null,
-    ) {
+
+    fn init(self, header: Header? = null, metadata: CostmapMetaData? = null, data: bytes? = null) {
         self.header = header ?? Header()
         self.metadata = metadata ?? CostmapMetaData()
         self.data = data ?? _EMPTY
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Costmap) { return false }
-        return self.header == other.header and self.metadata == other.metadata and self.data == other.data
+        if not other is Costmap { return false }
+        return self.header == other.header and
+            self.metadata == other.metadata and
+            self.data == other.data
     }
 
     fn __repr__(self) -> str {
@@ -14483,32 +17515,122 @@ pub class Costmap {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.metadata.map_load_time.sec, self.metadata.map_load_time.nanosec, self.metadata.update_time.sec, self.metadata.update_time.nanosec, self.metadata.layer, self.metadata.resolution, self.metadata.size_x, self.metadata.size_y, self.metadata.origin.position.x, self.metadata.origin.position.y, self.metadata.origin.position.z, self.metadata.origin.orientation.x, self.metadata.origin.orientation.y, self.metadata.origin.orientation.z, self.metadata.origin.orientation.w, self.data]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.metadata.map_load_time.sec,
+            self.metadata.map_load_time.nanosec,
+            self.metadata.update_time.sec,
+            self.metadata.update_time.nanosec,
+            self.metadata.layer,
+            self.metadata.resolution,
+            self.metadata.size_x,
+            self.metadata.size_y,
+            self.metadata.origin.position.x,
+            self.metadata.origin.position.y,
+            self.metadata.origin.position.z,
+            self.metadata.origin.orientation.x,
+            self.metadata.origin.orientation.y,
+            self.metadata.origin.orientation.z,
+            self.metadata.origin.orientation.w,
+            self.data,
+        ]
         return _pack(1, "iISiIiISfIIddddddd*B", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.metadata.map_load_time.sec, self.metadata.map_load_time.nanosec, self.metadata.update_time.sec, self.metadata.update_time.nanosec, self.metadata.layer, self.metadata.resolution, self.metadata.size_x, self.metadata.size_y, self.metadata.origin.position.x, self.metadata.origin.position.y, self.metadata.origin.position.z, self.metadata.origin.orientation.x, self.metadata.origin.orientation.y, self.metadata.origin.orientation.z, self.metadata.origin.orientation.w, self.data]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.metadata.map_load_time.sec,
+            self.metadata.map_load_time.nanosec,
+            self.metadata.update_time.sec,
+            self.metadata.update_time.nanosec,
+            self.metadata.layer,
+            self.metadata.resolution,
+            self.metadata.size_x,
+            self.metadata.size_y,
+            self.metadata.origin.position.x,
+            self.metadata.origin.position.y,
+            self.metadata.origin.position.z,
+            self.metadata.origin.orientation.x,
+            self.metadata.origin.orientation.y,
+            self.metadata.origin.orientation.z,
+            self.metadata.origin.orientation.w,
+            self.data,
+        ]
         return _pack(0, "iISiIiISfIIddddddd*B", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.metadata.map_load_time.sec, self.metadata.map_load_time.nanosec, self.metadata.update_time.sec, self.metadata.update_time.nanosec, self.metadata.layer, self.metadata.resolution, self.metadata.size_x, self.metadata.size_y, self.metadata.origin.position.x, self.metadata.origin.position.y, self.metadata.origin.position.z, self.metadata.origin.orientation.x, self.metadata.origin.orientation.y, self.metadata.origin.orientation.z, self.metadata.origin.orientation.w, self.data]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.metadata.map_load_time.sec,
+            self.metadata.map_load_time.nanosec,
+            self.metadata.update_time.sec,
+            self.metadata.update_time.nanosec,
+            self.metadata.layer,
+            self.metadata.resolution,
+            self.metadata.size_x,
+            self.metadata.size_y,
+            self.metadata.origin.position.x,
+            self.metadata.origin.position.y,
+            self.metadata.origin.position.z,
+            self.metadata.origin.orientation.x,
+            self.metadata.origin.orientation.y,
+            self.metadata.origin.orientation.z,
+            self.metadata.origin.orientation.w,
+            self.data,
+        ]
         _wpack("iISiIiISfIIddddddd*B", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> Costmap {
         let r0 = _unpack("iISiIiISfIIddddddd*B", data, 4, 1)
-        return Costmap(Header(Time(r0[0], r0[1]), r0[2]), CostmapMetaData(Time(r0[3], r0[4]), Time(r0[5], r0[6]), r0[7], r0[8], r0[9], r0[10], Pose(Point(r0[11], r0[12], r0[13]), Quaternion(r0[14], r0[15], r0[16], r0[17]))), r0[18])
+        return Costmap(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            CostmapMetaData(
+                Time(r0[3], r0[4]),
+                Time(r0[5], r0[6]),
+                r0[7],
+                r0[8],
+                r0[9],
+                r0[10],
+                Pose(
+                    Point(r0[11], r0[12], r0[13]),
+                    Quaternion(r0[14], r0[15], r0[16], r0[17])
+                )
+            ),
+            r0[18]
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> Costmap {
         let r0 = _unpack("iISiIiISfIIddddddd*B", data, 0, 0)
-        return Costmap(Header(Time(r0[0], r0[1]), r0[2]), CostmapMetaData(Time(r0[3], r0[4]), Time(r0[5], r0[6]), r0[7], r0[8], r0[9], r0[10], Pose(Point(r0[11], r0[12], r0[13]), Quaternion(r0[14], r0[15], r0[16], r0[17]))), r0[18])
+        return Costmap(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            CostmapMetaData(
+                Time(r0[3], r0[4]),
+                Time(r0[5], r0[6]),
+                r0[7],
+                r0[8],
+                r0[9],
+                r0[10],
+                Pose(
+                    Point(r0[11], r0[12], r0[13]),
+                    Quaternion(r0[14], r0[15], r0[16], r0[17])
+                )
+            ),
+            r0[18]
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -14516,7 +17638,25 @@ pub class Costmap {
         var pos = p
         let r0 = _unpack("iISiIiISfIIddddddd*B", b, pos, m)
         pos = r0[19]
-        return (Costmap(Header(Time(r0[0], r0[1]), r0[2]), CostmapMetaData(Time(r0[3], r0[4]), Time(r0[5], r0[6]), r0[7], r0[8], r0[9], r0[10], Pose(Point(r0[11], r0[12], r0[13]), Quaternion(r0[14], r0[15], r0[16], r0[17]))), r0[18]), pos)
+        return (
+            Costmap(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                CostmapMetaData(
+                    Time(r0[3], r0[4]),
+                    Time(r0[5], r0[6]),
+                    r0[7],
+                    r0[8],
+                    r0[9],
+                    r0[10],
+                    Pose(
+                        Point(r0[11], r0[12], r0[13]),
+                        Quaternion(r0[14], r0[15], r0[16], r0[17])
+                    )
+                ),
+                r0[18]
+            ),
+            pos
+        )
     }
 }
 
@@ -14530,13 +17670,14 @@ pub class CostmapFilterInfo {
     pub var filter_mask_topic: str
     pub var base: float
     pub var multiplier: float
+
     fn init(
         self,
         header: Header? = null,
         type_: int = 0,
         filter_mask_topic: str = "",
         base: float = 0.0,
-        multiplier: float = 0.0,
+        multiplier: float = 0.0
     ) {
         self.header = header ?? Header()
         self.type_ = type_
@@ -14546,8 +17687,12 @@ pub class CostmapFilterInfo {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is CostmapFilterInfo) { return false }
-        return self.header == other.header and self.type_ == other.type_ and self.filter_mask_topic == other.filter_mask_topic and self.base == other.base and self.multiplier == other.multiplier
+        if not other is CostmapFilterInfo { return false }
+        return self.header == other.header and
+            self.type_ == other.type_ and
+            self.filter_mask_topic == other.filter_mask_topic and
+            self.base == other.base and
+            self.multiplier == other.multiplier
     }
 
     fn __repr__(self) -> str {
@@ -14556,19 +17701,43 @@ pub class CostmapFilterInfo {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.type_, self.filter_mask_topic, self.base, self.multiplier]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.type_,
+            self.filter_mask_topic,
+            self.base,
+            self.multiplier,
+        ]
         return _pack(1, "iISBSff", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.type_, self.filter_mask_topic, self.base, self.multiplier]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.type_,
+            self.filter_mask_topic,
+            self.base,
+            self.multiplier,
+        ]
         return _pack(0, "iISBSff", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.type_, self.filter_mask_topic, self.base, self.multiplier]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.type_,
+            self.filter_mask_topic,
+            self.base,
+            self.multiplier,
+        ]
         _wpack("iISBSff", v1)
     }
 
@@ -14589,7 +17758,10 @@ pub class CostmapFilterInfo {
         var pos = p
         let r0 = _unpack("iISBSff", b, pos, m)
         pos = r0[7]
-        return (CostmapFilterInfo(Header(Time(r0[0], r0[1]), r0[2]), r0[3], r0[4], r0[5], r0[6]), pos)
+        return (
+            CostmapFilterInfo(Header(Time(r0[0], r0[1]), r0[2]), r0[3], r0[4], r0[5], r0[6]),
+            pos
+        )
     }
 }
 
@@ -14604,6 +17776,7 @@ pub class CostmapUpdate {
     pub var size_x: int
     pub var size_y: int
     pub var data: bytes
+
     fn init(
         self,
         header: Header? = null,
@@ -14611,7 +17784,7 @@ pub class CostmapUpdate {
         y: int = 0,
         size_x: int = 0,
         size_y: int = 0,
-        data: bytes? = null,
+        data: bytes? = null
     ) {
         self.header = header ?? Header()
         self.x = x
@@ -14622,8 +17795,13 @@ pub class CostmapUpdate {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is CostmapUpdate) { return false }
-        return self.header == other.header and self.x == other.x and self.y == other.y and self.size_x == other.size_x and self.size_y == other.size_y and self.data == other.data
+        if not other is CostmapUpdate { return false }
+        return self.header == other.header and
+            self.x == other.x and
+            self.y == other.y and
+            self.size_x == other.size_x and
+            self.size_y == other.size_y and
+            self.data == other.data
     }
 
     fn __repr__(self) -> str {
@@ -14632,19 +17810,46 @@ pub class CostmapUpdate {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.x, self.y, self.size_x, self.size_y, self.data]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.x,
+            self.y,
+            self.size_x,
+            self.size_y,
+            self.data,
+        ]
         return _pack(1, "iISIIII*B", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.x, self.y, self.size_x, self.size_y, self.data]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.x,
+            self.y,
+            self.size_x,
+            self.size_y,
+            self.data,
+        ]
         return _pack(0, "iISIIII*B", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.x, self.y, self.size_x, self.size_y, self.data]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.x,
+            self.y,
+            self.size_x,
+            self.size_y,
+            self.data,
+        ]
         _wpack("iISIIII*B", v1)
     }
 
@@ -14665,7 +17870,17 @@ pub class CostmapUpdate {
         var pos = p
         let r0 = _unpack("iISIIII*B", b, pos, m)
         pos = r0[8]
-        return (CostmapUpdate(Header(Time(r0[0], r0[1]), r0[2]), r0[3], r0[4], r0[5], r0[6], r0[7]), pos)
+        return (
+            CostmapUpdate(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                r0[3],
+                r0[4],
+                r0[5],
+                r0[6],
+                r0[7]
+            ),
+            pos
+        )
     }
 }
 
@@ -14677,17 +17892,14 @@ pub class EdgeCost {
     pub static let NATIVE_SIZE: int = 6
     pub var edgeid: int
     pub var cost: float
-    fn init(
-        self,
-        edgeid: int = 0,
-        cost: float = 0.0,
-    ) {
+
+    fn init(self, edgeid: int = 0, cost: float = 0.0) {
         self.edgeid = edgeid
         self.cost = cost
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is EdgeCost) { return false }
+        if not other is EdgeCost { return false }
         return self.edgeid == other.edgeid and self.cost == other.cost
     }
 
@@ -14742,17 +17954,14 @@ pub class Particle {
     pub static let NATIVE_SIZE: int = 64
     pub var pose: Pose
     pub var weight: float
-    fn init(
-        self,
-        pose: Pose? = null,
-        weight: float = 0.0,
-    ) {
+
+    fn init(self, pose: Pose? = null, weight: float = 0.0) {
         self.pose = pose ?? Pose()
         self.weight = weight
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Particle) { return false }
+        if not other is Particle { return false }
         return self.pose == other.pose and self.weight == other.weight
     }
 
@@ -14762,32 +17971,65 @@ pub class Particle {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.pose.position.x, self.pose.position.y, self.pose.position.z, self.pose.orientation.x, self.pose.orientation.y, self.pose.orientation.z, self.pose.orientation.w, self.weight]
+        let v: list[any] = [
+            self.pose.position.x,
+            self.pose.position.y,
+            self.pose.position.z,
+            self.pose.orientation.x,
+            self.pose.orientation.y,
+            self.pose.orientation.z,
+            self.pose.orientation.w,
+            self.weight,
+        ]
         return _pack(2, "dddddddd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.pose.position.x, self.pose.position.y, self.pose.position.z, self.pose.orientation.x, self.pose.orientation.y, self.pose.orientation.z, self.pose.orientation.w, self.weight]
+        let v: list[any] = [
+            self.pose.position.x,
+            self.pose.position.y,
+            self.pose.position.z,
+            self.pose.orientation.x,
+            self.pose.orientation.y,
+            self.pose.orientation.z,
+            self.pose.orientation.w,
+            self.weight,
+        ]
         return _pack(0, "dddddddd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.pose.position.x, self.pose.position.y, self.pose.position.z, self.pose.orientation.x, self.pose.orientation.y, self.pose.orientation.z, self.pose.orientation.w, self.weight]
+        let v1: list[any] = [
+            self.pose.position.x,
+            self.pose.position.y,
+            self.pose.position.z,
+            self.pose.orientation.x,
+            self.pose.orientation.y,
+            self.pose.orientation.z,
+            self.pose.orientation.w,
+            self.weight,
+        ]
         _wpack("dddddddd", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> Particle {
         let r0 = _unpack("dddddddd", data, 4, 1)
-        return Particle(Pose(Point(r0[0], r0[1], r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])), r0[7])
+        return Particle(
+            Pose(Point(r0[0], r0[1], r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])),
+            r0[7]
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> Particle {
         let r0 = _unpack("dddddddd", data, 0, 0)
-        return Particle(Pose(Point(r0[0], r0[1], r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])), r0[7])
+        return Particle(
+            Pose(Point(r0[0], r0[1], r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])),
+            r0[7]
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -14795,7 +18037,13 @@ pub class Particle {
         var pos = p
         let r0 = _unpack("dddddddd", b, pos, m)
         pos = r0[8]
-        return (Particle(Pose(Point(r0[0], r0[1], r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])), r0[7]), pos)
+        return (
+            Particle(
+                Pose(Point(r0[0], r0[1], r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])),
+                r0[7]
+            ),
+            pos
+        )
     }
 }
 
@@ -14806,17 +18054,14 @@ pub class ParticleCloud {
     pub static let PLAIN: bool = false
     pub var header: Header
     pub var particles: list[Particle]
-    fn init(
-        self,
-        header: Header? = null,
-        particles: list[Particle]? = null,
-    ) {
+
+    fn init(self, header: Header? = null, particles: list[Particle]? = null) {
         self.header = header ?? Header()
         self.particles = particles ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ParticleCloud) { return false }
+        if not other is ParticleCloud { return false }
         return self.header == other.header and self.particles == other.particles
     }
 
@@ -14883,20 +18128,18 @@ pub class SpeedLimit {
     pub var header: Header
     pub var percentage: bool
     pub var speed_limit: float
-    fn init(
-        self,
-        header: Header? = null,
-        percentage: bool = false,
-        speed_limit: float = 0.0,
-    ) {
+
+    fn init(self, header: Header? = null, percentage: bool = false, speed_limit: float = 0.0) {
         self.header = header ?? Header()
         self.percentage = percentage
         self.speed_limit = speed_limit
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SpeedLimit) { return false }
-        return self.header == other.header and self.percentage == other.percentage and self.speed_limit == other.speed_limit
+        if not other is SpeedLimit { return false }
+        return self.header == other.header and
+            self.percentage == other.percentage and
+            self.speed_limit == other.speed_limit
     }
 
     fn __repr__(self) -> str {
@@ -14905,19 +18148,37 @@ pub class SpeedLimit {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.percentage, self.speed_limit]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.percentage,
+            self.speed_limit,
+        ]
         return _pack(1, "iIS?d", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.percentage, self.speed_limit]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.percentage,
+            self.speed_limit,
+        ]
         return _pack(0, "iIS?d", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.percentage, self.speed_limit]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.percentage,
+            self.speed_limit,
+        ]
         _wpack("iIS?d", v1)
     }
 
@@ -14954,6 +18215,7 @@ pub class VoxelGrid {
     pub var size_x: int
     pub var size_y: int
     pub var size_z: int
+
     fn init(
         self,
         header: Header? = null,
@@ -14962,7 +18224,7 @@ pub class VoxelGrid {
         resolutions: Vector3? = null,
         size_x: int = 0,
         size_y: int = 0,
-        size_z: int = 0,
+        size_z: int = 0
     ) {
         self.header = header ?? Header()
         self.data = data ?? []
@@ -14974,8 +18236,14 @@ pub class VoxelGrid {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is VoxelGrid) { return false }
-        return self.header == other.header and self.data == other.data and self.origin == other.origin and self.resolutions == other.resolutions and self.size_x == other.size_x and self.size_y == other.size_y and self.size_z == other.size_z
+        if not other is VoxelGrid { return false }
+        return self.header == other.header and
+            self.data == other.data and
+            self.origin == other.origin and
+            self.resolutions == other.resolutions and
+            self.size_x == other.size_x and
+            self.size_y == other.size_y and
+            self.size_z == other.size_z
     }
 
     fn __repr__(self) -> str {
@@ -14984,32 +18252,90 @@ pub class VoxelGrid {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.data, self.origin.x, self.origin.y, self.origin.z, self.resolutions.x, self.resolutions.y, self.resolutions.z, self.size_x, self.size_y, self.size_z]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.data,
+            self.origin.x,
+            self.origin.y,
+            self.origin.z,
+            self.resolutions.x,
+            self.resolutions.y,
+            self.resolutions.z,
+            self.size_x,
+            self.size_y,
+            self.size_z,
+        ]
         return _pack(1, "iIS*IfffdddIII", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.data, self.origin.x, self.origin.y, self.origin.z, self.resolutions.x, self.resolutions.y, self.resolutions.z, self.size_x, self.size_y, self.size_z]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.data,
+            self.origin.x,
+            self.origin.y,
+            self.origin.z,
+            self.resolutions.x,
+            self.resolutions.y,
+            self.resolutions.z,
+            self.size_x,
+            self.size_y,
+            self.size_z,
+        ]
         return _pack(0, "iIS*IfffdddIII", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.data, self.origin.x, self.origin.y, self.origin.z, self.resolutions.x, self.resolutions.y, self.resolutions.z, self.size_x, self.size_y, self.size_z]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.data,
+            self.origin.x,
+            self.origin.y,
+            self.origin.z,
+            self.resolutions.x,
+            self.resolutions.y,
+            self.resolutions.z,
+            self.size_x,
+            self.size_y,
+            self.size_z,
+        ]
         _wpack("iIS*IfffdddIII", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> VoxelGrid {
         let r0 = _unpack("iIS*IfffdddIII", data, 4, 1)
-        return VoxelGrid(Header(Time(r0[0], r0[1]), r0[2]), r0[3], Point32(r0[4], r0[5], r0[6]), Vector3(r0[7], r0[8], r0[9]), r0[10], r0[11], r0[12])
+        return VoxelGrid(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            r0[3],
+            Point32(r0[4], r0[5], r0[6]),
+            Vector3(r0[7], r0[8], r0[9]),
+            r0[10],
+            r0[11],
+            r0[12]
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> VoxelGrid {
         let r0 = _unpack("iIS*IfffdddIII", data, 0, 0)
-        return VoxelGrid(Header(Time(r0[0], r0[1]), r0[2]), r0[3], Point32(r0[4], r0[5], r0[6]), Vector3(r0[7], r0[8], r0[9]), r0[10], r0[11], r0[12])
+        return VoxelGrid(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            r0[3],
+            Point32(r0[4], r0[5], r0[6]),
+            Vector3(r0[7], r0[8], r0[9]),
+            r0[10],
+            r0[11],
+            r0[12]
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -15017,7 +18343,18 @@ pub class VoxelGrid {
         var pos = p
         let r0 = _unpack("iIS*IfffdddIII", b, pos, m)
         pos = r0[13]
-        return (VoxelGrid(Header(Time(r0[0], r0[1]), r0[2]), r0[3], Point32(r0[4], r0[5], r0[6]), Vector3(r0[7], r0[8], r0[9]), r0[10], r0[11], r0[12]), pos)
+        return (
+            VoxelGrid(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                r0[3],
+                Point32(r0[4], r0[5], r0[6]),
+                Vector3(r0[7], r0[8], r0[9]),
+                r0[10],
+                r0[11],
+                r0[12]
+            ),
+            pos
+        )
     }
 }
 
@@ -15028,17 +18365,14 @@ pub class ClearCostmapAroundPose_Request {
     pub static let PLAIN: bool = false
     pub var pose: PoseStamped
     pub var reset_distance: float
-    fn init(
-        self,
-        pose: PoseStamped? = null,
-        reset_distance: float = 0.0,
-    ) {
+
+    fn init(self, pose: PoseStamped? = null, reset_distance: float = 0.0) {
         self.pose = pose ?? PoseStamped()
         self.reset_distance = reset_distance
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ClearCostmapAroundPose_Request) { return false }
+        if not other is ClearCostmapAroundPose_Request { return false }
         return self.pose == other.pose and self.reset_distance == other.reset_distance
     }
 
@@ -15048,32 +18382,80 @@ pub class ClearCostmapAroundPose_Request {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.pose.header.stamp.sec, self.pose.header.stamp.nanosec, self.pose.header.frame_id, self.pose.pose.position.x, self.pose.pose.position.y, self.pose.pose.position.z, self.pose.pose.orientation.x, self.pose.pose.orientation.y, self.pose.pose.orientation.z, self.pose.pose.orientation.w, self.reset_distance]
+        let v: list[any] = [
+            self.pose.header.stamp.sec,
+            self.pose.header.stamp.nanosec,
+            self.pose.header.frame_id,
+            self.pose.pose.position.x,
+            self.pose.pose.position.y,
+            self.pose.pose.position.z,
+            self.pose.pose.orientation.x,
+            self.pose.pose.orientation.y,
+            self.pose.pose.orientation.z,
+            self.pose.pose.orientation.w,
+            self.reset_distance,
+        ]
         return _pack(1, "iISdddddddd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.pose.header.stamp.sec, self.pose.header.stamp.nanosec, self.pose.header.frame_id, self.pose.pose.position.x, self.pose.pose.position.y, self.pose.pose.position.z, self.pose.pose.orientation.x, self.pose.pose.orientation.y, self.pose.pose.orientation.z, self.pose.pose.orientation.w, self.reset_distance]
+        let v: list[any] = [
+            self.pose.header.stamp.sec,
+            self.pose.header.stamp.nanosec,
+            self.pose.header.frame_id,
+            self.pose.pose.position.x,
+            self.pose.pose.position.y,
+            self.pose.pose.position.z,
+            self.pose.pose.orientation.x,
+            self.pose.pose.orientation.y,
+            self.pose.pose.orientation.z,
+            self.pose.pose.orientation.w,
+            self.reset_distance,
+        ]
         return _pack(0, "iISdddddddd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.pose.header.stamp.sec, self.pose.header.stamp.nanosec, self.pose.header.frame_id, self.pose.pose.position.x, self.pose.pose.position.y, self.pose.pose.position.z, self.pose.pose.orientation.x, self.pose.pose.orientation.y, self.pose.pose.orientation.z, self.pose.pose.orientation.w, self.reset_distance]
+        let v1: list[any] = [
+            self.pose.header.stamp.sec,
+            self.pose.header.stamp.nanosec,
+            self.pose.header.frame_id,
+            self.pose.pose.position.x,
+            self.pose.pose.position.y,
+            self.pose.pose.position.z,
+            self.pose.pose.orientation.x,
+            self.pose.pose.orientation.y,
+            self.pose.pose.orientation.z,
+            self.pose.pose.orientation.w,
+            self.reset_distance,
+        ]
         _wpack("iISdddddddd", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> ClearCostmapAroundPose_Request {
         let r0 = _unpack("iISdddddddd", data, 4, 1)
-        return ClearCostmapAroundPose_Request(PoseStamped(Header(Time(r0[0], r0[1]), r0[2]), Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))), r0[10])
+        return ClearCostmapAroundPose_Request(
+            PoseStamped(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))
+            ),
+            r0[10]
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> ClearCostmapAroundPose_Request {
         let r0 = _unpack("iISdddddddd", data, 0, 0)
-        return ClearCostmapAroundPose_Request(PoseStamped(Header(Time(r0[0], r0[1]), r0[2]), Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))), r0[10])
+        return ClearCostmapAroundPose_Request(
+            PoseStamped(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))
+            ),
+            r0[10]
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -15081,7 +18463,16 @@ pub class ClearCostmapAroundPose_Request {
         var pos = p
         let r0 = _unpack("iISdddddddd", b, pos, m)
         pos = r0[11]
-        return (ClearCostmapAroundPose_Request(PoseStamped(Header(Time(r0[0], r0[1]), r0[2]), Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))), r0[10]), pos)
+        return (
+            ClearCostmapAroundPose_Request(
+                PoseStamped(
+                    Header(Time(r0[0], r0[1]), r0[2]),
+                    Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))
+                ),
+                r0[10]
+            ),
+            pos
+        )
     }
 }
 
@@ -15092,15 +18483,13 @@ pub class ClearCostmapAroundPose_Response {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var response: Empty
-    fn init(
-        self,
-        response: Empty? = null,
-    ) {
+
+    fn init(self, response: Empty? = null) {
         self.response = response ?? Empty()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ClearCostmapAroundPose_Response) { return false }
+        if not other is ClearCostmapAroundPose_Response { return false }
         return self.response == other.response
     }
 
@@ -15152,11 +18541,12 @@ pub class ClearCostmapAroundPose_Event {
     pub var info: ServiceEventInfo
     pub var request: list[ClearCostmapAroundPose_Request]
     pub var response: list[ClearCostmapAroundPose_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[ClearCostmapAroundPose_Request]? = null,
-        response: list[ClearCostmapAroundPose_Response]? = null,
+        response: list[ClearCostmapAroundPose_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -15164,8 +18554,10 @@ pub class ClearCostmapAroundPose_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ClearCostmapAroundPose_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is ClearCostmapAroundPose_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -15188,17 +18580,27 @@ pub class ClearCostmapAroundPose_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/srv/ClearCostmapAroundPose_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/srv/ClearCostmapAroundPose_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/srv/ClearCostmapAroundPose_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/srv/ClearCostmapAroundPose_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -15237,7 +18639,14 @@ pub class ClearCostmapAroundPose_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (ClearCostmapAroundPose_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            ClearCostmapAroundPose_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -15248,15 +18657,13 @@ pub class ClearCostmapAroundRobot_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 4
     pub var reset_distance: float
-    fn init(
-        self,
-        reset_distance: float = 0.0,
-    ) {
+
+    fn init(self, reset_distance: float = 0.0) {
         self.reset_distance = reset_distance
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ClearCostmapAroundRobot_Request) { return false }
+        if not other is ClearCostmapAroundRobot_Request { return false }
         return self.reset_distance == other.reset_distance
     }
 
@@ -15310,15 +18717,13 @@ pub class ClearCostmapAroundRobot_Response {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var response: Empty
-    fn init(
-        self,
-        response: Empty? = null,
-    ) {
+
+    fn init(self, response: Empty? = null) {
         self.response = response ?? Empty()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ClearCostmapAroundRobot_Response) { return false }
+        if not other is ClearCostmapAroundRobot_Response { return false }
         return self.response == other.response
     }
 
@@ -15370,11 +18775,12 @@ pub class ClearCostmapAroundRobot_Event {
     pub var info: ServiceEventInfo
     pub var request: list[ClearCostmapAroundRobot_Request]
     pub var response: list[ClearCostmapAroundRobot_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[ClearCostmapAroundRobot_Request]? = null,
-        response: list[ClearCostmapAroundRobot_Response]? = null,
+        response: list[ClearCostmapAroundRobot_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -15382,8 +18788,10 @@ pub class ClearCostmapAroundRobot_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ClearCostmapAroundRobot_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is ClearCostmapAroundRobot_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -15406,17 +18814,27 @@ pub class ClearCostmapAroundRobot_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/srv/ClearCostmapAroundRobot_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/srv/ClearCostmapAroundRobot_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/srv/ClearCostmapAroundRobot_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/srv/ClearCostmapAroundRobot_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -15455,7 +18873,14 @@ pub class ClearCostmapAroundRobot_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (ClearCostmapAroundRobot_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            ClearCostmapAroundRobot_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -15466,15 +18891,13 @@ pub class ClearCostmapExceptRegion_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 4
     pub var reset_distance: float
-    fn init(
-        self,
-        reset_distance: float = 0.0,
-    ) {
+
+    fn init(self, reset_distance: float = 0.0) {
         self.reset_distance = reset_distance
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ClearCostmapExceptRegion_Request) { return false }
+        if not other is ClearCostmapExceptRegion_Request { return false }
         return self.reset_distance == other.reset_distance
     }
 
@@ -15528,15 +18951,13 @@ pub class ClearCostmapExceptRegion_Response {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var response: Empty
-    fn init(
-        self,
-        response: Empty? = null,
-    ) {
+
+    fn init(self, response: Empty? = null) {
         self.response = response ?? Empty()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ClearCostmapExceptRegion_Response) { return false }
+        if not other is ClearCostmapExceptRegion_Response { return false }
         return self.response == other.response
     }
 
@@ -15588,11 +19009,12 @@ pub class ClearCostmapExceptRegion_Event {
     pub var info: ServiceEventInfo
     pub var request: list[ClearCostmapExceptRegion_Request]
     pub var response: list[ClearCostmapExceptRegion_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[ClearCostmapExceptRegion_Request]? = null,
-        response: list[ClearCostmapExceptRegion_Response]? = null,
+        response: list[ClearCostmapExceptRegion_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -15600,8 +19022,10 @@ pub class ClearCostmapExceptRegion_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ClearCostmapExceptRegion_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is ClearCostmapExceptRegion_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -15624,17 +19048,27 @@ pub class ClearCostmapExceptRegion_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/srv/ClearCostmapExceptRegion_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/srv/ClearCostmapExceptRegion_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/srv/ClearCostmapExceptRegion_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/srv/ClearCostmapExceptRegion_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -15673,7 +19107,14 @@ pub class ClearCostmapExceptRegion_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (ClearCostmapExceptRegion_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            ClearCostmapExceptRegion_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -15684,15 +19125,13 @@ pub class ClearEntireCostmap_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var request: Empty
-    fn init(
-        self,
-        request: Empty? = null,
-    ) {
+
+    fn init(self, request: Empty? = null) {
         self.request = request ?? Empty()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ClearEntireCostmap_Request) { return false }
+        if not other is ClearEntireCostmap_Request { return false }
         return self.request == other.request
     }
 
@@ -15743,15 +19182,13 @@ pub class ClearEntireCostmap_Response {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var response: Empty
-    fn init(
-        self,
-        response: Empty? = null,
-    ) {
+
+    fn init(self, response: Empty? = null) {
         self.response = response ?? Empty()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ClearEntireCostmap_Response) { return false }
+        if not other is ClearEntireCostmap_Response { return false }
         return self.response == other.response
     }
 
@@ -15803,11 +19240,12 @@ pub class ClearEntireCostmap_Event {
     pub var info: ServiceEventInfo
     pub var request: list[ClearEntireCostmap_Request]
     pub var response: list[ClearEntireCostmap_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[ClearEntireCostmap_Request]? = null,
-        response: list[ClearEntireCostmap_Response]? = null,
+        response: list[ClearEntireCostmap_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -15815,8 +19253,10 @@ pub class ClearEntireCostmap_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ClearEntireCostmap_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is ClearEntireCostmap_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -15839,17 +19279,27 @@ pub class ClearEntireCostmap_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/srv/ClearEntireCostmap_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/srv/ClearEntireCostmap_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/srv/ClearEntireCostmap_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/srv/ClearEntireCostmap_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -15888,7 +19338,14 @@ pub class ClearEntireCostmap_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (ClearEntireCostmap_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            ClearEntireCostmap_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -15900,11 +19357,12 @@ pub class DynamicEdges_Request {
     pub var closed_edges: list[int]
     pub var opened_edges: list[int]
     pub var adjust_edges: list[EdgeCost]
+
     fn init(
         self,
         closed_edges: list[int]? = null,
         opened_edges: list[int]? = null,
-        adjust_edges: list[EdgeCost]? = null,
+        adjust_edges: list[EdgeCost]? = null
     ) {
         self.closed_edges = closed_edges ?? []
         self.opened_edges = opened_edges ?? []
@@ -15912,8 +19370,10 @@ pub class DynamicEdges_Request {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DynamicEdges_Request) { return false }
-        return self.closed_edges == other.closed_edges and self.opened_edges == other.opened_edges and self.adjust_edges == other.adjust_edges
+        if not other is DynamicEdges_Request { return false }
+        return self.closed_edges == other.closed_edges and
+            self.opened_edges == other.opened_edges and
+            self.adjust_edges == other.adjust_edges
     }
 
     fn __repr__(self) -> str {
@@ -15978,15 +19438,13 @@ pub class DynamicEdges_Response {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var success: bool
-    fn init(
-        self,
-        success: bool = false,
-    ) {
+
+    fn init(self, success: bool = false) {
         self.success = success
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DynamicEdges_Response) { return false }
+        if not other is DynamicEdges_Response { return false }
         return self.success == other.success
     }
 
@@ -16041,11 +19499,12 @@ pub class DynamicEdges_Event {
     pub var info: ServiceEventInfo
     pub var request: list[DynamicEdges_Request]
     pub var response: list[DynamicEdges_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[DynamicEdges_Request]? = null,
-        response: list[DynamicEdges_Response]? = null,
+        response: list[DynamicEdges_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -16053,8 +19512,10 @@ pub class DynamicEdges_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is DynamicEdges_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is DynamicEdges_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -16077,17 +19538,27 @@ pub class DynamicEdges_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/srv/DynamicEdges_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/srv/DynamicEdges_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/srv/DynamicEdges_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/srv/DynamicEdges_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -16126,7 +19597,14 @@ pub class DynamicEdges_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (DynamicEdges_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            DynamicEdges_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -16140,13 +19618,8 @@ pub class GetCost_Request {
     pub var x: float
     pub var y: float
     pub var theta: float
-    fn init(
-        self,
-        use_footprint: bool = false,
-        x: float = 0.0,
-        y: float = 0.0,
-        theta: float = 0.0,
-    ) {
+
+    fn init(self, use_footprint: bool = false, x: float = 0.0, y: float = 0.0, theta: float = 0.0) {
         self.use_footprint = use_footprint
         self.x = x
         self.y = y
@@ -16154,8 +19627,11 @@ pub class GetCost_Request {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetCost_Request) { return false }
-        return self.use_footprint == other.use_footprint and self.x == other.x and self.y == other.y and self.theta == other.theta
+        if not other is GetCost_Request { return false }
+        return self.use_footprint == other.use_footprint and
+            self.x == other.x and
+            self.y == other.y and
+            self.theta == other.theta
     }
 
     fn __repr__(self) -> str {
@@ -16208,15 +19684,13 @@ pub class GetCost_Response {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 4
     pub var cost: float
-    fn init(
-        self,
-        cost: float = 0.0,
-    ) {
+
+    fn init(self, cost: float = 0.0) {
         self.cost = cost
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetCost_Response) { return false }
+        if not other is GetCost_Response { return false }
         return self.cost == other.cost
     }
 
@@ -16271,11 +19745,12 @@ pub class GetCost_Event {
     pub var info: ServiceEventInfo
     pub var request: list[GetCost_Request]
     pub var response: list[GetCost_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[GetCost_Request]? = null,
-        response: list[GetCost_Response]? = null,
+        response: list[GetCost_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -16283,8 +19758,10 @@ pub class GetCost_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetCost_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is GetCost_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -16307,7 +19784,13 @@ pub class GetCost_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
             throw ValueError("nav2_msgs/srv/GetCost_Event.request exceeds its bound of 1 elements")
@@ -16356,7 +19839,10 @@ pub class GetCost_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (GetCost_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            GetCost_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2),
+            pos
+        )
     }
 }
 
@@ -16366,15 +19852,13 @@ pub class GetCostmap_Request {
     pub static let FIELDS: str = "specs:1:0:0:nav2_msgs/msg/CostmapMetaData"
     pub static let PLAIN: bool = false
     pub var specs: CostmapMetaData
-    fn init(
-        self,
-        specs: CostmapMetaData? = null,
-    ) {
+
+    fn init(self, specs: CostmapMetaData? = null) {
         self.specs = specs ?? CostmapMetaData()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetCostmap_Request) { return false }
+        if not other is GetCostmap_Request { return false }
         return self.specs == other.specs
     }
 
@@ -16384,32 +19868,100 @@ pub class GetCostmap_Request {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.specs.map_load_time.sec, self.specs.map_load_time.nanosec, self.specs.update_time.sec, self.specs.update_time.nanosec, self.specs.layer, self.specs.resolution, self.specs.size_x, self.specs.size_y, self.specs.origin.position.x, self.specs.origin.position.y, self.specs.origin.position.z, self.specs.origin.orientation.x, self.specs.origin.orientation.y, self.specs.origin.orientation.z, self.specs.origin.orientation.w]
+        let v: list[any] = [
+            self.specs.map_load_time.sec,
+            self.specs.map_load_time.nanosec,
+            self.specs.update_time.sec,
+            self.specs.update_time.nanosec,
+            self.specs.layer,
+            self.specs.resolution,
+            self.specs.size_x,
+            self.specs.size_y,
+            self.specs.origin.position.x,
+            self.specs.origin.position.y,
+            self.specs.origin.position.z,
+            self.specs.origin.orientation.x,
+            self.specs.origin.orientation.y,
+            self.specs.origin.orientation.z,
+            self.specs.origin.orientation.w,
+        ]
         return _pack(1, "iIiISfIIddddddd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.specs.map_load_time.sec, self.specs.map_load_time.nanosec, self.specs.update_time.sec, self.specs.update_time.nanosec, self.specs.layer, self.specs.resolution, self.specs.size_x, self.specs.size_y, self.specs.origin.position.x, self.specs.origin.position.y, self.specs.origin.position.z, self.specs.origin.orientation.x, self.specs.origin.orientation.y, self.specs.origin.orientation.z, self.specs.origin.orientation.w]
+        let v: list[any] = [
+            self.specs.map_load_time.sec,
+            self.specs.map_load_time.nanosec,
+            self.specs.update_time.sec,
+            self.specs.update_time.nanosec,
+            self.specs.layer,
+            self.specs.resolution,
+            self.specs.size_x,
+            self.specs.size_y,
+            self.specs.origin.position.x,
+            self.specs.origin.position.y,
+            self.specs.origin.position.z,
+            self.specs.origin.orientation.x,
+            self.specs.origin.orientation.y,
+            self.specs.origin.orientation.z,
+            self.specs.origin.orientation.w,
+        ]
         return _pack(0, "iIiISfIIddddddd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.specs.map_load_time.sec, self.specs.map_load_time.nanosec, self.specs.update_time.sec, self.specs.update_time.nanosec, self.specs.layer, self.specs.resolution, self.specs.size_x, self.specs.size_y, self.specs.origin.position.x, self.specs.origin.position.y, self.specs.origin.position.z, self.specs.origin.orientation.x, self.specs.origin.orientation.y, self.specs.origin.orientation.z, self.specs.origin.orientation.w]
+        let v1: list[any] = [
+            self.specs.map_load_time.sec,
+            self.specs.map_load_time.nanosec,
+            self.specs.update_time.sec,
+            self.specs.update_time.nanosec,
+            self.specs.layer,
+            self.specs.resolution,
+            self.specs.size_x,
+            self.specs.size_y,
+            self.specs.origin.position.x,
+            self.specs.origin.position.y,
+            self.specs.origin.position.z,
+            self.specs.origin.orientation.x,
+            self.specs.origin.orientation.y,
+            self.specs.origin.orientation.z,
+            self.specs.origin.orientation.w,
+        ]
         _wpack("iIiISfIIddddddd", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> GetCostmap_Request {
         let r0 = _unpack("iIiISfIIddddddd", data, 4, 1)
-        return GetCostmap_Request(CostmapMetaData(Time(r0[0], r0[1]), Time(r0[2], r0[3]), r0[4], r0[5], r0[6], r0[7], Pose(Point(r0[8], r0[9], r0[10]), Quaternion(r0[11], r0[12], r0[13], r0[14]))))
+        return GetCostmap_Request(
+            CostmapMetaData(
+                Time(r0[0], r0[1]),
+                Time(r0[2], r0[3]),
+                r0[4],
+                r0[5],
+                r0[6],
+                r0[7],
+                Pose(Point(r0[8], r0[9], r0[10]), Quaternion(r0[11], r0[12], r0[13], r0[14]))
+            )
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> GetCostmap_Request {
         let r0 = _unpack("iIiISfIIddddddd", data, 0, 0)
-        return GetCostmap_Request(CostmapMetaData(Time(r0[0], r0[1]), Time(r0[2], r0[3]), r0[4], r0[5], r0[6], r0[7], Pose(Point(r0[8], r0[9], r0[10]), Quaternion(r0[11], r0[12], r0[13], r0[14]))))
+        return GetCostmap_Request(
+            CostmapMetaData(
+                Time(r0[0], r0[1]),
+                Time(r0[2], r0[3]),
+                r0[4],
+                r0[5],
+                r0[6],
+                r0[7],
+                Pose(Point(r0[8], r0[9], r0[10]), Quaternion(r0[11], r0[12], r0[13], r0[14]))
+            )
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -16417,7 +19969,23 @@ pub class GetCostmap_Request {
         var pos = p
         let r0 = _unpack("iIiISfIIddddddd", b, pos, m)
         pos = r0[15]
-        return (GetCostmap_Request(CostmapMetaData(Time(r0[0], r0[1]), Time(r0[2], r0[3]), r0[4], r0[5], r0[6], r0[7], Pose(Point(r0[8], r0[9], r0[10]), Quaternion(r0[11], r0[12], r0[13], r0[14])))), pos)
+        return (
+            GetCostmap_Request(
+                CostmapMetaData(
+                    Time(r0[0], r0[1]),
+                    Time(r0[2], r0[3]),
+                    r0[4],
+                    r0[5],
+                    r0[6],
+                    r0[7],
+                    Pose(
+                        Point(r0[8], r0[9], r0[10]),
+                        Quaternion(r0[11], r0[12], r0[13], r0[14])
+                    )
+                )
+            ),
+            pos
+        )
     }
 }
 
@@ -16427,15 +19995,13 @@ pub class GetCostmap_Response {
     pub static let FIELDS: str = "map:1:0:0:nav2_msgs/msg/Costmap"
     pub static let PLAIN: bool = false
     pub var map: Costmap
-    fn init(
-        self,
-        map: Costmap? = null,
-    ) {
+
+    fn init(self, map: Costmap? = null) {
         self.map = map ?? Costmap()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetCostmap_Response) { return false }
+        if not other is GetCostmap_Response { return false }
         return self.map == other.map
     }
 
@@ -16445,32 +20011,126 @@ pub class GetCostmap_Response {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.map.header.stamp.sec, self.map.header.stamp.nanosec, self.map.header.frame_id, self.map.metadata.map_load_time.sec, self.map.metadata.map_load_time.nanosec, self.map.metadata.update_time.sec, self.map.metadata.update_time.nanosec, self.map.metadata.layer, self.map.metadata.resolution, self.map.metadata.size_x, self.map.metadata.size_y, self.map.metadata.origin.position.x, self.map.metadata.origin.position.y, self.map.metadata.origin.position.z, self.map.metadata.origin.orientation.x, self.map.metadata.origin.orientation.y, self.map.metadata.origin.orientation.z, self.map.metadata.origin.orientation.w, self.map.data]
+        let v: list[any] = [
+            self.map.header.stamp.sec,
+            self.map.header.stamp.nanosec,
+            self.map.header.frame_id,
+            self.map.metadata.map_load_time.sec,
+            self.map.metadata.map_load_time.nanosec,
+            self.map.metadata.update_time.sec,
+            self.map.metadata.update_time.nanosec,
+            self.map.metadata.layer,
+            self.map.metadata.resolution,
+            self.map.metadata.size_x,
+            self.map.metadata.size_y,
+            self.map.metadata.origin.position.x,
+            self.map.metadata.origin.position.y,
+            self.map.metadata.origin.position.z,
+            self.map.metadata.origin.orientation.x,
+            self.map.metadata.origin.orientation.y,
+            self.map.metadata.origin.orientation.z,
+            self.map.metadata.origin.orientation.w,
+            self.map.data,
+        ]
         return _pack(1, "iISiIiISfIIddddddd*B", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.map.header.stamp.sec, self.map.header.stamp.nanosec, self.map.header.frame_id, self.map.metadata.map_load_time.sec, self.map.metadata.map_load_time.nanosec, self.map.metadata.update_time.sec, self.map.metadata.update_time.nanosec, self.map.metadata.layer, self.map.metadata.resolution, self.map.metadata.size_x, self.map.metadata.size_y, self.map.metadata.origin.position.x, self.map.metadata.origin.position.y, self.map.metadata.origin.position.z, self.map.metadata.origin.orientation.x, self.map.metadata.origin.orientation.y, self.map.metadata.origin.orientation.z, self.map.metadata.origin.orientation.w, self.map.data]
+        let v: list[any] = [
+            self.map.header.stamp.sec,
+            self.map.header.stamp.nanosec,
+            self.map.header.frame_id,
+            self.map.metadata.map_load_time.sec,
+            self.map.metadata.map_load_time.nanosec,
+            self.map.metadata.update_time.sec,
+            self.map.metadata.update_time.nanosec,
+            self.map.metadata.layer,
+            self.map.metadata.resolution,
+            self.map.metadata.size_x,
+            self.map.metadata.size_y,
+            self.map.metadata.origin.position.x,
+            self.map.metadata.origin.position.y,
+            self.map.metadata.origin.position.z,
+            self.map.metadata.origin.orientation.x,
+            self.map.metadata.origin.orientation.y,
+            self.map.metadata.origin.orientation.z,
+            self.map.metadata.origin.orientation.w,
+            self.map.data,
+        ]
         return _pack(0, "iISiIiISfIIddddddd*B", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.map.header.stamp.sec, self.map.header.stamp.nanosec, self.map.header.frame_id, self.map.metadata.map_load_time.sec, self.map.metadata.map_load_time.nanosec, self.map.metadata.update_time.sec, self.map.metadata.update_time.nanosec, self.map.metadata.layer, self.map.metadata.resolution, self.map.metadata.size_x, self.map.metadata.size_y, self.map.metadata.origin.position.x, self.map.metadata.origin.position.y, self.map.metadata.origin.position.z, self.map.metadata.origin.orientation.x, self.map.metadata.origin.orientation.y, self.map.metadata.origin.orientation.z, self.map.metadata.origin.orientation.w, self.map.data]
+        let v1: list[any] = [
+            self.map.header.stamp.sec,
+            self.map.header.stamp.nanosec,
+            self.map.header.frame_id,
+            self.map.metadata.map_load_time.sec,
+            self.map.metadata.map_load_time.nanosec,
+            self.map.metadata.update_time.sec,
+            self.map.metadata.update_time.nanosec,
+            self.map.metadata.layer,
+            self.map.metadata.resolution,
+            self.map.metadata.size_x,
+            self.map.metadata.size_y,
+            self.map.metadata.origin.position.x,
+            self.map.metadata.origin.position.y,
+            self.map.metadata.origin.position.z,
+            self.map.metadata.origin.orientation.x,
+            self.map.metadata.origin.orientation.y,
+            self.map.metadata.origin.orientation.z,
+            self.map.metadata.origin.orientation.w,
+            self.map.data,
+        ]
         _wpack("iISiIiISfIIddddddd*B", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> GetCostmap_Response {
         let r0 = _unpack("iISiIiISfIIddddddd*B", data, 4, 1)
-        return GetCostmap_Response(Costmap(Header(Time(r0[0], r0[1]), r0[2]), CostmapMetaData(Time(r0[3], r0[4]), Time(r0[5], r0[6]), r0[7], r0[8], r0[9], r0[10], Pose(Point(r0[11], r0[12], r0[13]), Quaternion(r0[14], r0[15], r0[16], r0[17]))), r0[18]))
+        return GetCostmap_Response(
+            Costmap(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                CostmapMetaData(
+                    Time(r0[3], r0[4]),
+                    Time(r0[5], r0[6]),
+                    r0[7],
+                    r0[8],
+                    r0[9],
+                    r0[10],
+                    Pose(
+                        Point(r0[11], r0[12], r0[13]),
+                        Quaternion(r0[14], r0[15], r0[16], r0[17])
+                    )
+                ),
+                r0[18]
+            )
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> GetCostmap_Response {
         let r0 = _unpack("iISiIiISfIIddddddd*B", data, 0, 0)
-        return GetCostmap_Response(Costmap(Header(Time(r0[0], r0[1]), r0[2]), CostmapMetaData(Time(r0[3], r0[4]), Time(r0[5], r0[6]), r0[7], r0[8], r0[9], r0[10], Pose(Point(r0[11], r0[12], r0[13]), Quaternion(r0[14], r0[15], r0[16], r0[17]))), r0[18]))
+        return GetCostmap_Response(
+            Costmap(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                CostmapMetaData(
+                    Time(r0[3], r0[4]),
+                    Time(r0[5], r0[6]),
+                    r0[7],
+                    r0[8],
+                    r0[9],
+                    r0[10],
+                    Pose(
+                        Point(r0[11], r0[12], r0[13]),
+                        Quaternion(r0[14], r0[15], r0[16], r0[17])
+                    )
+                ),
+                r0[18]
+            )
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -16478,7 +20138,27 @@ pub class GetCostmap_Response {
         var pos = p
         let r0 = _unpack("iISiIiISfIIddddddd*B", b, pos, m)
         pos = r0[19]
-        return (GetCostmap_Response(Costmap(Header(Time(r0[0], r0[1]), r0[2]), CostmapMetaData(Time(r0[3], r0[4]), Time(r0[5], r0[6]), r0[7], r0[8], r0[9], r0[10], Pose(Point(r0[11], r0[12], r0[13]), Quaternion(r0[14], r0[15], r0[16], r0[17]))), r0[18])), pos)
+        return (
+            GetCostmap_Response(
+                Costmap(
+                    Header(Time(r0[0], r0[1]), r0[2]),
+                    CostmapMetaData(
+                        Time(r0[3], r0[4]),
+                        Time(r0[5], r0[6]),
+                        r0[7],
+                        r0[8],
+                        r0[9],
+                        r0[10],
+                        Pose(
+                            Point(r0[11], r0[12], r0[13]),
+                            Quaternion(r0[14], r0[15], r0[16], r0[17])
+                        )
+                    ),
+                    r0[18]
+                )
+            ),
+            pos
+        )
     }
 }
 
@@ -16490,11 +20170,12 @@ pub class GetCostmap_Event {
     pub var info: ServiceEventInfo
     pub var request: list[GetCostmap_Request]
     pub var response: list[GetCostmap_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[GetCostmap_Request]? = null,
-        response: list[GetCostmap_Response]? = null,
+        response: list[GetCostmap_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -16502,8 +20183,10 @@ pub class GetCostmap_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetCostmap_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is GetCostmap_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -16526,17 +20209,27 @@ pub class GetCostmap_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/srv/GetCostmap_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/srv/GetCostmap_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/srv/GetCostmap_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/srv/GetCostmap_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -16575,7 +20268,14 @@ pub class GetCostmap_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (GetCostmap_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            GetCostmap_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -16585,15 +20285,13 @@ pub class IsPathValid_Request {
     pub static let FIELDS: str = "path:1:0:0:nav_msgs/msg/Path"
     pub static let PLAIN: bool = false
     pub var path: Path
-    fn init(
-        self,
-        path: Path? = null,
-    ) {
+
+    fn init(self, path: Path? = null) {
         self.path = path ?? Path()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is IsPathValid_Request) { return false }
+        if not other is IsPathValid_Request { return false }
         return self.path == other.path
     }
 
@@ -16646,18 +20344,16 @@ pub class IsPathValid_Response {
     pub static let PLAIN: bool = false
     pub var is_valid: bool
     pub var invalid_pose_indices: list[int]
-    fn init(
-        self,
-        is_valid: bool = false,
-        invalid_pose_indices: list[int]? = null,
-    ) {
+
+    fn init(self, is_valid: bool = false, invalid_pose_indices: list[int]? = null) {
         self.is_valid = is_valid
         self.invalid_pose_indices = invalid_pose_indices ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is IsPathValid_Response) { return false }
-        return self.is_valid == other.is_valid and self.invalid_pose_indices == other.invalid_pose_indices
+        if not other is IsPathValid_Response { return false }
+        return self.is_valid == other.is_valid and
+            self.invalid_pose_indices == other.invalid_pose_indices
     }
 
     fn __repr__(self) -> str {
@@ -16711,11 +20407,12 @@ pub class IsPathValid_Event {
     pub var info: ServiceEventInfo
     pub var request: list[IsPathValid_Request]
     pub var response: list[IsPathValid_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[IsPathValid_Request]? = null,
-        response: list[IsPathValid_Response]? = null,
+        response: list[IsPathValid_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -16723,8 +20420,10 @@ pub class IsPathValid_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is IsPathValid_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is IsPathValid_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -16747,17 +20446,27 @@ pub class IsPathValid_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/srv/IsPathValid_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/srv/IsPathValid_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/srv/IsPathValid_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/srv/IsPathValid_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -16796,7 +20505,14 @@ pub class IsPathValid_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (IsPathValid_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            IsPathValid_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -16806,15 +20522,13 @@ pub class LoadMap_Request {
     pub static let FIELDS: str = "map_url:17:0:0:"
     pub static let PLAIN: bool = false
     pub var map_url: str
-    fn init(
-        self,
-        map_url: str = "",
-    ) {
+
+    fn init(self, map_url: str = "") {
         self.map_url = map_url
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LoadMap_Request) { return false }
+        if not other is LoadMap_Request { return false }
         return self.map_url == other.map_url
     }
 
@@ -16873,17 +20587,14 @@ pub class LoadMap_Response {
     pub static let RESULT_UNDEFINED_FAILURE: int = 255
     pub var map: OccupancyGrid
     pub var result: int
-    fn init(
-        self,
-        map: OccupancyGrid? = null,
-        result: int = 0,
-    ) {
+
+    fn init(self, map: OccupancyGrid? = null, result: int = 0) {
         self.map = map ?? OccupancyGrid()
         self.result = result
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LoadMap_Response) { return false }
+        if not other is LoadMap_Response { return false }
         return self.map == other.map and self.result == other.result
     }
 
@@ -16893,32 +20604,118 @@ pub class LoadMap_Response {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.map.header.stamp.sec, self.map.header.stamp.nanosec, self.map.header.frame_id, self.map.info.map_load_time.sec, self.map.info.map_load_time.nanosec, self.map.info.resolution, self.map.info.width, self.map.info.height, self.map.info.origin.position.x, self.map.info.origin.position.y, self.map.info.origin.position.z, self.map.info.origin.orientation.x, self.map.info.origin.orientation.y, self.map.info.origin.orientation.z, self.map.info.origin.orientation.w, self.map.data, self.result]
+        let v: list[any] = [
+            self.map.header.stamp.sec,
+            self.map.header.stamp.nanosec,
+            self.map.header.frame_id,
+            self.map.info.map_load_time.sec,
+            self.map.info.map_load_time.nanosec,
+            self.map.info.resolution,
+            self.map.info.width,
+            self.map.info.height,
+            self.map.info.origin.position.x,
+            self.map.info.origin.position.y,
+            self.map.info.origin.position.z,
+            self.map.info.origin.orientation.x,
+            self.map.info.origin.orientation.y,
+            self.map.info.origin.orientation.z,
+            self.map.info.origin.orientation.w,
+            self.map.data,
+            self.result,
+        ]
         return _pack(1, "iISiIfIIddddddd*bB", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.map.header.stamp.sec, self.map.header.stamp.nanosec, self.map.header.frame_id, self.map.info.map_load_time.sec, self.map.info.map_load_time.nanosec, self.map.info.resolution, self.map.info.width, self.map.info.height, self.map.info.origin.position.x, self.map.info.origin.position.y, self.map.info.origin.position.z, self.map.info.origin.orientation.x, self.map.info.origin.orientation.y, self.map.info.origin.orientation.z, self.map.info.origin.orientation.w, self.map.data, self.result]
+        let v: list[any] = [
+            self.map.header.stamp.sec,
+            self.map.header.stamp.nanosec,
+            self.map.header.frame_id,
+            self.map.info.map_load_time.sec,
+            self.map.info.map_load_time.nanosec,
+            self.map.info.resolution,
+            self.map.info.width,
+            self.map.info.height,
+            self.map.info.origin.position.x,
+            self.map.info.origin.position.y,
+            self.map.info.origin.position.z,
+            self.map.info.origin.orientation.x,
+            self.map.info.origin.orientation.y,
+            self.map.info.origin.orientation.z,
+            self.map.info.origin.orientation.w,
+            self.map.data,
+            self.result,
+        ]
         return _pack(0, "iISiIfIIddddddd*bB", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.map.header.stamp.sec, self.map.header.stamp.nanosec, self.map.header.frame_id, self.map.info.map_load_time.sec, self.map.info.map_load_time.nanosec, self.map.info.resolution, self.map.info.width, self.map.info.height, self.map.info.origin.position.x, self.map.info.origin.position.y, self.map.info.origin.position.z, self.map.info.origin.orientation.x, self.map.info.origin.orientation.y, self.map.info.origin.orientation.z, self.map.info.origin.orientation.w, self.map.data, self.result]
+        let v1: list[any] = [
+            self.map.header.stamp.sec,
+            self.map.header.stamp.nanosec,
+            self.map.header.frame_id,
+            self.map.info.map_load_time.sec,
+            self.map.info.map_load_time.nanosec,
+            self.map.info.resolution,
+            self.map.info.width,
+            self.map.info.height,
+            self.map.info.origin.position.x,
+            self.map.info.origin.position.y,
+            self.map.info.origin.position.z,
+            self.map.info.origin.orientation.x,
+            self.map.info.origin.orientation.y,
+            self.map.info.origin.orientation.z,
+            self.map.info.origin.orientation.w,
+            self.map.data,
+            self.result,
+        ]
         _wpack("iISiIfIIddddddd*bB", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> LoadMap_Response {
         let r0 = _unpack("iISiIfIIddddddd*bB", data, 4, 1)
-        return LoadMap_Response(OccupancyGrid(Header(Time(r0[0], r0[1]), r0[2]), MapMetaData(Time(r0[3], r0[4]), r0[5], r0[6], r0[7], Pose(Point(r0[8], r0[9], r0[10]), Quaternion(r0[11], r0[12], r0[13], r0[14]))), r0[15]), r0[16])
+        return LoadMap_Response(
+            OccupancyGrid(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                MapMetaData(
+                    Time(r0[3], r0[4]),
+                    r0[5],
+                    r0[6],
+                    r0[7],
+                    Pose(
+                        Point(r0[8], r0[9], r0[10]),
+                        Quaternion(r0[11], r0[12], r0[13], r0[14])
+                    )
+                ),
+                r0[15]
+            ),
+            r0[16]
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> LoadMap_Response {
         let r0 = _unpack("iISiIfIIddddddd*bB", data, 0, 0)
-        return LoadMap_Response(OccupancyGrid(Header(Time(r0[0], r0[1]), r0[2]), MapMetaData(Time(r0[3], r0[4]), r0[5], r0[6], r0[7], Pose(Point(r0[8], r0[9], r0[10]), Quaternion(r0[11], r0[12], r0[13], r0[14]))), r0[15]), r0[16])
+        return LoadMap_Response(
+            OccupancyGrid(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                MapMetaData(
+                    Time(r0[3], r0[4]),
+                    r0[5],
+                    r0[6],
+                    r0[7],
+                    Pose(
+                        Point(r0[8], r0[9], r0[10]),
+                        Quaternion(r0[11], r0[12], r0[13], r0[14])
+                    )
+                ),
+                r0[15]
+            ),
+            r0[16]
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -16926,7 +20723,26 @@ pub class LoadMap_Response {
         var pos = p
         let r0 = _unpack("iISiIfIIddddddd*bB", b, pos, m)
         pos = r0[17]
-        return (LoadMap_Response(OccupancyGrid(Header(Time(r0[0], r0[1]), r0[2]), MapMetaData(Time(r0[3], r0[4]), r0[5], r0[6], r0[7], Pose(Point(r0[8], r0[9], r0[10]), Quaternion(r0[11], r0[12], r0[13], r0[14]))), r0[15]), r0[16]), pos)
+        return (
+            LoadMap_Response(
+                OccupancyGrid(
+                    Header(Time(r0[0], r0[1]), r0[2]),
+                    MapMetaData(
+                        Time(r0[3], r0[4]),
+                        r0[5],
+                        r0[6],
+                        r0[7],
+                        Pose(
+                            Point(r0[8], r0[9], r0[10]),
+                            Quaternion(r0[11], r0[12], r0[13], r0[14])
+                        )
+                    ),
+                    r0[15]
+                ),
+                r0[16]
+            ),
+            pos
+        )
     }
 }
 
@@ -16938,11 +20754,12 @@ pub class LoadMap_Event {
     pub var info: ServiceEventInfo
     pub var request: list[LoadMap_Request]
     pub var response: list[LoadMap_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[LoadMap_Request]? = null,
-        response: list[LoadMap_Response]? = null,
+        response: list[LoadMap_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -16950,8 +20767,10 @@ pub class LoadMap_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LoadMap_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is LoadMap_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -16974,7 +20793,13 @@ pub class LoadMap_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
             throw ValueError("nav2_msgs/srv/LoadMap_Event.request exceeds its bound of 1 elements")
@@ -17023,7 +20848,10 @@ pub class LoadMap_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (LoadMap_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            LoadMap_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2),
+            pos
+        )
     }
 }
 
@@ -17041,15 +20869,13 @@ pub class ManageLifecycleNodes_Request {
     pub static let CONFIGURE: int = 5
     pub static let CLEANUP: int = 6
     pub var command: int
-    fn init(
-        self,
-        command: int = 0,
-    ) {
+
+    fn init(self, command: int = 0) {
         self.command = command
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ManageLifecycleNodes_Request) { return false }
+        if not other is ManageLifecycleNodes_Request { return false }
         return self.command == other.command
     }
 
@@ -17103,15 +20929,13 @@ pub class ManageLifecycleNodes_Response {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var success: bool
-    fn init(
-        self,
-        success: bool = false,
-    ) {
+
+    fn init(self, success: bool = false) {
         self.success = success
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ManageLifecycleNodes_Response) { return false }
+        if not other is ManageLifecycleNodes_Response { return false }
         return self.success == other.success
     }
 
@@ -17166,11 +20990,12 @@ pub class ManageLifecycleNodes_Event {
     pub var info: ServiceEventInfo
     pub var request: list[ManageLifecycleNodes_Request]
     pub var response: list[ManageLifecycleNodes_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[ManageLifecycleNodes_Request]? = null,
-        response: list[ManageLifecycleNodes_Response]? = null,
+        response: list[ManageLifecycleNodes_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -17178,8 +21003,10 @@ pub class ManageLifecycleNodes_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ManageLifecycleNodes_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is ManageLifecycleNodes_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -17202,17 +21029,27 @@ pub class ManageLifecycleNodes_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/srv/ManageLifecycleNodes_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/srv/ManageLifecycleNodes_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/srv/ManageLifecycleNodes_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/srv/ManageLifecycleNodes_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -17251,7 +21088,14 @@ pub class ManageLifecycleNodes_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (ManageLifecycleNodes_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            ManageLifecycleNodes_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -17261,15 +21105,13 @@ pub class ReloadDockDatabase_Request {
     pub static let FIELDS: str = "filepath:17:0:0:"
     pub static let PLAIN: bool = false
     pub var filepath: str
-    fn init(
-        self,
-        filepath: str = "",
-    ) {
+
+    fn init(self, filepath: str = "") {
         self.filepath = filepath
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ReloadDockDatabase_Request) { return false }
+        if not other is ReloadDockDatabase_Request { return false }
         return self.filepath == other.filepath
     }
 
@@ -17323,15 +21165,13 @@ pub class ReloadDockDatabase_Response {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var success: bool
-    fn init(
-        self,
-        success: bool = false,
-    ) {
+
+    fn init(self, success: bool = false) {
         self.success = success
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ReloadDockDatabase_Response) { return false }
+        if not other is ReloadDockDatabase_Response { return false }
         return self.success == other.success
     }
 
@@ -17386,11 +21226,12 @@ pub class ReloadDockDatabase_Event {
     pub var info: ServiceEventInfo
     pub var request: list[ReloadDockDatabase_Request]
     pub var response: list[ReloadDockDatabase_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[ReloadDockDatabase_Request]? = null,
-        response: list[ReloadDockDatabase_Response]? = null,
+        response: list[ReloadDockDatabase_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -17398,8 +21239,10 @@ pub class ReloadDockDatabase_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ReloadDockDatabase_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is ReloadDockDatabase_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -17422,17 +21265,27 @@ pub class ReloadDockDatabase_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/srv/ReloadDockDatabase_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/srv/ReloadDockDatabase_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/srv/ReloadDockDatabase_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/srv/ReloadDockDatabase_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -17471,7 +21324,14 @@ pub class ReloadDockDatabase_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (ReloadDockDatabase_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            ReloadDockDatabase_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -17486,6 +21346,7 @@ pub class SaveMap_Request {
     pub var map_mode: str
     pub var free_thresh: float
     pub var occupied_thresh: float
+
     fn init(
         self,
         map_topic: str = "",
@@ -17493,7 +21354,7 @@ pub class SaveMap_Request {
         image_format: str = "",
         map_mode: str = "",
         free_thresh: float = 0.0,
-        occupied_thresh: float = 0.0,
+        occupied_thresh: float = 0.0
     ) {
         self.map_topic = map_topic
         self.map_url = map_url
@@ -17504,8 +21365,13 @@ pub class SaveMap_Request {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SaveMap_Request) { return false }
-        return self.map_topic == other.map_topic and self.map_url == other.map_url and self.image_format == other.image_format and self.map_mode == other.map_mode and self.free_thresh == other.free_thresh and self.occupied_thresh == other.occupied_thresh
+        if not other is SaveMap_Request { return false }
+        return self.map_topic == other.map_topic and
+            self.map_url == other.map_url and
+            self.image_format == other.image_format and
+            self.map_mode == other.map_mode and
+            self.free_thresh == other.free_thresh and
+            self.occupied_thresh == other.occupied_thresh
     }
 
     fn __repr__(self) -> str {
@@ -17514,19 +21380,40 @@ pub class SaveMap_Request {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.map_topic, self.map_url, self.image_format, self.map_mode, self.free_thresh, self.occupied_thresh]
+        let v: list[any] = [
+            self.map_topic,
+            self.map_url,
+            self.image_format,
+            self.map_mode,
+            self.free_thresh,
+            self.occupied_thresh,
+        ]
         return _pack(1, "SSSSff", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.map_topic, self.map_url, self.image_format, self.map_mode, self.free_thresh, self.occupied_thresh]
+        let v: list[any] = [
+            self.map_topic,
+            self.map_url,
+            self.image_format,
+            self.map_mode,
+            self.free_thresh,
+            self.occupied_thresh,
+        ]
         return _pack(0, "SSSSff", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.map_topic, self.map_url, self.image_format, self.map_mode, self.free_thresh, self.occupied_thresh]
+        let v1: list[any] = [
+            self.map_topic,
+            self.map_url,
+            self.image_format,
+            self.map_mode,
+            self.free_thresh,
+            self.occupied_thresh,
+        ]
         _wpack("SSSSff", v1)
     }
 
@@ -17558,15 +21445,13 @@ pub class SaveMap_Response {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var result: bool
-    fn init(
-        self,
-        result: bool = false,
-    ) {
+
+    fn init(self, result: bool = false) {
         self.result = result
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SaveMap_Response) { return false }
+        if not other is SaveMap_Response { return false }
         return self.result == other.result
     }
 
@@ -17621,11 +21506,12 @@ pub class SaveMap_Event {
     pub var info: ServiceEventInfo
     pub var request: list[SaveMap_Request]
     pub var response: list[SaveMap_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[SaveMap_Request]? = null,
-        response: list[SaveMap_Response]? = null,
+        response: list[SaveMap_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -17633,8 +21519,10 @@ pub class SaveMap_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SaveMap_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is SaveMap_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -17657,7 +21545,13 @@ pub class SaveMap_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
             throw ValueError("nav2_msgs/srv/SaveMap_Event.request exceeds its bound of 1 elements")
@@ -17706,7 +21600,10 @@ pub class SaveMap_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (SaveMap_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            SaveMap_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2),
+            pos
+        )
     }
 }
 
@@ -17716,15 +21613,13 @@ pub class SetInitialPose_Request {
     pub static let FIELDS: str = "pose:1:0:0:geometry_msgs/msg/PoseWithCovarianceStamped"
     pub static let PLAIN: bool = false
     pub var pose: PoseWithCovarianceStamped
-    fn init(
-        self,
-        pose: PoseWithCovarianceStamped? = null,
-    ) {
+
+    fn init(self, pose: PoseWithCovarianceStamped? = null) {
         self.pose = pose ?? PoseWithCovarianceStamped()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SetInitialPose_Request) { return false }
+        if not other is SetInitialPose_Request { return false }
         return self.pose == other.pose
     }
 
@@ -17734,32 +21629,84 @@ pub class SetInitialPose_Request {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.pose.header.stamp.sec, self.pose.header.stamp.nanosec, self.pose.header.frame_id, self.pose.pose.pose.position.x, self.pose.pose.pose.position.y, self.pose.pose.pose.position.z, self.pose.pose.pose.orientation.x, self.pose.pose.pose.orientation.y, self.pose.pose.pose.orientation.z, self.pose.pose.pose.orientation.w, self.pose.pose.covariance]
+        let v: list[any] = [
+            self.pose.header.stamp.sec,
+            self.pose.header.stamp.nanosec,
+            self.pose.header.frame_id,
+            self.pose.pose.pose.position.x,
+            self.pose.pose.pose.position.y,
+            self.pose.pose.pose.position.z,
+            self.pose.pose.pose.orientation.x,
+            self.pose.pose.pose.orientation.y,
+            self.pose.pose.pose.orientation.z,
+            self.pose.pose.pose.orientation.w,
+            self.pose.pose.covariance,
+        ]
         return _pack(1, "iISddddddd36d", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.pose.header.stamp.sec, self.pose.header.stamp.nanosec, self.pose.header.frame_id, self.pose.pose.pose.position.x, self.pose.pose.pose.position.y, self.pose.pose.pose.position.z, self.pose.pose.pose.orientation.x, self.pose.pose.pose.orientation.y, self.pose.pose.pose.orientation.z, self.pose.pose.pose.orientation.w, self.pose.pose.covariance]
+        let v: list[any] = [
+            self.pose.header.stamp.sec,
+            self.pose.header.stamp.nanosec,
+            self.pose.header.frame_id,
+            self.pose.pose.pose.position.x,
+            self.pose.pose.pose.position.y,
+            self.pose.pose.pose.position.z,
+            self.pose.pose.pose.orientation.x,
+            self.pose.pose.pose.orientation.y,
+            self.pose.pose.pose.orientation.z,
+            self.pose.pose.pose.orientation.w,
+            self.pose.pose.covariance,
+        ]
         return _pack(0, "iISddddddd36d", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.pose.header.stamp.sec, self.pose.header.stamp.nanosec, self.pose.header.frame_id, self.pose.pose.pose.position.x, self.pose.pose.pose.position.y, self.pose.pose.pose.position.z, self.pose.pose.pose.orientation.x, self.pose.pose.pose.orientation.y, self.pose.pose.pose.orientation.z, self.pose.pose.pose.orientation.w, self.pose.pose.covariance]
+        let v1: list[any] = [
+            self.pose.header.stamp.sec,
+            self.pose.header.stamp.nanosec,
+            self.pose.header.frame_id,
+            self.pose.pose.pose.position.x,
+            self.pose.pose.pose.position.y,
+            self.pose.pose.pose.position.z,
+            self.pose.pose.pose.orientation.x,
+            self.pose.pose.pose.orientation.y,
+            self.pose.pose.pose.orientation.z,
+            self.pose.pose.pose.orientation.w,
+            self.pose.pose.covariance,
+        ]
         _wpack("iISddddddd36d", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> SetInitialPose_Request {
         let r0 = _unpack("iISddddddd36d", data, 4, 1)
-        return SetInitialPose_Request(PoseWithCovarianceStamped(Header(Time(r0[0], r0[1]), r0[2]), PoseWithCovariance(Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])), r0[10])))
+        return SetInitialPose_Request(
+            PoseWithCovarianceStamped(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                PoseWithCovariance(
+                    Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])),
+                    r0[10]
+                )
+            )
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> SetInitialPose_Request {
         let r0 = _unpack("iISddddddd36d", data, 0, 0)
-        return SetInitialPose_Request(PoseWithCovarianceStamped(Header(Time(r0[0], r0[1]), r0[2]), PoseWithCovariance(Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])), r0[10])))
+        return SetInitialPose_Request(
+            PoseWithCovarianceStamped(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                PoseWithCovariance(
+                    Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])),
+                    r0[10]
+                )
+            )
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -17767,7 +21714,21 @@ pub class SetInitialPose_Request {
         var pos = p
         let r0 = _unpack("iISddddddd36d", b, pos, m)
         pos = r0[11]
-        return (SetInitialPose_Request(PoseWithCovarianceStamped(Header(Time(r0[0], r0[1]), r0[2]), PoseWithCovariance(Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])), r0[10]))), pos)
+        return (
+            SetInitialPose_Request(
+                PoseWithCovarianceStamped(
+                    Header(Time(r0[0], r0[1]), r0[2]),
+                    PoseWithCovariance(
+                        Pose(
+                            Point(r0[3], r0[4], r0[5]),
+                            Quaternion(r0[6], r0[7], r0[8], r0[9])
+                        ),
+                        r0[10]
+                    )
+                )
+            ),
+            pos
+        )
     }
 }
 
@@ -17777,10 +21738,11 @@ pub class SetInitialPose_Response {
     pub static let FIELDS: str = "structure_needs_at_least_one_member:3:0:0:"
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SetInitialPose_Response) { return false }
+        if not other is SetInitialPose_Response { return false }
         return true
     }
 
@@ -17832,11 +21794,12 @@ pub class SetInitialPose_Event {
     pub var info: ServiceEventInfo
     pub var request: list[SetInitialPose_Request]
     pub var response: list[SetInitialPose_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[SetInitialPose_Request]? = null,
-        response: list[SetInitialPose_Response]? = null,
+        response: list[SetInitialPose_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -17844,8 +21807,10 @@ pub class SetInitialPose_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SetInitialPose_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is SetInitialPose_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -17868,17 +21833,27 @@ pub class SetInitialPose_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/srv/SetInitialPose_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/srv/SetInitialPose_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/srv/SetInitialPose_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/srv/SetInitialPose_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -17917,7 +21892,14 @@ pub class SetInitialPose_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (SetInitialPose_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            SetInitialPose_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -17927,15 +21909,13 @@ pub class SetRouteGraph_Request {
     pub static let FIELDS: str = "graph_filepath:17:0:0:"
     pub static let PLAIN: bool = false
     pub var graph_filepath: str
-    fn init(
-        self,
-        graph_filepath: str = "",
-    ) {
+
+    fn init(self, graph_filepath: str = "") {
         self.graph_filepath = graph_filepath
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SetRouteGraph_Request) { return false }
+        if not other is SetRouteGraph_Request { return false }
         return self.graph_filepath == other.graph_filepath
     }
 
@@ -17989,15 +21969,13 @@ pub class SetRouteGraph_Response {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var success: bool
-    fn init(
-        self,
-        success: bool = false,
-    ) {
+
+    fn init(self, success: bool = false) {
         self.success = success
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SetRouteGraph_Response) { return false }
+        if not other is SetRouteGraph_Response { return false }
         return self.success == other.success
     }
 
@@ -18052,11 +22030,12 @@ pub class SetRouteGraph_Event {
     pub var info: ServiceEventInfo
     pub var request: list[SetRouteGraph_Request]
     pub var response: list[SetRouteGraph_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[SetRouteGraph_Request]? = null,
-        response: list[SetRouteGraph_Response]? = null,
+        response: list[SetRouteGraph_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -18064,8 +22043,10 @@ pub class SetRouteGraph_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SetRouteGraph_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is SetRouteGraph_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -18088,17 +22069,27 @@ pub class SetRouteGraph_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("nav2_msgs/srv/SetRouteGraph_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/srv/SetRouteGraph_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("nav2_msgs/srv/SetRouteGraph_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "nav2_msgs/srv/SetRouteGraph_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -18137,7 +22128,14 @@ pub class SetRouteGraph_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (SetRouteGraph_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            SetRouteGraph_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -18148,15 +22146,13 @@ pub class Toggle_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var enable: bool
-    fn init(
-        self,
-        enable: bool = false,
-    ) {
+
+    fn init(self, enable: bool = false) {
         self.enable = enable
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Toggle_Request) { return false }
+        if not other is Toggle_Request { return false }
         return self.enable == other.enable
     }
 
@@ -18210,17 +22206,14 @@ pub class Toggle_Response {
     pub static let PLAIN: bool = false
     pub var success: bool
     pub var message: str
-    fn init(
-        self,
-        success: bool = false,
-        message: str = "",
-    ) {
+
+    fn init(self, success: bool = false, message: str = "") {
         self.success = success
         self.message = message
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Toggle_Response) { return false }
+        if not other is Toggle_Response { return false }
         return self.success == other.success and self.message == other.message
     }
 
@@ -18275,11 +22268,12 @@ pub class Toggle_Event {
     pub var info: ServiceEventInfo
     pub var request: list[Toggle_Request]
     pub var response: list[Toggle_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[Toggle_Request]? = null,
-        response: list[Toggle_Response]? = null,
+        response: list[Toggle_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -18287,8 +22281,10 @@ pub class Toggle_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Toggle_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is Toggle_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -18311,7 +22307,13 @@ pub class Toggle_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
             throw ValueError("nav2_msgs/srv/Toggle_Event.request exceeds its bound of 1 elements")
@@ -18360,7 +22362,10 @@ pub class Toggle_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (Toggle_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            Toggle_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2),
+            pos
+        )
     }
 }
 
@@ -19093,34 +23098,85 @@ register("nav2_msgs/msg/RouteNode", RouteNode)
 register("nav2_msgs/msg/RouteEdge", RouteEdge)
 register("nav2_msgs/msg/Route", Route)
 register("nav2_msgs/action/ComputeAndTrackRoute_Feedback", ComputeAndTrackRoute_Feedback)
-register("nav2_msgs/action/ComputeAndTrackRoute_FeedbackMessage", ComputeAndTrackRoute_FeedbackMessage)
-register("nav2_msgs/action/ComputeAndTrackRoute_GetResult_Request", ComputeAndTrackRoute_GetResult_Request)
+register(
+    "nav2_msgs/action/ComputeAndTrackRoute_FeedbackMessage",
+    ComputeAndTrackRoute_FeedbackMessage
+)
+register(
+    "nav2_msgs/action/ComputeAndTrackRoute_GetResult_Request",
+    ComputeAndTrackRoute_GetResult_Request
+)
 register("nav2_msgs/action/ComputeAndTrackRoute_Result", ComputeAndTrackRoute_Result)
-register("nav2_msgs/action/ComputeAndTrackRoute_GetResult_Response", ComputeAndTrackRoute_GetResult_Response)
-register("nav2_msgs/action/ComputeAndTrackRoute_GetResult_Event", ComputeAndTrackRoute_GetResult_Event)
+register(
+    "nav2_msgs/action/ComputeAndTrackRoute_GetResult_Response",
+    ComputeAndTrackRoute_GetResult_Response
+)
+register(
+    "nav2_msgs/action/ComputeAndTrackRoute_GetResult_Event",
+    ComputeAndTrackRoute_GetResult_Event
+)
 register("nav2_msgs/action/ComputeAndTrackRoute_Goal", ComputeAndTrackRoute_Goal)
-register("nav2_msgs/action/ComputeAndTrackRoute_SendGoal_Request", ComputeAndTrackRoute_SendGoal_Request)
-register("nav2_msgs/action/ComputeAndTrackRoute_SendGoal_Response", ComputeAndTrackRoute_SendGoal_Response)
-register("nav2_msgs/action/ComputeAndTrackRoute_SendGoal_Event", ComputeAndTrackRoute_SendGoal_Event)
+register(
+    "nav2_msgs/action/ComputeAndTrackRoute_SendGoal_Request",
+    ComputeAndTrackRoute_SendGoal_Request
+)
+register(
+    "nav2_msgs/action/ComputeAndTrackRoute_SendGoal_Response",
+    ComputeAndTrackRoute_SendGoal_Response
+)
+register(
+    "nav2_msgs/action/ComputeAndTrackRoute_SendGoal_Event",
+    ComputeAndTrackRoute_SendGoal_Event
+)
 register("nav2_msgs/action/ComputePathThroughPoses_Feedback", ComputePathThroughPoses_Feedback)
-register("nav2_msgs/action/ComputePathThroughPoses_FeedbackMessage", ComputePathThroughPoses_FeedbackMessage)
-register("nav2_msgs/action/ComputePathThroughPoses_GetResult_Request", ComputePathThroughPoses_GetResult_Request)
+register(
+    "nav2_msgs/action/ComputePathThroughPoses_FeedbackMessage",
+    ComputePathThroughPoses_FeedbackMessage
+)
+register(
+    "nav2_msgs/action/ComputePathThroughPoses_GetResult_Request",
+    ComputePathThroughPoses_GetResult_Request
+)
 register("nav2_msgs/action/ComputePathThroughPoses_Result", ComputePathThroughPoses_Result)
-register("nav2_msgs/action/ComputePathThroughPoses_GetResult_Response", ComputePathThroughPoses_GetResult_Response)
-register("nav2_msgs/action/ComputePathThroughPoses_GetResult_Event", ComputePathThroughPoses_GetResult_Event)
+register(
+    "nav2_msgs/action/ComputePathThroughPoses_GetResult_Response",
+    ComputePathThroughPoses_GetResult_Response
+)
+register(
+    "nav2_msgs/action/ComputePathThroughPoses_GetResult_Event",
+    ComputePathThroughPoses_GetResult_Event
+)
 register("nav2_msgs/action/ComputePathThroughPoses_Goal", ComputePathThroughPoses_Goal)
-register("nav2_msgs/action/ComputePathThroughPoses_SendGoal_Request", ComputePathThroughPoses_SendGoal_Request)
-register("nav2_msgs/action/ComputePathThroughPoses_SendGoal_Response", ComputePathThroughPoses_SendGoal_Response)
-register("nav2_msgs/action/ComputePathThroughPoses_SendGoal_Event", ComputePathThroughPoses_SendGoal_Event)
+register(
+    "nav2_msgs/action/ComputePathThroughPoses_SendGoal_Request",
+    ComputePathThroughPoses_SendGoal_Request
+)
+register(
+    "nav2_msgs/action/ComputePathThroughPoses_SendGoal_Response",
+    ComputePathThroughPoses_SendGoal_Response
+)
+register(
+    "nav2_msgs/action/ComputePathThroughPoses_SendGoal_Event",
+    ComputePathThroughPoses_SendGoal_Event
+)
 register("nav2_msgs/action/ComputePathToPose_Feedback", ComputePathToPose_Feedback)
 register("nav2_msgs/action/ComputePathToPose_FeedbackMessage", ComputePathToPose_FeedbackMessage)
-register("nav2_msgs/action/ComputePathToPose_GetResult_Request", ComputePathToPose_GetResult_Request)
+register(
+    "nav2_msgs/action/ComputePathToPose_GetResult_Request",
+    ComputePathToPose_GetResult_Request
+)
 register("nav2_msgs/action/ComputePathToPose_Result", ComputePathToPose_Result)
-register("nav2_msgs/action/ComputePathToPose_GetResult_Response", ComputePathToPose_GetResult_Response)
+register(
+    "nav2_msgs/action/ComputePathToPose_GetResult_Response",
+    ComputePathToPose_GetResult_Response
+)
 register("nav2_msgs/action/ComputePathToPose_GetResult_Event", ComputePathToPose_GetResult_Event)
 register("nav2_msgs/action/ComputePathToPose_Goal", ComputePathToPose_Goal)
 register("nav2_msgs/action/ComputePathToPose_SendGoal_Request", ComputePathToPose_SendGoal_Request)
-register("nav2_msgs/action/ComputePathToPose_SendGoal_Response", ComputePathToPose_SendGoal_Response)
+register(
+    "nav2_msgs/action/ComputePathToPose_SendGoal_Response",
+    ComputePathToPose_SendGoal_Response
+)
 register("nav2_msgs/action/ComputePathToPose_SendGoal_Event", ComputePathToPose_SendGoal_Event)
 register("nav2_msgs/action/ComputeRoute_Feedback", ComputeRoute_Feedback)
 register("nav2_msgs/action/ComputeRoute_FeedbackMessage", ComputeRoute_FeedbackMessage)
@@ -19164,14 +23220,26 @@ register("nav2_msgs/action/DummyBehavior_SendGoal_Response", DummyBehavior_SendG
 register("nav2_msgs/action/DummyBehavior_SendGoal_Event", DummyBehavior_SendGoal_Event)
 register("nav2_msgs/action/FollowGPSWaypoints_Feedback", FollowGPSWaypoints_Feedback)
 register("nav2_msgs/action/FollowGPSWaypoints_FeedbackMessage", FollowGPSWaypoints_FeedbackMessage)
-register("nav2_msgs/action/FollowGPSWaypoints_GetResult_Request", FollowGPSWaypoints_GetResult_Request)
+register(
+    "nav2_msgs/action/FollowGPSWaypoints_GetResult_Request",
+    FollowGPSWaypoints_GetResult_Request
+)
 register("nav2_msgs/msg/MissedWaypoint", MissedWaypoint)
 register("nav2_msgs/action/FollowGPSWaypoints_Result", FollowGPSWaypoints_Result)
-register("nav2_msgs/action/FollowGPSWaypoints_GetResult_Response", FollowGPSWaypoints_GetResult_Response)
+register(
+    "nav2_msgs/action/FollowGPSWaypoints_GetResult_Response",
+    FollowGPSWaypoints_GetResult_Response
+)
 register("nav2_msgs/action/FollowGPSWaypoints_GetResult_Event", FollowGPSWaypoints_GetResult_Event)
 register("nav2_msgs/action/FollowGPSWaypoints_Goal", FollowGPSWaypoints_Goal)
-register("nav2_msgs/action/FollowGPSWaypoints_SendGoal_Request", FollowGPSWaypoints_SendGoal_Request)
-register("nav2_msgs/action/FollowGPSWaypoints_SendGoal_Response", FollowGPSWaypoints_SendGoal_Response)
+register(
+    "nav2_msgs/action/FollowGPSWaypoints_SendGoal_Request",
+    FollowGPSWaypoints_SendGoal_Request
+)
+register(
+    "nav2_msgs/action/FollowGPSWaypoints_SendGoal_Response",
+    FollowGPSWaypoints_SendGoal_Response
+)
 register("nav2_msgs/action/FollowGPSWaypoints_SendGoal_Event", FollowGPSWaypoints_SendGoal_Event)
 register("nav2_msgs/action/FollowObject_Feedback", FollowObject_Feedback)
 register("nav2_msgs/action/FollowObject_FeedbackMessage", FollowObject_FeedbackMessage)
@@ -19204,15 +23272,36 @@ register("nav2_msgs/action/FollowWaypoints_SendGoal_Request", FollowWaypoints_Se
 register("nav2_msgs/action/FollowWaypoints_SendGoal_Response", FollowWaypoints_SendGoal_Response)
 register("nav2_msgs/action/FollowWaypoints_SendGoal_Event", FollowWaypoints_SendGoal_Event)
 register("nav2_msgs/action/NavigateThroughPoses_Feedback", NavigateThroughPoses_Feedback)
-register("nav2_msgs/action/NavigateThroughPoses_FeedbackMessage", NavigateThroughPoses_FeedbackMessage)
-register("nav2_msgs/action/NavigateThroughPoses_GetResult_Request", NavigateThroughPoses_GetResult_Request)
+register(
+    "nav2_msgs/action/NavigateThroughPoses_FeedbackMessage",
+    NavigateThroughPoses_FeedbackMessage
+)
+register(
+    "nav2_msgs/action/NavigateThroughPoses_GetResult_Request",
+    NavigateThroughPoses_GetResult_Request
+)
 register("nav2_msgs/action/NavigateThroughPoses_Result", NavigateThroughPoses_Result)
-register("nav2_msgs/action/NavigateThroughPoses_GetResult_Response", NavigateThroughPoses_GetResult_Response)
-register("nav2_msgs/action/NavigateThroughPoses_GetResult_Event", NavigateThroughPoses_GetResult_Event)
+register(
+    "nav2_msgs/action/NavigateThroughPoses_GetResult_Response",
+    NavigateThroughPoses_GetResult_Response
+)
+register(
+    "nav2_msgs/action/NavigateThroughPoses_GetResult_Event",
+    NavigateThroughPoses_GetResult_Event
+)
 register("nav2_msgs/action/NavigateThroughPoses_Goal", NavigateThroughPoses_Goal)
-register("nav2_msgs/action/NavigateThroughPoses_SendGoal_Request", NavigateThroughPoses_SendGoal_Request)
-register("nav2_msgs/action/NavigateThroughPoses_SendGoal_Response", NavigateThroughPoses_SendGoal_Response)
-register("nav2_msgs/action/NavigateThroughPoses_SendGoal_Event", NavigateThroughPoses_SendGoal_Event)
+register(
+    "nav2_msgs/action/NavigateThroughPoses_SendGoal_Request",
+    NavigateThroughPoses_SendGoal_Request
+)
+register(
+    "nav2_msgs/action/NavigateThroughPoses_SendGoal_Response",
+    NavigateThroughPoses_SendGoal_Response
+)
+register(
+    "nav2_msgs/action/NavigateThroughPoses_SendGoal_Event",
+    NavigateThroughPoses_SendGoal_Event
+)
 register("nav2_msgs/action/NavigateToPose_Feedback", NavigateToPose_Feedback)
 register("nav2_msgs/action/NavigateToPose_FeedbackMessage", NavigateToPose_FeedbackMessage)
 register("nav2_msgs/action/NavigateToPose_GetResult_Request", NavigateToPose_GetResult_Request)

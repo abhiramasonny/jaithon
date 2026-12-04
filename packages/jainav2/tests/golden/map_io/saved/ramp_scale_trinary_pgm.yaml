@@ -1,0 +1,7 @@
+image: ramp_scale_trinary_pgm.pgm
+mode: trinary
+resolution: 0.050
+origin: [-1.500, 2.250, 0.3]
+negate: 0
+occupied_thresh: 0.65
+free_thresh: 0.196
