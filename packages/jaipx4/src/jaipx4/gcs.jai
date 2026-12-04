@@ -315,6 +315,15 @@ pub class Gcs {
         )
     }
 
+    #: A MANUAL_CONTROL joystick sample as QGroundControl sends it: `x` pitch, `y` roll, `r` yaw in [-1000, 1000],
+    #: `z` throttle in [0, 1000] (500 centred).
+    pub fn manual_control(self, x: int, y: int, z: int, r: int, buttons: int = 0) -> void {
+        self.send(
+            "MANUAL_CONTROL",
+            {"target": self.sysid, "x": x, "y": y, "z": z, "r": r, "buttons": buttons}
+        )
+    }
+
     #: Offboard velocity setpoint in local NED with heading `yaw` (type mask ignores position and acceleration).
     pub fn offboard_velocity(self, vx: float, vy: float, vz: float, yaw: float) -> void {
         self.send(
