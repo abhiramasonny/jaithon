@@ -35,7 +35,9 @@ pub fn find_component(package: str, plugin: str) -> any {
     }
     let f = _components.get(plugin)
     if f == null {
-        throw ComponentError(f"no component named {plugin} (package {package}); registered: {component_types()}")
+        throw ComponentError(
+            f"no component named {plugin} (package {package}); registered: {component_types()}"
+        )
     }
     return f
 }
@@ -46,7 +48,14 @@ pub fn load_component(package: str, plugin: str, options: NodeOptions) -> Node {
     return with_node_options(options, factory)
 }
 
-let _SEVERITIES: list[Severity] = [Severity.UNSET, Severity.DEBUG, Severity.INFO, Severity.WARN, Severity.ERROR, Severity.FATAL]
+let _SEVERITIES: list[Severity] = [
+    Severity.UNSET,
+    Severity.DEBUG,
+    Severity.INFO,
+    Severity.WARN,
+    Severity.ERROR,
+    Severity.FATAL,
+]
 
 #: What a `load_node` request asks for, checked: command-line arguments (node name, namespace,
 #: remaps), parameter overrides, the log level and the extra arguments.
@@ -58,7 +67,17 @@ pub class LoadRequest {
     pub let log_level: int
     pub let forward_global_arguments: bool
 
-    pub fn init(self, package: str, plugin: str, node_name: str = "", node_namespace: str = "", remap_rules: list[str] = [], parameters: dict[str, any] = {}, log_level: int = 0, extra: dict[str, any] = {}) {
+    pub fn init(
+        self,
+        package: str,
+        plugin: str,
+        node_name: str = "",
+        node_namespace: str = "",
+        remap_rules: list[str] = [],
+        parameters: dict[str, any] = {},
+        log_level: int = 0,
+        extra: dict[str, any] = {}
+    ) {
         if log_level != 0 and (log_level % 10 != 0 or log_level > 50) {
             throw ComponentError(f"log level {log_level} is not one of 10, 20, 30, 40, 50")
         }
@@ -69,10 +88,14 @@ pub class LoadRequest {
         var forward = true
         for (k, v) in extra.items() {
             if k == "use_intra_process_comms" or k == "forward_global_arguments" {
-                if not (v is bool) { throw ComponentError(f"extra argument {k} must be a bool, got {repr(v)}") }
+                if not v is bool {
+                    throw ComponentError(f"extra argument {k} must be a bool, got {repr(v)}")
+                }
                 if k == "forward_global_arguments" { forward = v }
             } else {
-                throw ComponentError(f"unsupported extra argument {k}; supported: use_intra_process_comms, forward_global_arguments")
+                throw ComponentError(
+                    f"unsupported extra argument {k}; supported: use_intra_process_comms, forward_global_arguments"
+                )
             }
         }
         self.package = package
@@ -89,7 +112,16 @@ pub class LoadRequest {
         for p in req.parameters { params[p.name] = Parameter.from_parameter_msg(p).value }
         var extra: dict[str, any] = {}
         for p in req.extra_arguments { extra[p.name] = Parameter.from_parameter_msg(p).value }
-        return LoadRequest(req.package_name, req.plugin_name, req.node_name, req.node_namespace, req.remap_rules, params, req.log_level, extra)
+        return LoadRequest(
+            req.package_name,
+            req.plugin_name,
+            req.node_name,
+            req.node_namespace,
+            req.remap_rules,
+            params,
+            req.log_level,
+            extra
+        )
     }
 
     #: The node options for context `ctx`.
@@ -115,7 +147,16 @@ class _Remote {
 }
 
 #: Runs a loaded component in an isolate of its own (`ComponentContainer(isolated: true)`).
-pub fn component_isolate(ctx: Context, package: str, plugin: str, cli_args: list[str], overrides: dict[str, any], level: int, forward: bool, reply: Channel[any]) -> int {
+pub fn component_isolate(
+    ctx: Context,
+    package: str,
+    plugin: str,
+    cli_args: list[str],
+    overrides: dict[str, any],
+    level: int,
+    forward: bool,
+    reply: Channel[any]
+) -> int {
     init(context: ctx)
     var node: any = null
     try {
@@ -147,7 +188,14 @@ pub class ComponentContainer {
     pub var loaded: dict[int, any]
     pub var next_id: int
 
-    pub fn init(self, name: str = "ComponentManager", namespace: str = "", context: Context? = null, isolated: bool = false, executor: any = null) {
+    pub fn init(
+        self,
+        name: str = "ComponentManager",
+        namespace: str = "",
+        context: Context? = null,
+        isolated: bool = false,
+        executor: any = null
+    ) {
         self.node = Node(name, namespace: namespace, context: context)
         self.executor = executor ?? SingleThreadedExecutor(self.node.context)
         self.executor.add_node(self.node)
@@ -171,12 +219,35 @@ pub class ComponentContainer {
     #: Load component `request`; returns `(unique_id, full_node_name)`.
     pub fn load(self, request: LoadRequest) -> (int, str) {
         if not self.isolated {
-            let n = load_component(request.package, request.plugin, request.options(self.node.context))
+            let log = self.node.get_logger()
+            let factory = f"rclcpp_components::NodeFactoryTemplate<{request.plugin}>"
+            log.info(f"Load Library: {request.package}")
+            find_component(request.package, request.plugin)
+            log.info(f"Found class: {factory}")
+            log.info(f"Instantiate class: {factory}")
+            let n = load_component(
+                request.package,
+                request.plugin,
+                request.options(self.node.context)
+            )
             _apply_level(n, request.log_level)
             return (self.add_node(n), n.get_fully_qualified_name())
         }
         let reply = Channel[any](capacity: 1)
-        let iso = spawn_with(component_isolate, [self.node.context, request.package, request.plugin, request.cli_args, request.overrides, request.log_level, request.forward_global_arguments, reply], name: request.plugin)
+        let iso = spawn_with(
+            component_isolate,
+            [
+                self.node.context,
+                request.package,
+                request.plugin,
+                request.cli_args,
+                request.overrides,
+                request.log_level,
+                request.forward_global_arguments,
+                reply,
+            ],
+            name: request.plugin
+        )
         let (got, answer) = reply.recv_timeout(10_000)
         if not got { throw ComponentError(f"component {request.plugin} did not start within 10 s") }
         if not answer[0] {
@@ -234,7 +305,9 @@ pub class ComponentContainer {
     #: `~/_container/unload_node`.
     pub fn on_unload(self, req: any, resp: any) -> any {
         resp.success = self.unload(req.unique_id)
-        if not resp.success { resp.error_message = f"No node found with unique_id: {req.unique_id}" }
+        if not resp.success {
+            resp.error_message = f"No node found with unique_id: {req.unique_id}"
+        }
         return resp
     }
 

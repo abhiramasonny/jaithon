@@ -220,8 +220,20 @@ pub fn elementwise(
     for held in owned { _owned.push(held) }
     _nodes.push(
         _Node(
-            out, expr, names, inputs, steps, consts, _used_params(expr, params), mode, low, high,
-            kernel, buffers, threads, scalars
+            out,
+            expr,
+            names,
+            inputs,
+            steps,
+            consts,
+            _used_params(expr, params),
+            mode,
+            low,
+            high,
+            kernel,
+            buffers,
+            threads,
+            scalars
         )
     )
     _stats[0] += 1

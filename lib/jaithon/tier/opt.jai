@@ -192,11 +192,11 @@ pub fn fold(f: Func, id: int) -> int {
     if op == O_IMIN { return f.ci(if y < x { y } else { x }) }
     if op == O_IMAX { return f.ci(if y > x { y } else { x }) }
     if op == O_DIVO or op == O_IDIVF {
-        if y == 0 or (x == _MIN and y == -1) { return -1 }
+        if y == 0 or x == _MIN and y == -1 { return -1 }
         return f.ci(x // y)
     }
     if op == O_MODO or op == O_IMODF {
-        if y == 0 or (x == _MIN and y == -1) { return -1 }
+        if y == 0 or x == _MIN and y == -1 { return -1 }
         return f.ci(x % y)
     }
     return -1
@@ -218,7 +218,7 @@ fn _identity(f: Func, v: Val) -> int {
     if op == O_IMUL or op == O_MULO {
         if y.op == O_CI and y.imm == 1 { return a[0] }
         if x.op == O_CI and x.imm == 1 { return a[1] }
-        if (y.op == O_CI and y.imm == 0) or (x.op == O_CI and x.imm == 0) { return f.ci(0) }
+        if y.op == O_CI and y.imm == 0 or x.op == O_CI and x.imm == 0 { return f.ci(0) }
     }
     if op == O_IAND and v.ty == T_BOOL {
         if y.op == O_CI { return if y.imm != 0 { a[0] } else { a[1] } }
@@ -366,7 +366,9 @@ pub fn simplify_params(f: Func) -> bool {
                     for src in b.preds {
                         let sb = f.blocks[src]
                         for (s, target) in sb.succ.enumerate() {
-                            if target == b.id and sb.succ_args[s].len() > k { sb.succ_args[s].remove_at(k) }
+                            if target == b.id and sb.succ_args[s].len() > k {
+                                sb.succ_args[s].remove_at(k)
+                            }
                         }
                     }
                     fwd[p] = only
@@ -442,7 +444,9 @@ pub fn simplify_cfg(f: Func) -> bool {
             if b.dead { continue }
             for (k, s) in b.succ.enumerate() {
                 let t = f.blocks[s]
-                if t.insts.len() != 0 or t.params.len() != 0 or t.kind != K_JMP or t.succ[0] == s { continue }
+                if t.insts.len() != 0 or t.params.len() != 0 or t.kind != K_JMP or t.succ[0] == s {
+                    continue
+                }
                 if b.succ_args[k].len() != 0 { continue }
                 let target = t.succ[0]
                 if b.kind == K_BR and f.blocks[target].params.len() > 0 { continue }
@@ -580,8 +584,14 @@ pub fn gvn(f: Func) -> bool {
         var kept: list[int] = []
         for i in blk.insts {
             let v = f.vals[i]
-            let dedup_trap = is_trap(v.op) and not is_effect(v.op) and not reads_mem(v.op) and v.flush.len() == 0
-            if (not is_pure(v.op) and not dedup_trap) or v.op == O_CI or v.op == O_CF or v.ty == T_VOID {
+            let dedup_trap = is_trap(v.op) and
+                not is_effect(v.op) and
+                not reads_mem(v.op) and
+                v.flush.len() == 0
+            if not is_pure(v.op) and not dedup_trap or
+                v.op == O_CI or
+                v.op == O_CF or
+                v.ty == T_VOID {
                 kept.push(i)
                 continue
             }
@@ -589,7 +599,10 @@ pub fn gvn(f: Func) -> bool {
                 if a < fwd.len() and fwd[a] >= 0 { v.args[k] = fwd[a] }
             }
             canon(f, i)
-            if _commutative(v.op) and v.args.len() == 2 and v.args[0] > v.args[1] and not f.is_ci(v.args[1]) {
+            if _commutative(v.op) and
+                v.args.len() == 2 and
+                v.args[0] > v.args[1] and
+                not f.is_ci(v.args[1]) {
                 v.args = [v.args[1], v.args[0]]
             }
             var key = f"{v.op}/{v.ty}/{v.imm}"
@@ -699,7 +712,7 @@ pub fn contract(f: Func) -> bool {
         if b.dead { continue }
         for i in b.insts {
             let v = f.vals[i]
-            if (v.op != O_FADD and v.op != O_FSUB) or v.imm != 1 { continue }
+            if v.op != O_FADD and v.op != O_FSUB or v.imm != 1 { continue }
             for k in [0, 1] {
                 let m = f.vals[v.args[k]]
                 if m.op != O_FMUL or m.imm != 1 or uses[m.id] != 1 { continue }

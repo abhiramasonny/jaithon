@@ -1,0 +1,457 @@
+{
+ "addresses": "0x[0-9A-F]{6,}",
+ "normalize": [
+  ["\u001b\\[[0-9;?]*[A-Za-z]", ""],
+  ["\\[[0-9]{9,}\\.[0-9]+\\]", "[T]"],
+  ["sent at \\[[0-9]+\\.[0-9]+\\]", "sent at [T]"],
+  ["[0-9a-f]{32}", "<ID>"],
+  ["pid \\[[0-9]+\\]", "pid [PID]"],
+  ["\\[pid [0-9]+\\]", "[pid PID]"],
+  ["Load Library: .*", "Load Library: <LIB>"],
+  ["Load library .*", "Load library <LIB>"],
+  ["latency: \\[-?[0-9]+\\.[0-9]+\\]", "latency: [T]"],
+  ["All log files can be found below .*", "All log files can be found below <LOGDIR>"],
+  ["At time [0-9]+\\.[0-9]+", "At time <T>"],
+  ["Failure at [0-9.e+]+", "Failure at <T>"],
+  ["frames_[0-9-_.]+\\.pdf", "frames_<T>.pdf"],
+  ["frames_[0-9-_.]+\\.gv", "frames_<T>.gv"],
+  ["static_transform_publisher_[A-Za-z0-9]{16}", "static_transform_publisher_<ID>"]
+ ],
+ "scenarios": [
+  {
+   "name": "talker_listener",
+   "procs": [
+    {"id": "listener", "run": ["demo_nodes_cpp", "listener"], "take": {"stderr": 3}},
+    {"id": "talker", "run": ["demo_nodes_cpp", "talker"], "delay": 1.0, "take": {"stderr": 3}}
+   ],
+   "until": [{"proc": "listener", "pattern": "I heard", "count": 3}]
+  },
+  {
+   "name": "listener_best_effort",
+   "procs": [
+    {"id": "listener", "run": ["demo_nodes_cpp", "listener_best_effort"], "take": {"stderr": 3}},
+    {"id": "talker", "run": ["demo_nodes_cpp", "talker"], "delay": 1.0, "take": {"stderr": 3}}
+   ],
+   "until": [{"proc": "listener", "pattern": "I heard", "count": 3}]
+  },
+  {
+   "name": "add_two_ints",
+   "procs": [
+    {"id": "server", "run": ["demo_nodes_cpp", "add_two_ints_server"]},
+    {"id": "client", "run": ["demo_nodes_cpp", "add_two_ints_client"], "delay": 1.0}
+   ],
+   "until": [{"proc": "client", "exit": true}],
+   "settle": 0.3
+  },
+  {
+   "name": "add_two_ints_async",
+   "procs": [
+    {"id": "server", "run": ["demo_nodes_cpp", "add_two_ints_server"]},
+    {"id": "client", "run": ["demo_nodes_cpp", "add_two_ints_client_async"], "delay": 1.0}
+   ],
+   "until": [{"proc": "client", "exit": true}],
+   "settle": 0.3
+  },
+  {
+   "name": "add_two_ints_one_shot",
+   "procs": [
+    {"id": "server", "run": ["demo_nodes_cpp", "add_two_ints_server", "--ros-args", "-p", "one_shot:=true"]},
+    {"id": "client", "run": ["demo_nodes_cpp", "add_two_ints_client"], "delay": 1.0}
+   ],
+   "until": [{"proc": "client", "exit": true}, {"proc": "server", "exit": true}]
+  },
+  {
+   "name": "add_two_ints_waiting",
+   "procs": [
+    {"id": "client", "run": ["demo_nodes_cpp", "add_two_ints_client"], "take": {"stderr": 1}},
+    {"id": "server", "run": ["demo_nodes_cpp", "add_two_ints_server"], "after": [{"proc": "client", "pattern": "service not available"}]}
+   ],
+   "until": [{"proc": "client", "pattern": "Result of add_two_ints"}],
+   "settle": 0.3
+  },
+  {
+   "name": "one_off_timer",
+   "procs": [
+    {"id": "node", "run": ["demo_nodes_cpp", "one_off_timer"], "take": {"stderr": 9}}
+   ],
+   "until": [{"proc": "node", "pattern": "in periodic_timer callback", "count": 4}],
+   "settle": 0.2
+  },
+  {
+   "name": "reuse_timer",
+   "procs": [
+    {"id": "node", "run": ["demo_nodes_cpp", "reuse_timer"], "take": {"stderr": 9}}
+   ],
+   "until": [{"proc": "node", "pattern": "in periodic_timer callback", "count": 4}],
+   "settle": 0.2
+  },
+  {
+   "name": "even_parameters",
+   "procs": [
+    {"id": "node", "run": ["demo_nodes_cpp", "even_parameters_node"]},
+    {"id": "set_even", "cli": ["param", "set", "--no-daemon", "--spin-time", "2", "/even_parameters_node", "myint", "2"], "after": [{"proc": "node", "pattern": "successfully set a parameter"}]},
+    {"id": "set_odd", "cli": ["param", "set", "--no-daemon", "--spin-time", "2", "/even_parameters_node", "myint", "3"], "after": [{"proc": "set_even", "exit": true}]},
+    {"id": "set_str", "cli": ["param", "set", "--no-daemon", "--spin-time", "2", "/even_parameters_node", "mystr", "hello"], "after": [{"proc": "set_odd", "exit": true}]},
+    {"id": "delete", "cli": ["param", "delete", "--no-daemon", "--spin-time", "2", "/even_parameters_node", "myint"], "after": [{"proc": "set_str", "exit": true}]}
+   ],
+   "until": [{"proc": "delete", "exit": true}],
+   "settle": 0.3
+  },
+  {
+   "name": "list_parameters",
+   "procs": [{"id": "node", "run": ["demo_nodes_cpp", "list_parameters"]}],
+   "until": [{"proc": "node", "exit": true}]
+  },
+  {
+   "name": "list_parameters_async",
+   "procs": [{"id": "node", "run": ["demo_nodes_cpp", "list_parameters_async"]}],
+   "until": [{"proc": "node", "exit": true}]
+  },
+  {
+   "name": "set_and_get_parameters",
+   "procs": [{"id": "node", "run": ["demo_nodes_cpp", "set_and_get_parameters"]}],
+   "until": [{"proc": "node", "exit": true}]
+  },
+  {
+   "name": "set_and_get_parameters_async",
+   "procs": [{"id": "node", "run": ["demo_nodes_cpp", "set_and_get_parameters_async"]}],
+   "until": [{"proc": "node", "exit": true}]
+  },
+  {
+   "name": "parameter_events",
+   "procs": [{"id": "node", "run": ["demo_nodes_cpp", "parameter_events"]}],
+   "until": [{"proc": "node", "exit": true}]
+  },
+  {
+   "name": "parameter_events_async",
+   "procs": [{"id": "node", "run": ["demo_nodes_cpp", "parameter_events_async"]}],
+   "until": [{"proc": "node", "exit": true}]
+  },
+  {
+   "name": "parameter_event_handler",
+   "procs": [
+    {"id": "node", "run": ["demo_nodes_cpp", "parameter_event_handler"]},
+    {"id": "set_int", "cli": ["param", "set", "--no-daemon", "--spin-time", "2", "/this_node", "an_int_param", "21"], "after": [{"proc": "node", "stream": "stdout", "pattern": "string value to set"}], "delay": 0.5},
+    {"id": "set_str", "cli": ["param", "set", "--no-daemon", "--spin-time", "2", "/a_namespace/a_remote_node", "a_string_param", "string value to set"], "after": [{"proc": "set_int", "exit": true}]}
+   ],
+   "until": [{"proc": "set_str", "exit": true}, {"proc": "node", "pattern": "cb2:"}],
+   "settle": 0.5
+  },
+  {
+   "name": "set_parameters_callback",
+   "procs": [
+    {"id": "node", "run": ["demo_nodes_cpp", "set_parameters_callback"]},
+    {"id": "set_bad", "cli": ["param", "set", "--no-daemon", "--spin-time", "2", "/set_param_callback_node", "param1", "10.0"], "after": [{"proc": "node", "pattern": "The 2nd command"}]},
+    {"id": "set_good", "cli": ["param", "set", "--no-daemon", "--spin-time", "2", "/set_param_callback_node", "param1", "3.0"], "after": [{"proc": "set_bad", "exit": true}]},
+    {"id": "get2", "cli": ["param", "get", "--no-daemon", "--spin-time", "2", "/set_param_callback_node", "param2"], "after": [{"proc": "set_good", "exit": true}]}
+   ],
+   "until": [{"proc": "get2", "exit": true}],
+   "settle": 0.3
+  },
+  {
+   "name": "parameter_blackboard",
+   "procs": [
+    {"id": "node", "run": ["demo_nodes_cpp", "parameter_blackboard", "--ros-args", "-p", "foo:=1", "-p", "bar:=hi"]},
+    {"id": "set", "cli": ["param", "set", "--no-daemon", "--spin-time", "2", "/parameter_blackboard", "baz", "2.5"], "after": [{"proc": "node", "pattern": "ready"}]},
+    {"id": "list", "cli": ["param", "list", "--no-daemon", "--spin-time", "2", "/parameter_blackboard"], "after": [{"proc": "set", "exit": true}]},
+    {"id": "get", "cli": ["param", "get", "--no-daemon", "--spin-time", "2", "/parameter_blackboard", "baz"], "after": [{"proc": "list", "exit": true}]}
+   ],
+   "until": [{"proc": "get", "exit": true}]
+  },
+  {
+   "name": "content_filtering",
+   "env": {"RMW_IMPLEMENTATION": "rmw_fastrtps_cpp"},
+   "procs": [
+    {"id": "subscriber", "run": ["demo_nodes_cpp", "content_filtering_subscriber"], "take": {"stderr": 4}},
+    {"id": "publisher", "run": ["demo_nodes_cpp", "content_filtering_publisher"], "delay": 1.0, "take": {"stderr": 3}}
+   ],
+   "until": [{"proc": "subscriber", "pattern": "temperature data", "count": 3}]
+  },
+  {
+   "name": "serialized_messages",
+   "env": {"RMW_IMPLEMENTATION": "rmw_fastrtps_cpp"},
+   "procs": [
+    {"id": "listener", "run": ["demo_nodes_cpp", "listener_serialized_message"], "take": {"stdout": 9}},
+    {"id": "talker", "run": ["demo_nodes_cpp", "talker_serialized_message"], "delay": 1.0, "take": {"stdout": 12}}
+   ],
+   "until": [{"proc": "listener", "stream": "stdout", "pattern": "after deserialization", "count": 3}]
+  },
+  {
+   "name": "loaned_messages",
+   "env": {"RMW_IMPLEMENTATION": "rmw_fastrtps_cpp"},
+   "procs": [
+    {"id": "listener", "run": ["demo_nodes_cpp", "listener"], "take": {"stderr": 3}},
+    {"id": "echo_pod", "cli": ["topic", "echo", "--no-daemon", "--spin-time", "2", "/chatter_pod", "std_msgs/msg/Float64"], "take": {"stdout": 6}},
+    {"id": "talker", "run": ["demo_nodes_cpp", "talker_loaned_message"], "delay": 4.0, "take": {"stderr": 6}}
+   ],
+   "until": [{"proc": "listener", "pattern": "I heard", "count": 3}, {"proc": "echo_pod", "stream": "stdout", "pattern": "---", "count": 3}]
+  },
+  {
+   "name": "matched_event_detect",
+   "procs": [{"id": "node", "run": ["demo_nodes_cpp", "matched_event_detect"]}],
+   "until": [{"proc": "node", "exit": true}]
+  },
+  {
+   "name": "qos_deadline",
+   "procs": [{"id": "node", "run": ["quality_of_service_demo_cpp", "deadline", "600", "--publish-for", "2200", "--pause-for", "900"]}],
+   "until": [{"proc": "node", "pattern": "Listener heard: \\[Talker says 6\\]"}]
+  },
+  {
+   "name": "qos_lifespan",
+   "procs": [{"id": "node", "run": ["quality_of_service_demo_cpp", "lifespan", "1100", "--publish-count", "10", "--subscribe-after", "3250"]}],
+   "until": [{"proc": "node", "pattern": "Listener heard: \\[Talker says 9\\]"}]
+  },
+  {
+   "name": "qos_liveliness_automatic",
+   "procs": [{"id": "node", "run": ["quality_of_service_demo_cpp", "liveliness", "1000", "--kill-publisher-after", "2250"]}],
+   "until": [{"proc": "node", "pattern": "alive_count_change: -1"}],
+   "settle": 0.2
+  },
+  {
+   "name": "qos_liveliness_manual",
+   "procs": [{"id": "node", "run": ["quality_of_service_demo_cpp", "liveliness", "1000", "--policy", "MANUAL_BY_TOPIC", "--kill-publisher-after", "2250"]}],
+   "until": [{"proc": "node", "pattern": "not_alive_count_change: 1"}]
+  },
+  {
+   "name": "qos_incompatible_durability",
+   "procs": [{"id": "node", "run": ["quality_of_service_demo_cpp", "incompatible_qos", "durability"]}],
+   "until": [{"proc": "node", "exit": true}]
+  },
+  {
+   "name": "qos_incompatible_reliability",
+   "procs": [{"id": "node", "run": ["quality_of_service_demo_cpp", "incompatible_qos", "reliability"]}],
+   "until": [{"proc": "node", "exit": true}]
+  },
+  {
+   "name": "qos_incompatible_deadline",
+   "procs": [{"id": "node", "run": ["quality_of_service_demo_cpp", "incompatible_qos", "deadline"]}],
+   "until": [{"proc": "node", "exit": true}]
+  },
+  {
+   "name": "qos_incompatible_liveliness",
+   "procs": [{"id": "node", "run": ["quality_of_service_demo_cpp", "incompatible_qos", "liveliness_policy"]}],
+   "until": [{"proc": "node", "exit": true}]
+  },
+  {
+   "name": "qos_incompatible_lease",
+   "procs": [{"id": "node", "run": ["quality_of_service_demo_cpp", "incompatible_qos", "liveliness_lease_duration"]}],
+   "until": [{"proc": "node", "exit": true}]
+  },
+  {
+   "name": "qos_overrides",
+   "procs": [
+    {"id": "talker", "run": ["quality_of_service_demo_cpp", "qos_overrides_talker", "--ros-args", "-p", "qos_overrides./qos_overrides_chatter.publisher.depth:=9", "-p", "qos_overrides./qos_overrides_chatter.publisher.reliability:=best_effort"], "take": {"stderr": 1}},
+    {"id": "depth", "cli": ["param", "get", "--no-daemon", "--spin-time", "2", "/qos_overrides_talker", "qos_overrides./qos_overrides_chatter.publisher.depth"], "delay": 1.0},
+    {"id": "list", "cli": ["param", "list", "--no-daemon", "--spin-time", "2", "/qos_overrides_talker"], "after": [{"proc": "depth", "exit": true}]}
+   ],
+   "until": [{"proc": "list", "exit": true}, {"proc": "talker", "pattern": "Publishing an image"}]
+  },
+  {
+   "name": "fibonacci_action",
+   "procs": [
+    {"id": "server", "run": ["action_tutorials_cpp", "fibonacci_action_server"]},
+    {"id": "client", "run": ["action_tutorials_cpp", "fibonacci_action_client"], "delay": 1.0}
+   ],
+   "until": [{"proc": "client", "exit": true}],
+   "settle": 0.3
+  },
+  {
+   "name": "fibonacci_action_cli",
+   "procs": [
+    {"id": "server", "run": ["action_tutorials_cpp", "fibonacci_action_server"]},
+    {"id": "list", "cli": ["action", "list", "-t"], "delay": 2.0},
+    {"id": "goal", "cli": ["action", "send_goal", "--feedback", "/fibonacci", "action_tutorials_interfaces/action/Fibonacci", "{order: 3}"], "after": [{"proc": "list", "exit": true}]},
+    {"id": "rejected", "cli": ["action", "send_goal", "/fibonacci", "action_tutorials_interfaces/action/Fibonacci", "{order: 50}"], "after": [{"proc": "goal", "exit": true}]}
+   ],
+   "until": [{"proc": "rejected", "exit": true}],
+   "settle": 0.3
+  },
+  {
+   "name": "lifecycle_cli",
+   "procs": [
+    {"id": "talker", "run": ["lifecycle", "lifecycle_talker"], "take": {"stderr": 1}},
+    {"id": "listener", "run": ["lifecycle", "lifecycle_listener"]},
+    {"id": "nodes", "cli": ["lifecycle", "nodes"], "delay": 2.0},
+    {"id": "get0", "cli": ["lifecycle", "get", "/lc_talker"], "after": [{"proc": "nodes", "exit": true}]},
+    {"id": "list0", "cli": ["lifecycle", "list", "/lc_talker"], "after": [{"proc": "get0", "exit": true}]},
+    {"id": "configure", "cli": ["lifecycle", "set", "/lc_talker", "configure"], "after": [{"proc": "list0", "exit": true}]},
+    {"id": "get1", "cli": ["lifecycle", "get", "/lc_talker"], "after": [{"proc": "configure", "exit": true}]},
+    {"id": "cleanup", "cli": ["lifecycle", "set", "/lc_talker", "cleanup"], "after": [{"proc": "get1", "exit": true}]},
+    {"id": "bad", "cli": ["lifecycle", "set", "/lc_talker", "deactivate"], "after": [{"proc": "cleanup", "exit": true}]},
+    {"id": "shutdown", "cli": ["lifecycle", "set", "/lc_talker", "shutdown"], "after": [{"proc": "bad", "exit": true}]},
+    {"id": "get2", "cli": ["lifecycle", "get", "/lc_talker"], "after": [{"proc": "shutdown", "exit": true}]}
+   ],
+   "until": [{"proc": "get2", "exit": true}],
+   "settle": 0.3
+  },
+  {
+   "name": "composition_manual",
+   "procs": [{"id": "node", "run": ["composition", "manual_composition"]}],
+   "until": [{"proc": "node", "pattern": "Got result", "count": 2}]
+  },
+  {
+   "name": "composition_container",
+   "procs": [
+    {"id": "container", "run": ["rclcpp_components", "component_container"], "take": {"stderr": 10}},
+    {"id": "load_listener", "cli": ["component", "load", "/ComponentManager", "composition", "composition::Listener"], "delay": 2.0},
+    {"id": "load_talker", "cli": ["component", "load", "/ComponentManager", "composition", "composition::Talker"], "after": [{"proc": "load_listener", "exit": true}]},
+    {"id": "list", "cli": ["component", "list"], "after": [{"proc": "container", "pattern": "I heard", "count": 2}]},
+    {"id": "unload", "cli": ["component", "unload", "/ComponentManager", "1"], "after": [{"proc": "list", "exit": true}]}
+   ],
+   "until": [{"proc": "unload", "exit": true}],
+   "settle": 0.3
+  },
+  {
+   "name": "composition_launch",
+   "procs": [{"id": "launch", "launch": ["composition", "composition_demo_launch.py"], "take": {"stdout": 15}}],
+   "until": [{"proc": "launch", "stream": "stdout", "pattern": "I heard", "count": 2}],
+   "settle": 0.3
+  },
+  {
+   "name": "tf2_static_echo",
+   "procs": [
+    {"id": "static", "run": ["tf2_ros", "static_transform_publisher", "--x", "1", "--y", "2", "--z", "3", "--yaw", "0.5", "--roll", "0.1", "--frame-id", "world", "--child-frame-id", "robot"]},
+    {"id": "echo", "run": ["tf2_ros", "tf2_echo", "world", "robot"], "delay": 1.0, "take": {"stdout": 10, "stderr": 0}},
+    {"id": "echo_inverse", "run": ["tf2_ros", "tf2_echo", "robot", "world", "-p", "5"], "take": {"stdout": 10, "stderr": 0}},
+    {"id": "missing", "run": ["tf2_ros", "tf2_echo", "world", "nowhere"], "delay": 2.0, "take": {"stderr": 1}}
+   ],
+   "until": [{"elapsed": 4.5}]
+  },
+  {
+   "name": "tf2_static_legacy_args",
+   "procs": [
+    {"id": "static", "run": ["tf2_ros", "static_transform_publisher", "0.5", "0", "0", "0", "0", "1.5708", "base_link", "laser"]},
+    {"id": "echo", "run": ["tf2_ros", "tf2_echo", "base_link", "laser"], "delay": 1.0, "take": {"stdout": 10, "stderr": 0}}
+   ],
+   "until": [{"elapsed": 4.5}]
+  },
+  {
+   "name": "tf2_learning_broadcasters",
+   "procs": [
+    {"id": "turtle", "ros": ["learning_tf2.py", "static_turtle_tf2_broadcaster", "turtle1", "1", "1", "0", "0", "0", "0.785398"], "jros": ["run", "learning_tf2_cpp", "static_turtle_tf2_broadcaster", "turtle1", "1", "1", "0", "0", "0", "0.785398"], "take": {"stderr": 0}},
+    {"id": "carrot", "ros": ["learning_tf2.py", "fixed_frame_tf2_broadcaster"], "jros": ["run", "learning_tf2_cpp", "fixed_frame_tf2_broadcaster"], "take": {"stderr": 0}},
+    {"id": "echo", "run": ["tf2_ros", "tf2_echo", "world", "carrot1"], "delay": 1.5, "take": {"stdout": 10, "stderr": 0}}
+   ],
+   "until": [{"elapsed": 4.5}]
+  },
+  {
+   "name": "tf2_view_frames",
+   "procs": [
+    {"id": "static", "run": ["tf2_ros", "static_transform_publisher", "--x", "1", "--frame-id", "world", "--child-frame-id", "robot"]},
+    {"id": "view", "run": ["tf2_tools", "view_frames"], "delay": 1.0},
+    {"id": "static2", "run": ["tf2_ros", "static_transform_publisher", "--z", "0.3", "--frame-id", "robot", "--child-frame-id", "camera"], "delay": 1.0}
+   ],
+   "until": [{"proc": "view", "exit": true}]
+  },
+  {
+   "name": "intra_process_two_node_pipeline",
+   "procs": [{"id": "node", "run": ["intra_process_demo", "two_node_pipeline"], "take": {"stdout": 6}}],
+   "until": [{"proc": "node", "stream": "stdout", "pattern": "Received message", "count": 3}]
+  },
+  {
+   "name": "intra_process_cyclic_pipeline",
+   "procs": [{"id": "node", "run": ["intra_process_demo", "cyclic_pipeline"], "take": {"stdout": 13}}],
+   "until": [{"proc": "node", "stream": "stdout", "pattern": "Incrementing and sending", "count": 3}]
+  },
+  {
+   "name": "introspection",
+   "procs": [
+    {"id": "service", "run": ["demo_nodes_cpp", "introspection_service", "--ros-args", "-p", "service_configure_introspection:=contents"], "take": {"stderr": 4}},
+    {"id": "events", "cli": ["topic", "echo", "/add_two_ints/_service_event", "example_interfaces/srv/AddTwoInts_Event", "--field", "info.event_type"], "delay": 1.0, "take": {"stdout": 8}},
+    {"id": "client", "run": ["demo_nodes_cpp", "introspection_client", "--ros-args", "-p", "client_configure_introspection:=contents"], "delay": 2.0, "take": {"stderr": 2}}
+   ],
+   "until": [{"proc": "client", "pattern": "Result of add_two_ints", "count": 2}, {"proc": "events", "stream": "stdout", "pattern": "---", "count": 4}]
+  },
+  {
+   "name": "composition_dlopen",
+   "procs": [{"id": "node", "ros": ["{prefix}/lib/composition/dlopen_composition", "{prefix}/lib/libtalker_component.dylib", "{prefix}/lib/liblistener_component.dylib"], "jros": ["run", "composition", "dlopen_composition", "jairos.demos.composition:composition::Talker", "jairos.demos.composition:composition::Listener"], "take": {"stderr": 8}}],
+   "until": [{"proc": "node", "pattern": "I heard", "count": 2}]
+  },
+  {
+   "name": "qos_message_lost",
+   "procs": [
+    {"id": "listener", "run": ["quality_of_service_demo_cpp", "message_lost_listener"]},
+    {"id": "talker", "run": ["quality_of_service_demo_cpp", "message_lost_talker", "-s", "64"], "delay": 1.0}
+   ],
+   "until": [{"proc": "listener", "pattern": "I heard an image", "count": 2}],
+   "settle": 0.3
+  },
+  {
+   "name": "lifecycle_demo",
+   "timeout": 150,
+   "procs": [
+    {"id": "talker", "run": ["lifecycle", "lifecycle_talker"], "take": {"stderr": 1}},
+    {"id": "listener", "run": ["lifecycle", "lifecycle_listener"], "take": {"stderr": 2}},
+    {"id": "client", "run": ["lifecycle", "lifecycle_service_client"], "delay": 1.0}
+   ],
+   "until": [{"proc": "client", "exit": true}]
+  },
+  {
+   "name": "turtlesim_services",
+   "env": {"QT_QPA_PLATFORM": "offscreen"},
+   "timeout": 120,
+   "procs": [
+    {"id": "turtlesim", "run": ["turtlesim", "turtlesim_node"]},
+    {"id": "params", "cli": ["param", "list", "/turtlesim"], "delay": 1.5},
+    {"id": "bg", "cli": ["param", "get", "/turtlesim", "background_b"], "after": [{"proc": "params", "exit": true}]},
+    {"id": "spawn", "cli": ["service", "call", "/spawn", "turtlesim/srv/Spawn", "{x: 2.0, y: 3.0, theta: 0.5, name: ''}"], "after": [{"proc": "bg", "exit": true}]},
+    {"id": "spawn_dup", "cli": ["service", "call", "/spawn", "turtlesim/srv/Spawn", "{x: 2.0, y: 3.0, theta: 0.5, name: 'turtle2'}"], "after": [{"proc": "spawn", "exit": true}]},
+    {"id": "teleport", "cli": ["service", "call", "/turtle1/teleport_absolute", "turtlesim/srv/TeleportAbsolute", "{x: 1.0, y: 1.0, theta: 0.0}"], "after": [{"proc": "spawn_dup", "exit": true}]},
+    {"id": "pose", "cli": ["topic", "echo", "--once", "/turtle1/pose", "turtlesim/msg/Pose"], "after": [{"proc": "teleport", "exit": true}]},
+    {"id": "color", "cli": ["topic", "echo", "--once", "/turtle1/color_sensor", "turtlesim/msg/Color"], "after": [{"proc": "pose", "exit": true}]},
+    {"id": "pen_off", "cli": ["service", "call", "/turtle1/set_pen", "turtlesim/srv/SetPen", "{r: 255, g: 0, b: 0, width: 5, 'off': 1}"], "after": [{"proc": "color", "exit": true}]},
+    {"id": "relative", "cli": ["service", "call", "/turtle1/teleport_relative", "turtlesim/srv/TeleportRelative", "{linear: 2.0, angular: 0.0}"], "after": [{"proc": "pen_off", "exit": true}]},
+    {"id": "pose2", "cli": ["topic", "echo", "--once", "/turtle1/pose", "turtlesim/msg/Pose"], "after": [{"proc": "relative", "exit": true}]},
+    {"id": "color2", "cli": ["topic", "echo", "--once", "/turtle1/color_sensor", "turtlesim/msg/Color"], "after": [{"proc": "pose2", "exit": true}]},
+    {"id": "kill", "cli": ["service", "call", "/kill", "turtlesim/srv/Kill", "{name: 'turtle2'}"], "after": [{"proc": "color2", "exit": true}]},
+    {"id": "kill_none", "cli": ["service", "call", "/kill", "turtlesim/srv/Kill", "{name: 'nobody'}"], "after": [{"proc": "kill", "exit": true}]},
+    {"id": "clear", "cli": ["service", "call", "/clear", "std_srvs/srv/Empty"], "after": [{"proc": "kill_none", "exit": true}]},
+    {"id": "reset", "cli": ["service", "call", "/reset", "std_srvs/srv/Empty"], "after": [{"proc": "clear", "exit": true}]},
+    {"id": "pose3", "cli": ["topic", "echo", "--once", "/turtle1/pose", "turtlesim/msg/Pose"], "after": [{"proc": "reset", "exit": true}]},
+    {"id": "topics", "cli": ["topic", "list"], "after": [{"proc": "pose3", "exit": true}]},
+    {"id": "services", "cli": ["service", "list"], "after": [{"proc": "topics", "exit": true}]}
+   ],
+   "until": [{"proc": "services", "exit": true}],
+   "settle": 0.3
+  },
+  {
+   "name": "turtlesim_rotate_absolute",
+   "env": {"QT_QPA_PLATFORM": "offscreen"},
+   "procs": [
+    {"id": "turtlesim", "run": ["turtlesim", "turtlesim_node"]},
+    {"id": "goal", "cli": ["action", "send_goal", "/turtle1/rotate_absolute", "turtlesim/action/RotateAbsolute", "{theta: 1.57}"], "delay": 1.5},
+    {"id": "pose", "cli": ["topic", "echo", "--once", "/turtle1/pose", "turtlesim/msg/Pose"], "after": [{"proc": "goal", "exit": true}]}
+   ],
+   "until": [{"proc": "pose", "exit": true}],
+   "settle": 0.3
+  },
+  {
+   "name": "turtle_tf2_broadcaster",
+   "env": {"QT_QPA_PLATFORM": "offscreen"},
+   "procs": [
+    {"id": "turtlesim", "run": ["turtlesim", "turtlesim_node"]},
+    {"id": "broadcaster", "ros": ["turtle_tf2.py", "turtle_tf2_broadcaster", "--ros-args", "-p", "turtlename:=turtle1"], "jros": ["run", "turtle_tf2_cpp", "turtle_tf2_broadcaster", "--ros-args", "-p", "turtlename:=turtle1"], "delay": 1.0, "take": {"stderr": 0}},
+    {"id": "teleport", "cli": ["service", "call", "/turtle1/teleport_absolute", "turtlesim/srv/TeleportAbsolute", "{x: 4.0, y: 2.0, theta: 1.0}"], "delay": 1.0},
+    {"id": "echo", "run": ["tf2_ros", "tf2_echo", "world", "turtle1"], "after": [{"proc": "teleport", "exit": true}], "delay": 1.0, "take": {"stdout": 10, "stderr": 0}}
+   ],
+   "until": [{"elapsed": 9.0}]
+  },
+  {
+   "name": "turtle_tf2_demo",
+   "env": {"QT_QPA_PLATFORM": "offscreen"},
+   "procs": [
+    {"id": "turtlesim", "run": ["turtlesim", "turtlesim_node"], "take": {"stderr": 3}},
+    {"id": "broadcaster1", "ros": ["turtle_tf2.py", "turtle_tf2_broadcaster", "--ros-args", "-p", "turtlename:=turtle1", "-r", "__node:=broadcaster1"], "jros": ["run", "turtle_tf2_cpp", "turtle_tf2_broadcaster", "--ros-args", "-p", "turtlename:=turtle1", "-r", "__node:=broadcaster1"], "take": {"stderr": 0}},
+    {"id": "broadcaster2", "ros": ["turtle_tf2.py", "turtle_tf2_broadcaster", "--ros-args", "-p", "turtlename:=turtle2", "-r", "__node:=broadcaster2"], "jros": ["run", "turtle_tf2_cpp", "turtle_tf2_broadcaster", "--ros-args", "-p", "turtlename:=turtle2", "-r", "__node:=broadcaster2"], "take": {"stderr": 0}},
+    {"id": "listener", "ros": ["turtle_tf2.py", "turtle_tf2_listener"], "jros": ["run", "turtle_tf2_cpp", "turtle_tf2_listener"], "delay": 2.0, "take": {"stderr": 1}}
+   ],
+   "until": [{"proc": "listener", "pattern": "Successfully spawned"}],
+   "settle": 0.5
+  },
+  {
+   "name": "use_logger_service",
+   "procs": [{"id": "node", "run": ["demo_nodes_cpp", "use_logger_service"]}],
+   "until": [{"proc": "node", "exit": true}]
+  }
+ ]
+}

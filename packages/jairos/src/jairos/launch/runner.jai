@@ -831,12 +831,14 @@ pub class Launcher {
                 continue
             }
             let c = self.client_for(ci.LoadNode, f"{container}/_container/load_node")
-            for spec in s.composables { self.load_one(c, container, spec) }
+            if s.composables.len() > 0 { self.load_one(c, container, s.composables, 0) }
         }
         self.loads = later
     }
 
-    fn load_one(self, c: any, container: str, spec: ComposableSpec) -> void {
+    #: Load `specs[i]`, then the next once it answered: launch_ros loads one node at a time.
+    fn load_one(self, c: any, container: str, specs: list[ComposableSpec], i: int) -> void {
+        let spec = specs[i]
         var params: list[any] = []
         for (k, v) in spec.parameters.items() { params.push(Parameter(k, v).to_parameter_msg()) }
         var extra: list[any] = []
@@ -855,6 +857,9 @@ pub class Launcher {
                 self.say("INFO", "launch_ros.actions.load_composable_nodes", f"Loaded node '{resp.full_node_name}' in container '{container}'")
             } else {
                 self.say("ERROR", "launch_ros.actions.load_composable_nodes", f"Failed to load node '{spec.name}' of type '{spec.plugin}' in container '{container}': {resp.error_message}")
+            }
+            if i + 1 < specs.len() {
+                self.load_one(c, container, specs, i + 1)
             }
         })
     }
@@ -908,7 +913,7 @@ pub class Launcher {
     #: every isolate.
     pub fn begin_shutdown(self, reason: str) -> void {
         if self.shutting_down { return }
-        self.say("INFO", "launch", f"shutting down: {reason}")
+        if reason != "interrupted" { self.say("INFO", "launch", f"shutting down: {reason}") }
         self.emit("shutdown", null, text: reason)
         self.shutting_down = true
         self.shutdown_reason = reason

@@ -98,8 +98,16 @@ pub fn compile_kernel(path: str, name: str) -> dict[str, any] {
         let st = gb.tt(record.get("type", null))
         if st.starts_with("[") {
             let et = st[1:]
-            let stg = if et == "f32" or (et.starts_with("@") and gb.layout(et).comps[0] == "f32") { 4 } else { 5 }
-            params.push(["array", et, stg, if et.starts_with("@") { gb.layout(et).size } else { 1 }])
+            let stg = if et == "f32" or et.starts_with("@") and gb.layout(et).comps[0] == "f32" {
+                4
+            } else {
+                5
+            }
+            params.push(["array", et, stg, if et.starts_with("@") {
+                gb.layout(et).size
+            } else {
+                1
+            }])
         } elif st.starts_with("@") {
             params.push(["agg", st, 0, gb.layout(st).comps.len()])
         } else {
@@ -116,5 +124,13 @@ pub fn compile_kernel(path: str, name: str) -> dict[str, any] {
     let code = lower_unit([c], [true])
     let handle = __prim__.tier_load(code.words)
     let cpu = __prim__.tier_entry(handle, code.entries[0], c.sig, "", written_code(c), _mismatch)
-    return {"params": params, "fmt": fmt, "msl": msl, "entry": entry, "cpu": cpu, "written": written, "sig": c.sig}
+    return {
+        "params": params,
+        "fmt": fmt,
+        "msl": msl,
+        "entry": entry,
+        "cpu": cpu,
+        "written": written,
+        "sig": c.sig,
+    }
 }

@@ -11,6 +11,8 @@ let GPS = "fd24000009010171000040e20100000000003e5b401c850a1805237307005a00b200f
 let STATE = "fd4000000a0101730000401f000000000000f404353f0000000000000000f404353f0ad7233c0ad7a3bc8fc2f53c3e5b401c850a1805237307000100feff0300000000000a00ecffe8039be3"
 let ACTUATORS = "fd5100000b01015d0000e02e00000000000001000000000000000000003f0000803e0000403f0000803f000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000813e34"
 let ARM = "fd2000000c01014c00000000803f00000000000000000000000000000000000000000000000090010101c097"
+let ATTITUDE_TARGET = "fd27000003ffbe520000393000009e067f3fb07eb23d000000000000000000000000000000000000000048e13a3f01010755c8"
+let VELOCITY_TARGET = "fd35000004ffbe540000393000000000000000000000000000000000a04000000000000000000000000000000000000000000000003f00000000c70d0101012232"
 
 fn test_crc_check_value() -> void {
     assert_eq(mav.crc_x25(bytes("123456789")), 0x6F91)
@@ -89,6 +91,37 @@ fn test_hil_state_quaternion_matches_pymavlink() -> void {
 fn test_command_long_matches_pymavlink() -> void {
     let values: list[any] = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 400, 1, 1, 0]
     assert_eq(mav.encode(mav.COMMAND_LONG, values, 12).hex(), ARM)
+}
+
+fn test_set_attitude_target_matches_pymavlink() -> void {
+    let q: list[float] = [0.9961947, 0.0871557, 0.0, 0.0]
+    let values: list[any] = [12345, q, 0.0, 0.0, 0.0, 0.73, 1, 1, 7]
+    assert_eq(mav.encode(mav.SET_ATTITUDE_TARGET, values, 3, 255, 190).hex(), ATTITUDE_TARGET)
+}
+
+fn test_set_position_target_local_ned_matches_pymavlink() -> void {
+    let values: list[any] = [
+        12345,
+        0.0,
+        0.0,
+        0.0,
+        5.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.5,
+        0.0,
+        0b0000110111000111,
+        1,
+        1,
+        1,
+    ]
+    assert_eq(
+        mav.encode(mav.SET_POSITION_TARGET_LOCAL_NED, values, 4, 255, 190).hex(),
+        VELOCITY_TARGET
+    )
 }
 
 fn test_parser_decodes_a_split_stream() -> void {

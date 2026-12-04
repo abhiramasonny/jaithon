@@ -141,7 +141,9 @@ fn read_settings() -> void {
     if text is not null and text.len() > 0 {
         let named = route_named(text)
         if named < 0 {
-            throw ValueError(f"JAITENSOR_ATTN_ROUTE={text} names no route; expected fp32, gemm or flash")
+            throw ValueError(
+                f"JAITENSOR_ATTN_ROUTE={text} names no route; expected fp32, gemm or flash"
+            )
         }
         _forced = named
     }
@@ -276,7 +278,18 @@ pub fn new_shape(
     load_cache()
     let flag = if causal { 1 } else { 0 }
     let key = f"{gpu.device_name()}\tv{epoch()}\t{precision}\t{backward}\t{seq}\t{kv_seq}\t{heads}\t{hd}\t{flag}"
-    let shape = AttentionShape(seq, kv_seq, heads, hd, causal, precision, backward, legal, static_route, key)
+    let shape = AttentionShape(
+        seq,
+        kv_seq,
+        heads,
+        hd,
+        causal,
+        precision,
+        backward,
+        legal,
+        static_route,
+        key
+    )
     let cached = _cache.get(key, null)
     if cached is not null {
         let route = route_named(cached)
@@ -313,7 +326,14 @@ fn filled(shape: list[int], seed: int) -> Tensor {
     return tensor
 }
 
-fn timed(step: fn(int, Tensor, Tensor, Tensor) -> void, route: int, q: Tensor, k: Tensor, v: Tensor, repeats: int) -> float {
+fn timed(
+    step: fn(int, Tensor, Tensor, Tensor) -> void,
+    route: int,
+    q: Tensor,
+    k: Tensor,
+    v: Tensor,
+    repeats: int
+) -> float {
     gpu.synchronize()
     let started = Instant.now()
     for _repeat in 0..repeats { step(route, q, k, v) }
@@ -343,7 +363,9 @@ fn tune(shape: AttentionShape, step: fn(int, Tensor, Tensor, Tensor) -> void) ->
         }
         let warm = Instant.now()
         var first = 0
-        for (index, route) in routes.enumerate() { if route == shape.static_route { first = index } }
+        for (index, route) in routes.enumerate() {
+            if route == shape.static_route { first = index }
+        }
         while alive[first] and warm.elapsed().to_seconds() < TUNE_WARM_SECONDS {
             step(routes[first], q, k, v)
             gpu.synchronize()
@@ -367,18 +389,26 @@ fn tune(shape: AttentionShape, step: fn(int, Tensor, Tensor, Tensor) -> void) ->
                     continue
                 }
                 if _verbose {
-                    print(f"attn tune {shape.seq}x{shape.kv_seq} h{shape.heads} hd{shape.hd} c={shape.causal} r{round} {route_name(routes[index])} {seconds * 1000.0:.4f} ms")
+                    print(
+                        f"attn tune {shape.seq}x{shape.kv_seq} h{shape.heads} hd{shape.hd} c={shape.causal} r{round} {route_name(routes[index])} {seconds * 1000.0:.4f} ms"
+                    )
                 }
-                if best_seen[index] < 0.0 or seconds < best_seen[index] { best_seen[index] = seconds }
+                if best_seen[index] < 0.0 or seconds < best_seen[index] {
+                    best_seen[index] = seconds
+                }
             }
             var fastest = -1.0
             for index in 0..routes.len() {
-                if alive[index] and best_seen[index] >= 0.0 and (fastest < 0.0 or best_seen[index] < fastest) {
+                if alive[index] and
+                    best_seen[index] >= 0.0 and
+                    (fastest < 0.0 or best_seen[index] < fastest) {
                     fastest = best_seen[index]
                 }
             }
             for index in 0..routes.len() {
-                if best_seen[index] < 0.0 or best_seen[index] > fastest * TUNE_ABANDON { alive[index] = false }
+                if best_seen[index] < 0.0 or best_seen[index] > fastest * TUNE_ABANDON {
+                    alive[index] = false
+                }
             }
             if out_of_time { break }
         }
@@ -412,7 +442,9 @@ fn tune(shape: AttentionShape, step: fn(int, Tensor, Tensor, Tensor) -> void) ->
     shape.route = best
     if _verbose {
         let spent = opening.elapsed().to_seconds() * 1000.0
-        print(f"attn tune {shape.seq}x{shape.kv_seq} h{shape.heads} hd{shape.hd} c={shape.causal} chose {route_name(best)} after {spent:.0f} ms, {repeats} repeats a sample")
+        print(
+            f"attn tune {shape.seq}x{shape.kv_seq} h{shape.heads} hd{shape.hd} c={shape.causal} chose {route_name(best)} after {spent:.0f} ms, {repeats} repeats a sample"
+        )
     }
     store(shape.key, best)
 }

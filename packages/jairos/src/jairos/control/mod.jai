@@ -36,11 +36,13 @@ export { GripperActionController, EffortGripperActionController, IMUSensorBroadc
 export { PidController }
 from .spawner import Spawner
 export { Spawner }
-from .joint_limits import JointLimits, SoftJointLimits, JointSaturationLimiter, limits_from_urdf, soft_limits_from_urdf, declare_joint_limits
+from .joint_limits import JointLimits, SoftJointLimits, JointSaturationLimiter, JointLimitsError, limits_from_urdf, soft_limits_from_urdf
+from .joint_limits import declare_joint_limits, apply_interface_limits
 from .transmissions import Transmission, SimpleTransmission, DifferentialTransmission, FourBarLinkageTransmission, TransmissionError, load_transmission
 from .description import TransmissionEndInfo
 
-export { JointLimits, SoftJointLimits, JointSaturationLimiter, limits_from_urdf, soft_limits_from_urdf, declare_joint_limits }
+export { JointLimits, SoftJointLimits, JointSaturationLimiter, JointLimitsError, limits_from_urdf, soft_limits_from_urdf }
+export { declare_joint_limits, apply_interface_limits }
 export { Transmission, SimpleTransmission, DifferentialTransmission, FourBarLinkageTransmission, TransmissionError, load_transmission }
 export { TransmissionEndInfo }
 from .controllers.steering import SteeringKinematics, SteeringController, AckermannSteeringController, BicycleSteeringController
@@ -51,3 +53,7 @@ from .controllers.admittance import AdmittanceController, jacobian, damped_pseud
 export { SteeringKinematics, SteeringController, AckermannSteeringController, BicycleSteeringController }
 export { TricycleSteeringController, BICYCLE_CONFIG, TRICYCLE_CONFIG, ACKERMANN_CONFIG }
 export { MecanumDriveController, MecanumOdometry, AdmittanceController, jacobian, damped_pseudo_inverse }
+from .controllers.tricycle import TricycleController, TractionLimiter, SteeringLimiter, TricycleOdometry
+from .rate_limiter import RateLimiter, RateLimiterError
+
+export { TricycleController, TractionLimiter, SteeringLimiter, TricycleOdometry, RateLimiter, RateLimiterError }

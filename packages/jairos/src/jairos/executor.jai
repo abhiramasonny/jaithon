@@ -78,7 +78,9 @@ pub class SingleThreadedExecutor {
             throw RuntimeError(f"{node.get_fully_qualified_name()} is already in another executor")
         }
         if id(node.rt) != id(self.rt) {
-            throw RuntimeError(f"{node.get_fully_qualified_name()} belongs to another context or isolate; nodes cannot move between isolates")
+            throw RuntimeError(
+                f"{node.get_fully_qualified_name()} belongs to another context or isolate; nodes cannot move between isolates"
+            )
         }
         for n in self.nodes { if id(n) == id(node) { return false } }
         node.executor = self
@@ -99,7 +101,9 @@ pub class SingleThreadedExecutor {
 
     #: Add a callback group that was not added with its node.
     pub fn add_callback_group(self, group: CallbackGroup, node: Node? = null) -> void {
-        if group.executor != null and id(group.executor) != id(self) { throw RuntimeError("the callback group already belongs to an executor") }
+        if group.executor != null and id(group.executor) != id(self) {
+            throw RuntimeError("the callback group already belongs to an executor")
+        }
         group.executor = self
         self.extra.push(group)
         self.built_for = -1
@@ -117,7 +121,10 @@ pub class SingleThreadedExecutor {
         var out: list[CallbackGroup] = []
         for n in self.nodes {
             for g in n.callback_groups() {
-                if g.automatically_add_to_executor_with_node and (g.executor == null or id(g.executor) == id(self)) { out.push(g) }
+                if g.automatically_add_to_executor_with_node and
+                    (g.executor == null or id(g.executor) == id(self)) {
+                    out.push(g)
+                }
             }
         }
         for g in self.extra { out.push(g) }
@@ -181,7 +188,11 @@ pub class SingleThreadedExecutor {
             }
             rt.ready = others
             if ready.len() > 1 {
-                ready = if self.by_arrival { sorted(ready, |s| s.first_arrival()) } else { sorted(ready, |s| self.sub_index[id(s)]) }
+                ready = if self.by_arrival {
+                    sorted(ready, |s| s.first_arrival())
+                } else {
+                    sorted(ready, |s| self.sub_index[id(s)])
+                }
             }
             for s in ready { out.push((KIND_SUB, s)) }
         }
@@ -274,7 +285,11 @@ pub class SingleThreadedExecutor {
                 if until < 0 or end < until { until = end }
             }
             if time.is_manual() {
-                let left = if limit > 0 { max(0, limit - (monotonic_ns() - real_start)) } else { 50_000_000 }
+                let left = if limit > 0 {
+                    max(0, limit - (monotonic_ns() - real_start))
+                } else {
+                    50_000_000
+                }
                 rt.wait(until, min(left, 50_000_000))
             } else {
                 rt.wait(until)
@@ -429,9 +444,17 @@ pub class MultiThreadedExecutor extends SingleThreadedExecutor {
 
     #: Start `entry(context, *args)` in a new isolate. `entry` is a top-level function that builds
     #: its nodes after `ros.init(context: ctx)` and spins them (for example with `ros.run`).
-    pub fn add_isolate(self, entry: any, args: list[any] = [], name: str? = null, priority: Priority = Priority.NORMAL) -> Isolate {
+    pub fn add_isolate(
+        self,
+        entry: any,
+        args: list[any] = [],
+        name: str? = null,
+        priority: Priority = Priority.NORMAL
+    ) -> Isolate {
         if self.num_threads > 0 and self.workers.len() >= self.num_threads {
-            throw RuntimeError(f"MultiThreadedExecutor(num_threads: {self.num_threads}) already started {self.num_threads} isolates")
+            throw RuntimeError(
+                f"MultiThreadedExecutor(num_threads: {self.num_threads}) already started {self.num_threads} isolates"
+            )
         }
         let w = spawn_with(entry, [self.context] + args, name: name, priority: priority)
         self.workers.push(w)
@@ -447,7 +470,9 @@ pub class MultiThreadedExecutor extends SingleThreadedExecutor {
         var out: list[any] = []
         for w in self.workers {
             let (done, value) = w.join_timeout(int(timeout_sec * 1000.0))
-            if not done { throw RuntimeError(f"isolate {w.name} did not stop within {timeout_sec} s") }
+            if not done {
+                throw RuntimeError(f"isolate {w.name} did not stop within {timeout_sec} s")
+            }
             out.push(value)
         }
         return out
@@ -508,12 +533,20 @@ pub class WaitSet {
             for t in self.timers {
                 let n = t.next_call_ns()
                 if n < 0 { continue }
-                let due = if t.clock.clock_type == ClockType.STEADY_TIME { n } else { time.steady_ns() + n - t.clock.now_ns() }
+                let due = if t.clock.clock_type == ClockType.STEADY_TIME {
+                    n
+                } else {
+                    time.steady_ns() + n - t.clock.now_ns()
+                }
                 if until < 0 or due < until { until = due }
             }
             self.rt.wait(until, if limit > 0 { limit } else { 50_000_000 })
             if limit > 0 {
-                let spent = if time.is_manual() { monotonic_ns() - real_start } else { time.steady_ns() - start }
+                let spent = if time.is_manual() {
+                    monotonic_ns() - real_start
+                } else {
+                    time.steady_ns() - start
+                }
                 if spent >= limit { return self.ready() }
             }
             if not self.context.ok() { return self.ready() }
@@ -527,14 +560,23 @@ pub class WaitResult {
     pub let timers: list[Timer]
     pub let guard_conditions: list[GuardCondition]
 
-    pub fn init(self, subscriptions: list[any], timers: list[Timer], guard_conditions: list[GuardCondition]) {
+    pub fn init(
+        self,
+        subscriptions: list[any],
+        timers: list[Timer],
+        guard_conditions: list[GuardCondition]
+    ) {
         self.subscriptions = subscriptions
         self.timers = timers
         self.guard_conditions = guard_conditions
     }
 
     #: Nothing ready (a timeout)?
-    pub fn is_empty(self) -> bool { return self.subscriptions.len() == 0 and self.timers.len() == 0 and self.guard_conditions.len() == 0 }
+    pub fn is_empty(self) -> bool {
+        return self.subscriptions.len() == 0 and
+            self.timers.len() == 0 and
+            self.guard_conditions.len() == 0
+    }
 }
 
 var _global_executor: SingleThreadedExecutor? = null
@@ -553,17 +595,47 @@ fn _executor_for(node: Node, executor: any) -> any {
     return e
 }
 
-#: Spin `node` until the context shuts down (rclpy's `rclpy.spin`).
-pub fn spin(node: Node, executor: any = null) -> void { _executor_for(node, executor).spin() }
+fn _release(node: Node, e: any, borrowed: bool) -> void {
+    if borrowed and node.executor != null and id(node.executor) == id(e) { e.remove_node(node) }
+}
+
+#: Spin `node` until the context shuts down (rclpy's `rclpy.spin`). A node that was in no executor
+#: leaves the global one afterwards, as in rclpy and rclcpp.
+pub fn spin(node: Node, executor: any = null) -> void {
+    let borrowed = executor == null and node.executor == null
+    let e = _executor_for(node, executor)
+    try {
+        e.spin()
+    } finally {
+        _release(node, e, borrowed)
+    }
+}
 
 #: Run one callback of `node` (rclpy's `rclpy.spin_once`).
 pub fn spin_once(node: Node, timeout_sec: any = null, executor: any = null) -> bool {
-    return _executor_for(node, executor).spin_once(timeout_sec)
+    let borrowed = executor == null and node.executor == null
+    let e = _executor_for(node, executor)
+    try {
+        return e.spin_once(timeout_sec)
+    } finally {
+        _release(node, e, borrowed)
+    }
 }
 
 #: Spin `node` until `future` completes (rclpy's `rclpy.spin_until_future_complete`).
-pub fn spin_until_future_complete(node: Node, future: Future, timeout_sec: any = null, executor: any = null) -> bool {
-    return _executor_for(node, executor).spin_until_future_complete(future, timeout_sec)
+pub fn spin_until_future_complete(
+    node: Node,
+    future: Future,
+    timeout_sec: any = null,
+    executor: any = null
+) -> bool {
+    let borrowed = executor == null and node.executor == null
+    let e = _executor_for(node, executor)
+    try {
+        return e.spin_until_future_complete(future, timeout_sec)
+    } finally {
+        _release(node, e, borrowed)
+    }
 }
 
 set_spin_until(spin_until_future_complete)

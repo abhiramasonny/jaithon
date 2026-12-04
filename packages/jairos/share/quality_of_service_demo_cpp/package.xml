@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>quality_of_service_demo_cpp</name>
+  <version>0.33.11</version>
+  <description>jaiROS equivalents of the ROS 2 quality_of_service_demo_cpp executables (ros2/demos jazzy, Apache-2.0, see LICENSE).</description>
+  <maintainer email="noreply@jaithon.dev">jaiROS</maintainer>
+  <license>Apache License 2.0</license>
+  <export>
+    <jairos>
+      <module name="jairos.demos.qos"/>
+      <executable name="deadline" component="jairos.demos.qos" plugin="quality_of_service_demo::Deadline"/>
+      <executable name="lifespan" component="jairos.demos.qos" plugin="quality_of_service_demo::Lifespan"/>
+      <executable name="liveliness" component="jairos.demos.qos" plugin="quality_of_service_demo::Liveliness"/>
+      <executable name="incompatible_qos" component="jairos.demos.qos" plugin="quality_of_service_demo::IncompatibleQos"/>
+      <executable name="qos_overrides_talker" component="jairos.demos.qos" plugin="quality_of_service_demo::QosOverridesTalker"/>
+      <executable name="qos_overrides_listener" component="jairos.demos.qos" plugin="quality_of_service_demo::QosOverridesListener"/>
+      <executable name="message_lost_talker" component="jairos.demos.qos" plugin="quality_of_service_demo::MessageLostTalker"/>
+      <executable name="message_lost_listener" component="jairos.demos.qos" plugin="quality_of_service_demo::MessageLostListener"/>
+    </jairos>
+  </export>
+</package>

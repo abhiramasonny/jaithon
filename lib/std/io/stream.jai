@@ -57,6 +57,12 @@ pub class File: Printable {
         self.closed = false
     }
 
+    #: Whether this stream is a terminal, as `stdin.is_tty()` asks at startup.
+    pub fn is_tty(self) -> bool {
+        if self.closed { return false }
+        return __prim__.os_isatty(self.handle)
+    }
+
     #: Read the rest of the stream and decode it as UTF-8.
     pub fn read(self) -> str { return _decode(self.read_bytes()) }
 

@@ -324,6 +324,35 @@ fn _tag_search(
     _tag_search(e, slot, lows, goes, middle, past, entries, misses, span)
 }
 
+fn _is_module_constant(node: Node?) -> bool {
+    return node != null and node.kind == NodeKind.Member
+}
+
+#: A range whose bound is another module's constant, which has no value to
+#: bake in: compare the subject with each bound as the source would.
+fn _test_bounds(
+    e: Emitter,
+    pattern: Node,
+    low: Node?,
+    high: Node?,
+    slot: int,
+    misses: list[int]
+) -> void {
+    let span = pattern.span
+    if low != null {
+        e._get_local(slot, span)
+        _expr(e, low)
+        e._op(Op.Ge, span)
+        misses.push(e._emit_jump(Op.JumpIfFalse, span))
+    }
+    if high != null {
+        e._get_local(slot, span)
+        _expr(e, high)
+        e._op(if pattern.flag("inclusive") { Op.Le } else { Op.Lt }, span)
+        misses.push(e._emit_jump(Op.JumpIfFalse, span))
+    }
+}
+
 pub fn _pattern_in_slot(e: Emitter, pattern: Node?, slot: int, misses: list[int]) -> void {
     if pattern == null { return }
     let span = pattern.span
@@ -344,17 +373,31 @@ pub fn _pattern_in_slot(e: Emitter, pattern: Node?, slot: int, misses: list[int]
         e._get_local(slot, span)
         e._store_symbol(symbol, pattern.opt_text("name") ?? "_", span, symbol == null)
     } elif kind == NodeKind.PatLiteral {
-        e._get_local(slot, span)
-        e._chunk().write_op(Op.MatchConstPop, span)
-        e._chunk().write_u24(e._literal_constant(pattern.child("value")))
-        misses.push(e._reserve_jump())
+        let value = pattern.child("value")
+        if value != null and value.kind == NodeKind.Member {
+            e._get_local(slot, span)
+            _expr(e, value)
+            e._op(Op.Eq, span)
+            misses.push(e._emit_jump(Op.JumpIfFalse, span))
+        } else {
+            e._get_local(slot, span)
+            e._chunk().write_op(Op.MatchConstPop, span)
+            e._chunk().write_u24(e._literal_constant(value))
+            misses.push(e._reserve_jump())
+        }
     } elif kind == NodeKind.PatRange {
-        e._get_local(slot, span)
-        e._chunk().write_op(Op.MatchRangePop, span)
-        e._chunk().write_u24(e._literal_constant(pattern.child("lo")))
-        e._chunk().write_u24(e._literal_constant(pattern.child("hi")))
-        e._chunk().write_byte(if pattern.flag("inclusive") { 1 } else { 0 })
-        misses.push(e._reserve_jump())
+        let low = pattern.child("lo")
+        let high = pattern.child("hi")
+        if _is_module_constant(low) or _is_module_constant(high) {
+            _test_bounds(e, pattern, low, high, slot, misses)
+        } else {
+            e._get_local(slot, span)
+            e._chunk().write_op(Op.MatchRangePop, span)
+            e._chunk().write_u24(e._literal_constant(low))
+            e._chunk().write_u24(e._literal_constant(high))
+            e._chunk().write_byte(if pattern.flag("inclusive") { 1 } else { 0 })
+            misses.push(e._reserve_jump())
+        }
     } elif kind == NodeKind.PatOr {
         _test_or(e, pattern, slot, misses)
     } elif kind == NodeKind.PatTuple or kind == NodeKind.PatList {

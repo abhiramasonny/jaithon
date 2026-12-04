@@ -59,6 +59,9 @@ pub fn set_logger_level(name: str, level: Severity) -> void {
     }
 }
 
+#: The level set on `name` itself (`UNSET` when it has none), as rcutils reports it.
+pub fn get_logger_level(name: str) -> Severity { return _levels.get(name) ?? Severity.UNSET }
+
 #: The level that applies to `name`: its own, else the nearest dotted ancestor's, else the default.
 pub fn get_effective_level(name: str) -> Severity {
     var n = name
@@ -122,7 +125,16 @@ fn _two(n: int, width: int) -> str {
 
 #: Render one console line with `format` (rcutils tokens: severity, name, message, time,
 #: time_as_nanoseconds, date_time_with_ms, file_name, function_name, line_number).
-pub fn format_line(format: str, severity: Severity, name: str, message: str, stamp_ns: int, file: str, function: str, line: int) -> str {
+pub fn format_line(
+    format: str,
+    severity: Severity,
+    name: str,
+    message: str,
+    stamp_ns: int,
+    file: str,
+    function: str,
+    line: int
+) -> str {
     let secs = stamp_ns // 1_000_000_000
     let frac = stamp_ns - secs * 1_000_000_000
     var out = format
@@ -132,7 +144,10 @@ pub fn format_line(format: str, severity: Severity, name: str, message: str, sta
     out = out.replace("{time_as_nanoseconds}", str(stamp_ns))
     if out.contains("{date_time_with_ms}") {
         let day = secs % 86400
-        out = out.replace("{date_time_with_ms}", f"{_two(day // 3600, 2)}:{_two(day % 3600 // 60, 2)}:{_two(day % 60, 2)}.{_two(frac // 1_000_000, 3)}")
+        out = out.replace(
+            "{date_time_with_ms}",
+            f"{_two(day // 3600, 2)}:{_two(day % 3600 // 60, 2)}:{_two(day % 60, 2)}.{_two(frac // 1_000_000, 3)}"
+        )
     }
     out = out.replace("{file_name}", file)
     out = out.replace("{function_name}", function)
@@ -154,7 +169,9 @@ pub fn emit(severity: Severity, name: str, message: str) -> void {
     if _stdout_enabled {
         let format = env("RCUTILS_CONSOLE_OUTPUT_FORMAT") ?? DEFAULT_FORMAT
         var text = format_line(format, severity, name, message, stamp, file, function, line)
-        if _colorize() and _COLORS[severity.ordinal()] != "" { text = _COLORS[severity.ordinal()] + text + "\u{1b}[0m" }
+        if _colorize() and _COLORS[severity.ordinal()] != "" {
+            text = _COLORS[severity.ordinal()] + text + "\u{1b}[0m"
+        }
         if _sink != null {
             _sink(severity, name, text)
         } elif env("RCUTILS_LOGGING_USE_STDOUT") == "1" {
@@ -162,7 +179,10 @@ pub fn emit(severity: Severity, name: str, message: str) -> void {
             if env("RCUTILS_LOGGING_BUFFERED_STREAM") != "1" { stdout.flush() }
         } else {
             stderr.write(text + "\n")
-            if env("RCUTILS_LOGGING_BUFFERED_STREAM") == "0" or env("RCUTILS_LOGGING_BUFFERED_STREAM") == null { stderr.flush() }
+            if env("RCUTILS_LOGGING_BUFFERED_STREAM") == "0" or
+                env("RCUTILS_LOGGING_BUFFERED_STREAM") == null {
+                stderr.flush()
+            }
         }
     }
     let hook = _rosout_for(name)
@@ -220,7 +240,9 @@ pub class Logger {
             if skip_first and state[0] == 1 { return false }
             if throttle_duration_sec > 0.0 {
                 let now = monotonic_ns()
-                if state[1] != 0 and now - state[1] < int(throttle_duration_sec * 1e9) { return false }
+                if state[1] != 0 and now - state[1] < int(throttle_duration_sec * 1e9) {
+                    return false
+                }
                 state[1] = now
             }
         }
@@ -229,32 +251,74 @@ pub class Logger {
     }
 
     #: Log at DEBUG (see `log` for the options).
-    pub fn debug(self, message: any, once: bool = false, skip_first: bool = false, throttle_duration_sec: float = 0.0, condition: bool = true) -> bool {
+    pub fn debug(
+        self,
+        message: any,
+        once: bool = false,
+        skip_first: bool = false,
+        throttle_duration_sec: float = 0.0,
+        condition: bool = true
+    ) -> bool {
         return self.log(message, Severity.DEBUG, once, skip_first, throttle_duration_sec, condition)
     }
 
     #: Log at INFO.
-    pub fn info(self, message: any, once: bool = false, skip_first: bool = false, throttle_duration_sec: float = 0.0, condition: bool = true) -> bool {
+    pub fn info(
+        self,
+        message: any,
+        once: bool = false,
+        skip_first: bool = false,
+        throttle_duration_sec: float = 0.0,
+        condition: bool = true
+    ) -> bool {
         return self.log(message, Severity.INFO, once, skip_first, throttle_duration_sec, condition)
     }
 
     #: Log at WARN.
-    pub fn warn(self, message: any, once: bool = false, skip_first: bool = false, throttle_duration_sec: float = 0.0, condition: bool = true) -> bool {
+    pub fn warn(
+        self,
+        message: any,
+        once: bool = false,
+        skip_first: bool = false,
+        throttle_duration_sec: float = 0.0,
+        condition: bool = true
+    ) -> bool {
         return self.log(message, Severity.WARN, once, skip_first, throttle_duration_sec, condition)
     }
 
     #: rclpy's alias of `warn`.
-    pub fn warning(self, message: any, once: bool = false, skip_first: bool = false, throttle_duration_sec: float = 0.0, condition: bool = true) -> bool {
+    pub fn warning(
+        self,
+        message: any,
+        once: bool = false,
+        skip_first: bool = false,
+        throttle_duration_sec: float = 0.0,
+        condition: bool = true
+    ) -> bool {
         return self.log(message, Severity.WARN, once, skip_first, throttle_duration_sec, condition)
     }
 
     #: Log at ERROR.
-    pub fn error(self, message: any, once: bool = false, skip_first: bool = false, throttle_duration_sec: float = 0.0, condition: bool = true) -> bool {
+    pub fn error(
+        self,
+        message: any,
+        once: bool = false,
+        skip_first: bool = false,
+        throttle_duration_sec: float = 0.0,
+        condition: bool = true
+    ) -> bool {
         return self.log(message, Severity.ERROR, once, skip_first, throttle_duration_sec, condition)
     }
 
     #: Log at FATAL.
-    pub fn fatal(self, message: any, once: bool = false, skip_first: bool = false, throttle_duration_sec: float = 0.0, condition: bool = true) -> bool {
+    pub fn fatal(
+        self,
+        message: any,
+        once: bool = false,
+        skip_first: bool = false,
+        throttle_duration_sec: float = 0.0,
+        condition: bool = true
+    ) -> bool {
         return self.log(message, Severity.FATAL, once, skip_first, throttle_duration_sec, condition)
     }
 }

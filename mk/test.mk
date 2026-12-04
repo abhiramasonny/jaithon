@@ -9,6 +9,7 @@ test: $(GATES) check $(TARGET) $(UNIT_BINS)
 	@for bin in $(UNIT_RUN); do $$bin || exit 1; done
 	@./scripts/run_tests.sh
 	@./scripts/bench/bench_smoke.sh
+	@$(MAKE) --no-print-directory fmt-check
 	@$(MAKE) --no-print-directory fmt-roundtrip
 	@$(MAKE) --no-print-directory gc-stress-test
 
@@ -36,13 +37,13 @@ gc-incremental-test: $(TARGET)
 	@JAITHON_GC_INCREMENTAL_STRESS=1 JAITHON=$(GC_INC_BIN) ./scripts/run_tests.sh
 
 check: package-check $(TARGET)
-	@./$(TARGET) check lib tests/lang tests/stdlib tests/checker tests/bench examples packages
+	@./$(TARGET) check lib tests/lang tests/stdlib tests/checker tests/bench tests/baremetal examples tools packages
 
 fmt: $(TARGET)
-	@./$(TARGET) fmt lib tests examples packages
+	@./$(TARGET) fmt lib tests examples tools packages
 
 fmt-check: $(TARGET)
-	@./$(TARGET) fmt --check lib tests examples packages
+	@./$(TARGET) fmt --check lib tests examples tools packages
 
 fmt-roundtrip: $(TARGET)
 	@JAITHON_PATH=$(CURDIR)/lib ./$(TARGET) run scripts/gate/fmt_roundtrip.jai

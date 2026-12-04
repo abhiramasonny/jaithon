@@ -13,6 +13,30 @@
       <executable name="listener_best_effort" component="jairos.demos.nodes" plugin="demo_nodes_cpp::ListenerBestEffort"/>
       <executable name="add_two_ints_server" component="jairos.demos.nodes" plugin="demo_nodes_cpp::AddTwoIntsServer"/>
       <executable name="add_two_ints_client" component="jairos.demos.nodes" plugin="demo_nodes_cpp::AddTwoIntsClient"/>
+      <module name="jairos.demos.params"/>
+      <executable name="even_parameters_node" component="jairos.demos.params" plugin="demo_nodes_cpp::EvenParameterNode"/>
+      <executable name="list_parameters" component="jairos.demos.params" plugin="demo_nodes_cpp::ListParameters"/>
+      <executable name="list_parameters_async" component="jairos.demos.params" plugin="demo_nodes_cpp::ListParametersAsync"/>
+      <executable name="set_and_get_parameters" component="jairos.demos.params" plugin="demo_nodes_cpp::SetAndGetParameters"/>
+      <executable name="set_and_get_parameters_async" component="jairos.demos.params" plugin="demo_nodes_cpp::SetAndGetParametersAsync"/>
+      <executable name="parameter_events" component="jairos.demos.params" plugin="demo_nodes_cpp::ParameterEvents"/>
+      <executable name="parameter_events_async" component="jairos.demos.params" plugin="demo_nodes_cpp::ParameterEventsAsync"/>
+      <executable name="parameter_event_handler" component="jairos.demos.params" plugin="demo_nodes_cpp::ParameterEventHandler"/>
+      <executable name="set_parameters_callback" component="jairos.demos.params" plugin="demo_nodes_cpp::SetParametersCallback"/>
+      <executable name="parameter_blackboard" component="jairos.demos.params" plugin="demo_nodes_cpp::ParameterBlackboard"/>
+      <module name="jairos.demos.topics"/>
+      <executable name="add_two_ints_client_async" component="jairos.demos.topics" plugin="demo_nodes_cpp::AddTwoIntsClientAsync"/>
+      <executable name="one_off_timer" component="jairos.demos.topics" plugin="demo_nodes_cpp::OneOffTimerNode"/>
+      <executable name="reuse_timer" component="jairos.demos.topics" plugin="demo_nodes_cpp::ReuseTimerNode"/>
+      <executable name="content_filtering_publisher" component="jairos.demos.topics" plugin="demo_nodes_cpp::ContentFilteringPublisher"/>
+      <executable name="content_filtering_subscriber" component="jairos.demos.topics" plugin="demo_nodes_cpp::ContentFilteringSubscriber"/>
+      <executable name="talker_serialized_message" component="jairos.demos.topics" plugin="demo_nodes_cpp::SerializedMessageTalker"/>
+      <executable name="listener_serialized_message" component="jairos.demos.topics" plugin="demo_nodes_cpp::SerializedMessageListener"/>
+      <executable name="talker_loaned_message" component="jairos.demos.topics" plugin="demo_nodes_cpp::LoanedMessageTalker"/>
+      <executable name="matched_event_detect" component="jairos.demos.topics" plugin="demo_nodes_cpp::MatchedEventDetect"/>
+      <executable name="use_logger_service" component="jairos.demos.topics" plugin="demo_nodes_cpp::UseLoggerService"/>
+      <executable name="introspection_service" component="jairos.demos.topics" plugin="demo_nodes_cpp::IntrospectionServiceNode"/>
+      <executable name="introspection_client" component="jairos.demos.topics" plugin="demo_nodes_cpp::IntrospectionClientNode"/>
     </jairos>
   </export>
 </package>

@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>intra_process_demo</name>
+  <version>0.33.11</version>
+  <description>jaiROS equivalents of the camera-free ROS 2 intra_process_demo executables (ros2/demos jazzy, Apache-2.0, see LICENSE).</description>
+  <maintainer email="noreply@jaithon.dev">jaiROS</maintainer>
+  <license>Apache License 2.0</license>
+  <export>
+    <jairos>
+      <module name="jairos.demos.intra_process"/>
+      <executable name="two_node_pipeline" component="jairos.demos.intra_process" plugin="intra_process_demo::TwoNodePipeline"/>
+      <executable name="cyclic_pipeline" component="jairos.demos.intra_process" plugin="intra_process_demo::CyclicPipeline"/>
+      <module name="jairos.demos.image_pipeline"/>
+      <executable name="camera_node" component="jairos.demos.image_pipeline" plugin="intra_process_demo::CameraNode"/>
+      <executable name="watermark_node" component="jairos.demos.image_pipeline" plugin="intra_process_demo::WatermarkNode"/>
+      <executable name="image_view_node" component="jairos.demos.image_pipeline" plugin="intra_process_demo::ImageViewNode"/>
+      <executable name="image_pipeline_all_in_one" component="jairos.demos.image_pipeline" plugin="intra_process_demo::ImagePipelineAllInOne"/>
+      <executable name="image_pipeline_with_two_image_view" component="jairos.demos.image_pipeline" plugin="intra_process_demo::ImagePipelineTwoViews"/>
+    </jairos>
+  </export>
+</package>

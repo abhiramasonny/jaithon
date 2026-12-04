@@ -1,0 +1,1 @@
+<mujoco><asset><hfield name="h" file="grey16.png" size="0.8 0.6 0.15 0.05"/></asset><worldbody><geom type="hfield" hfield="h"/></worldbody></mujoco>

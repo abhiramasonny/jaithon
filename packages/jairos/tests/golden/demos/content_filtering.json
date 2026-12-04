@@ -1,0 +1,24 @@
+{
+ "scenario": "content_filtering",
+ "procs": {
+  "subscriber": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [content_filtering_subscriber]: subscribed to topic \"/temperature\" with content filter options \"data < %0 OR data > %1, {-30.000000, 100.000000}\"",
+    "[INFO] [T] [content_filtering_subscriber]: I receive an emergency temperature data: [-100.000000]",
+    "[INFO] [T] [content_filtering_subscriber]: I receive an emergency temperature data: [-90.000000]",
+    "[INFO] [T] [content_filtering_subscriber]: I receive an emergency temperature data: [-80.000000]"
+   ],
+   "exit": null
+  },
+  "publisher": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [content_filtering_publisher]: Publishing: '-100.000000'",
+    "[INFO] [T] [content_filtering_publisher]: Publishing: '-90.000000'",
+    "[INFO] [T] [content_filtering_publisher]: Publishing: '-80.000000'"
+   ],
+   "exit": null
+  }
+ }
+}

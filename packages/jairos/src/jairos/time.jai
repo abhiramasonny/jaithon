@@ -10,7 +10,12 @@ const NS: int = 1_000_000_000
 pub enum ClockType { UNINITIALIZED, ROS_TIME, SYSTEM_TIME, STEADY_TIME }
 
 #: What a time jump changed: whether ROS time switched source.
-pub enum ClockChange { ROS_TIME_NO_CHANGE, ROS_TIME_ACTIVATED, ROS_TIME_DEACTIVATED, SYSTEM_TIME_NO_CHANGE }
+pub enum ClockChange {
+    ROS_TIME_NO_CHANGE,
+    ROS_TIME_ACTIVATED,
+    ROS_TIME_DEACTIVATED,
+    SYSTEM_TIME_NO_CHANGE,
+}
 
 #: Raised when times of different clock types meet in arithmetic or comparison.
 pub class ClockMismatchError extends TypeError {
@@ -41,7 +46,9 @@ pub class Duration {
     pub static fn of(value: any) -> Duration { return Duration(nanoseconds: _to_ns(value)) }
 
     #: Read a `builtin_interfaces/Duration`.
-    pub static fn from_msg(msg: any) -> Duration { return Duration(nanoseconds: msg.sec * NS + msg.nanosec) }
+    pub static fn from_msg(msg: any) -> Duration {
+        return Duration(nanoseconds: msg.sec * NS + msg.nanosec)
+    }
 
     #: The span in seconds.
     pub fn seconds(self) -> float { return float(self.nanoseconds) / 1e9 }
@@ -55,17 +62,27 @@ pub class Duration {
     #: True for the zero duration, which QoS reads as infinite.
     pub fn is_zero(self) -> bool { return self.nanoseconds == 0 }
 
-    fn __add__(self, other: Duration) -> Duration { return Duration(nanoseconds: self.nanoseconds + other.nanoseconds) }
+    fn __add__(self, other: Duration) -> Duration {
+        return Duration(nanoseconds: self.nanoseconds + other.nanoseconds)
+    }
 
-    fn __sub__(self, other: Duration) -> Duration { return Duration(nanoseconds: self.nanoseconds - other.nanoseconds) }
+    fn __sub__(self, other: Duration) -> Duration {
+        return Duration(nanoseconds: self.nanoseconds - other.nanoseconds)
+    }
 
-    fn __mul__(self, factor: any) -> Duration { return Duration(nanoseconds: int(float(self.nanoseconds) * float(factor))) }
+    fn __mul__(self, factor: any) -> Duration {
+        return Duration(nanoseconds: int(float(self.nanoseconds) * float(factor)))
+    }
 
-    fn __div__(self, factor: any) -> Duration { return Duration(nanoseconds: int(float(self.nanoseconds) / float(factor))) }
+    fn __div__(self, factor: any) -> Duration {
+        return Duration(nanoseconds: int(float(self.nanoseconds) / float(factor)))
+    }
 
     fn __neg__(self) -> Duration { return Duration(nanoseconds: -self.nanoseconds) }
 
-    fn __eq__(self, other: any) -> bool { return other is Duration and other.nanoseconds == self.nanoseconds }
+    fn __eq__(self, other: any) -> bool {
+        return other is Duration and other.nanoseconds == self.nanoseconds
+    }
 
     fn __lt__(self, other: Duration) -> bool { return self.nanoseconds < other.nanoseconds }
 
@@ -86,7 +103,12 @@ pub class Time {
     pub let clock_type: ClockType
 
     #: `Time(seconds: 3, nanoseconds: 5, clock_type: ClockType.ROS_TIME)`.
-    pub fn init(self, seconds: int = 0, nanoseconds: int = 0, clock_type: ClockType = ClockType.SYSTEM_TIME) {
+    pub fn init(
+        self,
+        seconds: int = 0,
+        nanoseconds: int = 0,
+        clock_type: ClockType = ClockType.SYSTEM_TIME
+    ) {
         if seconds * NS + nanoseconds < 0 { throw ValueError("Time cannot be negative") }
         self.nanoseconds = seconds * NS + nanoseconds
         self.clock_type = clock_type
@@ -114,7 +136,9 @@ pub class Time {
 
     fn _same(self, other: Time) -> void {
         if other.clock_type != self.clock_type {
-            throw ClockMismatchError(f"cannot combine times of different clocks: {self.clock_type} and {other.clock_type}")
+            throw ClockMismatchError(
+                f"cannot combine times of different clocks: {self.clock_type} and {other.clock_type}"
+            )
         }
     }
 
@@ -123,13 +147,18 @@ pub class Time {
     }
 
     fn __sub__(self, other: any) -> any {
-        if other is Duration { return Time(nanoseconds: self.nanoseconds - other.nanoseconds, clock_type: self.clock_type) }
+        if other is Duration {
+            return Time(
+                nanoseconds: self.nanoseconds - other.nanoseconds,
+                clock_type: self.clock_type
+            )
+        }
         self._same(other)
         return Duration(nanoseconds: self.nanoseconds - other.nanoseconds)
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Time) { return false }
+        if not other is Time { return false }
         self._same(other)
         return other.nanoseconds == self.nanoseconds
     }
@@ -146,7 +175,9 @@ pub class Time {
 
     fn __hash__(self) -> int { return hash(self.nanoseconds) }
 
-    fn __repr__(self) -> str { return f"Time(nanoseconds={self.nanoseconds}, clock_type={self.clock_type})" }
+    fn __repr__(self) -> str {
+        return f"Time(nanoseconds={self.nanoseconds}, clock_type={self.clock_type})"
+    }
 }
 
 #: The source every clock and executor reads: the real clocks, or a manual time that only moves
@@ -159,7 +190,9 @@ pub class TimeSource {
     pub fn init(self, manual: Atomic? = null) { self.manual = manual }
 
     #: A manual source starting at `start_ns`; steady and system time both read it.
-    pub static fn manual_at(start_ns: int = 1_000_000_000) -> TimeSource { return TimeSource(Atomic(start_ns)) }
+    pub static fn manual_at(start_ns: int = 1_000_000_000) -> TimeSource {
+        return TimeSource(Atomic(start_ns))
+    }
 
     #: True when time only moves through `advance` and `set`.
     pub fn is_manual(self) -> bool { return self.manual != null }
@@ -256,7 +289,9 @@ pub class Clock {
     }
 
     #: The current time on this clock.
-    pub fn now(self) -> Time { return Time(nanoseconds: self.now_ns(), clock_type: self.clock_type) }
+    pub fn now(self) -> Time {
+        return Time(nanoseconds: self.now_ns(), clock_type: self.clock_type)
+    }
 
     #: The current time in nanoseconds.
     pub fn now_ns(self) -> int {
@@ -269,7 +304,12 @@ pub class Clock {
     pub fn ros_time_is_active(self) -> bool { return self.override_active }
 
     #: Register `pre_jump()` and `post_jump(TimeJump)` for jumps that pass `threshold`.
-    pub fn add_jump_callback(self, threshold: JumpThreshold, pre: any = null, post: any = null) -> JumpHandle {
+    pub fn add_jump_callback(
+        self,
+        threshold: JumpThreshold,
+        pre: any = null,
+        post: any = null
+    ) -> JumpHandle {
         if self.clock_type != ClockType.ROS_TIME and self.clock_type != ClockType.SYSTEM_TIME {
             throw ValueError("jump callbacks need a ROS or system clock")
         }
@@ -306,10 +346,16 @@ pub class Clock {
 
     #: Turn the override on (`true`) or off; fires clock-change jump callbacks.
     pub fn set_ros_time_override_enabled(self, enabled: bool) -> void {
-        if self.clock_type != ClockType.ROS_TIME { throw ValueError("only a ROS clock takes an override") }
+        if self.clock_type != ClockType.ROS_TIME {
+            throw ValueError("only a ROS clock takes an override")
+        }
         if enabled == self.override_active { return }
         let before = self.now_ns()
-        let change = if enabled { ClockChange.ROS_TIME_ACTIVATED } else { ClockChange.ROS_TIME_DEACTIVATED }
+        let change = if enabled {
+            ClockChange.ROS_TIME_ACTIVATED
+        } else {
+            ClockChange.ROS_TIME_DEACTIVATED
+        }
         let after = if enabled { self.override_ns } else { self.source.system_ns() }
         let chosen = self._pre_jump(change, after - before)
         self.override_active = enabled
@@ -318,7 +364,9 @@ pub class Clock {
 
     #: Set the override time; fires jump callbacks when the override is active.
     pub fn set_ros_time_override(self, ns: int) -> void {
-        if self.clock_type != ClockType.ROS_TIME { throw ValueError("only a ROS clock takes an override") }
+        if self.clock_type != ClockType.ROS_TIME {
+            throw ValueError("only a ROS clock takes an override")
+        }
         if not self.override_active {
             self.override_ns = ns
             return
@@ -338,7 +386,8 @@ pub class Clock {
             if cancel != null and cancel() { return false }
             let now = self.now_ns()
             if now >= target { return true }
-            if self.clock_type == ClockType.ROS_TIME and self.override_active or self.source.is_manual() {
+            if self.clock_type == ClockType.ROS_TIME and self.override_active or
+                self.source.is_manual() {
                 sleep_until_ns(monotonic_ns() + 1_000_000)
             } else {
                 let step = min(target - now, 50_000_000)
@@ -349,7 +398,9 @@ pub class Clock {
     }
 
     #: Sleep for `d` (a Duration or seconds) on this clock.
-    pub fn sleep_for(self, d: any, cancel: any = null) -> bool { return self.sleep_until(self.now_ns() + _to_ns(d), cancel) }
+    pub fn sleep_for(self, d: any, cancel: any = null) -> bool {
+        return self.sleep_until(self.now_ns() + _to_ns(d), cancel)
+    }
 }
 
 #: A loop rate on a clock: `sleep()` waits for the next period boundary and skips missed ones.

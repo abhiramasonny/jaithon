@@ -178,16 +178,7 @@ pub class Camera extends Sensor {
         self.want_depth = depth
         self.want_segmentation = segmentation
         self.sensor = if is_available() {
-            CameraSensor(
-                intrinsics,
-                rgb: rgb,
-                depth: depth,
-                segmentation: segmentation,
-                near: near,
-                far: far,
-                mode: mode,
-                spp: spp
-            )
+            CameraSensor(intrinsics, rgb: rgb, depth: depth, segmentation: segmentation, near: near, far: far, mode: mode, spp: spp)
         } else {
             null
         }

@@ -6,7 +6,7 @@ from ..time import Time, Duration
 from .description import HardwareInfo, InterfaceInfo, parse_control_resources_from_urdf
 from .hardware import HardwareComponent, InterfaceDescription, ReturnType, make_hardware, state_label
 from .hardware import UNKNOWN, UNCONFIGURED, INACTIVE, ACTIVE, FINALIZED
-from .joint_limits import JointSaturationLimiter, limits_from_urdf, soft_limits_from_urdf
+from .joint_limits import JointSaturationLimiter, SoftJointLimits, limits_from_urdf, soft_limits_from_urdf, apply_interface_limits
 from ..urdf.parser import parse as parse_urdf
 from ..urdf.model import Robot
 
@@ -148,30 +148,27 @@ pub class ResourceManager {
                 let uj = robot.joint(j.name)
                 if uj == null { continue }
                 let joint = uj ?? (throw ResourceError(j.name))
-                let limits = limits_from_urdf(joint)
-                for c in j.command_interfaces {
-                    let lo = if c.min != "" { c.min.to_float() ?? -1e308 } else { -1e308 }
-                    let hi = if c.max != "" { c.max.to_float() ?? 1e308 } else { 1e308 }
-                    if c.min != "" or c.max != "" { limits.restrict(c.name, lo, hi) }
+                let limits = apply_interface_limits(j, limits_from_urdf(joint))
+                let soft = soft_limits_from_urdf(joint)
+                if soft != null and limits.has_position_limits {
+                    let s = soft ?? SoftJointLimits()
+                    s.min_position = max(s.min_position, limits.min_position)
+                    s.max_position = min(s.max_position, limits.max_position)
                 }
                 let n = j.name
-                let slots = [
-                    self.state_slots.get(n + "/position") ?? -1,
-                    self.state_slots.get(n + "/velocity") ?? -1,
-                    self.command_slots.get(n + "/position") ?? -1,
-                    self.command_slots.get(n + "/velocity") ?? -1,
-                    self.command_slots.get(n + "/effort") ?? -1,
-                    self.command_slots.get(n + "/acceleration") ?? -1,
-                ]
-                self.limiter.add_joint(n, limits, soft_limits_from_urdf(joint), slots)
+                let kinds = ["position", "velocity", "effort", "acceleration", "jerk"]
+                let slots = kinds.map(|k| self.state_slots.get(n + "/" + k) ?? -1) +
+                    kinds.map(|k| self.command_slots.get(n + "/" + k) ?? -1)
+                self.limiter.add_joint(n, limits, soft, slots)
             }
         }
     }
 
-    #: Clamp every joint command to its limits (URDF limits, command interface `min`/`max` and soft limits)
-    #: for a cycle of `period`; the controller manager calls this before `write` when `enforce_command_limits` is set.
+    #: Limit every claimed joint command (URDF limits, command interface `min`/`max` and soft limits)
+    #: for a cycle of `period`, as Jazzy's resource manager does after the controllers update; throws
+    #: `JointLimitsError` when an actual position is out of bounds.
     pub fn enforce_command_limits(self, period: Duration) -> int {
-        return self.limiter.enforce(self.values, float(period.nanoseconds) / 1e9)
+        return self.limiter.enforce(self.values, float(period.nanoseconds) / 1e9, self.claimed)
     }
 
     fn add_state(self, owner: str, name: str, info: InterfaceInfo) -> void {

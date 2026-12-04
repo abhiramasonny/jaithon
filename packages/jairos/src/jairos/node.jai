@@ -14,6 +14,7 @@ from .service import Service, Client, service_of_topic, service_type_of
 from .params import Parameter, ParameterType, ParameterDescriptor, SetParametersResult, ParameterStore, ParameterCallbackHandle
 from .params import load_params_file, overrides_for, dump_params
 from .param_services import ParameterService, TypeDescriptionService, LoggerService
+from .qos_overrides import QosOverridingOptions, declare_qos_overrides
 from .registry import lookup
 from .topic_stats import TopicStatisticsOptions, TopicStatisticsState, SubscriptionStatistics
 from jairos.msg.rcl_interfaces import Log, ParameterEvent, ListParametersResult
@@ -196,7 +197,11 @@ pub class Node {
         self.name = new_name
         self.ns = new_ns
         self.rules = rules
-        let logger_name = if new_ns == "/" { new_name } else { new_ns.slice(1, new_ns.len()).replace("/", ".") + "." + new_name }
+        let logger_name = if new_ns == "/" {
+            new_name
+        } else {
+            new_ns.slice(1, new_ns.len()).replace("/", ".") + "." + new_name
+        }
         self.logger = Logger(logger_name)
         self.clock = Clock(clock_type, ctx.domain.time)
         self.default_group = CallbackGroup()
@@ -218,15 +223,19 @@ pub class Node {
         for args in sources {
             _file_overrides(args, fqn, overrides)
             for p in args.params {
-                if p[0] == null or p[0] == name or p[0] == new_name or p[0] == fqn { overrides[p[1]] = p[2] }
+                if p[0] == null or p[0] == name or p[0] == new_name or p[0] == fqn {
+                    overrides[p[1]] = p[2]
+                }
             }
         }
         for (k, v) in extra_overrides.items() { overrides[k] = v }
         self.parameters = ParameterStore(fqn, overrides, allow_undeclared_parameters)
         let g = ctx.domain.snapshot()
         for n in g["nodes"].values() {
-            if n["name"] == new_name and n["ns"] == new_ns {
-                self.logger.warn(f"a node named {fqn} already exists in this process; names should be unique")
+            if n["name"] == new_name and n["ns"] == new_ns and not (n.get("remote") ?? false) {
+                self.logger.warn(
+                    f"a node named {fqn} already exists in this process; names should be unique"
+                )
             }
         }
         ctx.domain.check_open(f"node {fqn}")
@@ -235,7 +244,21 @@ pub class Node {
         let enclave = ctx.args.enclave ?? "/"
         ctx.domain.hold()
         try {
-            self.build(ctx, rt, me, new_name, new_ns, isolate_rid, enclave, logger_name, with_rosout, start_parameter_event_publisher, with_services, start_type_description_service, enable_logger_service)
+            self.build(
+                ctx,
+                rt,
+                me,
+                new_name,
+                new_ns,
+                isolate_rid,
+                enclave,
+                logger_name,
+                with_rosout,
+                start_parameter_event_publisher,
+                with_services,
+                start_type_description_service,
+                enable_logger_service
+            )
         } finally {
             ctx.domain.release()
         }
@@ -268,7 +291,13 @@ pub class Node {
         })
         rt.nodes.push(self)
         if with_rosout and ctx.args.rosout_logs {
-            self.rosout = Publisher[Log](self, Log, "/rosout", QoS.rosout(), PublisherEventCallbacks())
+            self.rosout = Publisher[Log](
+                self,
+                Log,
+                "/rosout",
+                QoS.rosout(),
+                PublisherEventCallbacks()
+            )
             set_rosout_hook(logger_name, fn(severity: Severity, lname: str, text: str, file: str, function: str, line: int, stamp: int) -> void {
                 let r = self.rosout
                 if r != null and not self.destroyed {
@@ -278,10 +307,32 @@ pub class Node {
             })
         }
         if start_parameter_event_publisher {
-            self.parameter_events = Publisher[ParameterEvent](self, ParameterEvent, "/parameter_events", QoS.parameter_events(), PublisherEventCallbacks())
+            let pe_qos = declare_qos_overrides(
+                self,
+                "/parameter_events",
+                "publisher",
+                QoS.parameter_events(),
+                QosOverridingOptions.with_default_policies()
+            )
+            self.parameter_events = Publisher[ParameterEvent](
+                self,
+                ParameterEvent,
+                "/parameter_events",
+                pe_qos,
+                PublisherEventCallbacks()
+            )
         }
         if with_services { self.own(ParameterService(self)) }
-        if start_type_description_service { self.own(TypeDescriptionService(self)) }
+        if not self.parameters.has("start_type_description_service") {
+            self.declare_parameter(
+                "start_type_description_service",
+                start_type_description_service,
+                ParameterDescriptor(read_only: true)
+            )
+        }
+        if self.parameters.get("start_type_description_service").value == true {
+            self.own(TypeDescriptionService(self))
+        }
         if enable_logger_service { self.own(LoggerService(self)) }
     }
 
@@ -314,8 +365,15 @@ pub class Node {
     }
 
     fn check_alive(self) -> void {
-        if self.destroyed { throw RuntimeError(f"node {self.get_fully_qualified_name()} was destroyed") }
+        if self.destroyed {
+            throw RuntimeError(f"node {self.get_fully_qualified_name()} was destroyed")
+        }
         self.rt.check_ok()
+    }
+
+    fn overridden(self, topic: str, kind: str, qos: QoS, options: QosOverridingOptions?) -> QoS {
+        if options == null { return qos }
+        return declare_qos_overrides(self, self.resolve_qos_name(topic, qos), kind, qos, options)
     }
 
     fn resolve_qos_name(self, topic: str, qos: QoS) -> str {
@@ -335,10 +393,16 @@ pub class Node {
         on_incompatible_qos: any = null,
         on_matched: any = null,
         event_callbacks: PublisherEventCallbacks? = null,
-        adapter: TypeAdapter? = null
+        adapter: TypeAdapter? = null,
+        qos_overriding_options: QosOverridingOptions? = null
     ) -> Publisher[any] {
         self.check_alive()
-        let q = _depth_or_qos(qos, QoS(10))
+        let q = self.overridden(
+            topic,
+            "publisher",
+            _depth_or_qos(qos, QoS(10)),
+            qos_overriding_options
+        )
         let cbs = event_callbacks ?? PublisherEventCallbacks(on_deadline_missed, on_liveliness_lost, on_incompatible_qos, on_matched)
         let p = Publisher[any](self, msg_type, self.resolve_qos_name(topic, q), q, cbs, adapter)
         self.publishers.push(p)
@@ -348,12 +412,23 @@ pub class Node {
     }
 
     #: rclpy's `create_publisher(msg_type, topic, qos_profile)`.
-    pub fn create_publisher(self, msg_type: any, topic: str, qos_profile: any = null, event_callbacks: PublisherEventCallbacks? = null) -> Publisher[any] {
+    pub fn create_publisher(
+        self,
+        msg_type: any,
+        topic: str,
+        qos_profile: any = null,
+        event_callbacks: PublisherEventCallbacks? = null
+    ) -> Publisher[any] {
         return self.publisher(msg_type, topic, qos_profile, event_callbacks: event_callbacks)
     }
 
     #: A publisher from a type name such as `"std_msgs/msg/String"` (the type's module must be imported).
-    pub fn create_generic_publisher(self, type_name: str, topic: str, qos: any = null) -> Publisher[any] {
+    pub fn create_generic_publisher(
+        self,
+        type_name: str,
+        topic: str,
+        qos: any = null
+    ) -> Publisher[any] {
         return self.publisher(lookup(type_name), topic, qos)
     }
 
@@ -378,18 +453,41 @@ pub class Node {
         on_message_lost: any = null,
         on_matched: any = null,
         event_callbacks: SubscriptionEventCallbacks? = null,
-        topic_statistics: TopicStatisticsOptions? = null
+        topic_statistics: TopicStatisticsOptions? = null,
+        qos_overriding_options: QosOverridingOptions? = null
     ) -> Subscription[any] {
         self.check_alive()
-        let q = _depth_or_qos(qos, QoS(10))
+        let q = self.overridden(
+            topic,
+            "subscription",
+            _depth_or_qos(qos, QoS(10)),
+            qos_overriding_options
+        )
         let cbs = event_callbacks ?? SubscriptionEventCallbacks(on_deadline_missed, on_liveliness_changed, on_incompatible_qos, on_message_lost, on_matched)
         let g = group ?? self.default_group
-        let s = Subscription[any](self, msg_type, self.resolve_qos_name(topic, q), callback, q, cbs, with_info, raw, _as_filter(content_filter), ignore_local_publications, adapter, g)
+        let s = Subscription[any](
+            self,
+            msg_type,
+            self.resolve_qos_name(topic, q),
+            callback,
+            q,
+            cbs,
+            with_info,
+            raw,
+            _as_filter(content_filter),
+            ignore_local_publications,
+            adapter,
+            g
+        )
         self.subscriptions.push(s)
         self.rt.structure += 1
         g.add(s)
         let st = topic_statistics ?? TopicStatisticsOptions(TopicStatisticsState.NODE_DEFAULT)
-        let on = if st.state == TopicStatisticsState.NODE_DEFAULT { self.enable_topic_statistics } else { st.state == TopicStatisticsState.ENABLE }
+        let on = if st.state == TopicStatisticsState.NODE_DEFAULT {
+            self.enable_topic_statistics
+        } else {
+            st.state == TopicStatisticsState.ENABLE
+        }
         if on { s.stats = SubscriptionStatistics(self, st) }
         return s
     }
@@ -406,20 +504,51 @@ pub class Node {
         raw: bool = false,
         content_filter_options: any = null
     ) -> Subscription[any] {
-        return self.subscribe(msg_type, topic, callback, qos_profile, raw: raw, content_filter: content_filter_options, group: callback_group, event_callbacks: event_callbacks)
+        return self.subscribe(
+            msg_type,
+            topic,
+            callback,
+            qos_profile,
+            raw: raw,
+            content_filter: content_filter_options,
+            group: callback_group,
+            event_callbacks: event_callbacks
+        )
     }
 
     #: A subscription from a type name that delivers `SerializedMessage`s.
-    pub fn create_generic_subscription(self, type_name: str, topic: str, callback: any, qos: any = null) -> Subscription[any] {
+    pub fn create_generic_subscription(
+        self,
+        type_name: str,
+        topic: str,
+        callback: any,
+        qos: any = null
+    ) -> Subscription[any] {
         return self.subscribe(lookup(type_name), topic, callback, qos, raw: true)
     }
 
     #: Call `callback` every `period` (a Duration such as `ros.hz(200)`, or seconds) on the node's
     #: ROS clock, or on `clock`. With `info: true` the callback receives a `TimerInfo`.
-    pub fn every(self, period: any, callback: any, clock: Clock? = null, group: CallbackGroup? = null, autostart: bool = true, info: bool = false) -> Timer {
+    pub fn every(
+        self,
+        period: any,
+        callback: any,
+        clock: Clock? = null,
+        group: CallbackGroup? = null,
+        autostart: bool = true,
+        info: bool = false
+    ) -> Timer {
         self.check_alive()
         let g = group ?? self.default_group
-        let t = Timer(self.context.domain.next_id(), period, callback, clock ?? self.clock, autostart, info, g)
+        let t = Timer(
+            self.context.domain.next_id(),
+            period,
+            callback,
+            clock ?? self.clock,
+            autostart,
+            info,
+            g
+        )
         self.timers.push(t)
         self.rt.structure += 1
         g.add(t)
@@ -427,20 +556,41 @@ pub class Node {
     }
 
     #: rclpy's `create_timer(timer_period_sec, callback)`, on the node's ROS clock.
-    pub fn create_timer(self, timer_period_sec: any, callback: any, callback_group: CallbackGroup? = null, clock: Clock? = null, autostart: bool = true) -> Timer {
+    pub fn create_timer(
+        self,
+        timer_period_sec: any,
+        callback: any,
+        callback_group: CallbackGroup? = null,
+        clock: Clock? = null,
+        autostart: bool = true
+    ) -> Timer {
         return self.every(timer_period_sec, callback, clock, callback_group, autostart)
     }
 
     #: rclcpp's `create_wall_timer`: a timer on the steady clock.
-    pub fn create_wall_timer(self, period: any, callback: any, callback_group: CallbackGroup? = null) -> Timer {
-        return self.every(period, callback, Clock(ClockType.STEADY_TIME, self.context.domain.time), callback_group)
+    pub fn create_wall_timer(
+        self,
+        period: any,
+        callback: any,
+        callback_group: CallbackGroup? = null
+    ) -> Timer {
+        return self.every(
+            period,
+            callback,
+            Clock(ClockType.STEADY_TIME, self.context.domain.time),
+            callback_group
+        )
     }
 
     #: A `Rate` on the node's clock.
     pub fn create_rate(self, frequency: float) -> Rate { return Rate(frequency, self.clock) }
 
     #: A guard condition whose trigger runs `callback` from the executor.
-    pub fn create_guard_condition(self, callback: any = null, group: CallbackGroup? = null) -> GuardCondition {
+    pub fn create_guard_condition(
+        self,
+        callback: any = null,
+        group: CallbackGroup? = null
+    ) -> GuardCondition {
         let g = group ?? self.default_group
         let gc = GuardCondition(self.rt, self.context.domain.next_id(), callback, g)
         self.guards.push(gc)
@@ -450,7 +600,11 @@ pub class Node {
     }
 
     #: A new callback group of this node.
-    pub fn create_callback_group(self, group_type: CallbackGroupType = CallbackGroupType.MUTUALLY_EXCLUSIVE, automatically_add_to_executor_with_node: bool = true) -> CallbackGroup {
+    pub fn create_callback_group(
+        self,
+        group_type: CallbackGroupType = CallbackGroupType.MUTUALLY_EXCLUSIVE,
+        automatically_add_to_executor_with_node: bool = true
+    ) -> CallbackGroup {
         let g = CallbackGroup(group_type, automatically_add_to_executor_with_node)
         self.groups.push(g)
         self.rt.structure += 1
@@ -463,28 +617,71 @@ pub class Node {
     #: Serve `srv_type` on `name` (expanded and remapped like a topic). `callback(request,
     #: response)` returns the response or a `Future` of it; see `Service` for `with_header` and
     #: `deferred`. `qos` defaults to the services profile.
-    pub fn service(self, srv_type: any, name: str, callback: any, qos: any = null, group: CallbackGroup? = null, with_header: bool = false, deferred: bool = false) -> Service {
+    pub fn service(
+        self,
+        srv_type: any,
+        name: str,
+        callback: any,
+        qos: any = null,
+        group: CallbackGroup? = null,
+        with_header: bool = false,
+        deferred: bool = false
+    ) -> Service {
         self.check_alive()
-        let s = Service(self, srv_type, self.resolve_topic_name(name), callback, _depth_or_qos(qos, QoS.services()), group ?? self.default_group, with_header, deferred)
+        let s = Service(
+            self,
+            srv_type,
+            self.resolve_topic_name(name),
+            callback,
+            _depth_or_qos(qos, QoS.services()),
+            group ?? self.default_group,
+            with_header,
+            deferred
+        )
         self.owned.push(s)
         return s
     }
 
     #: rclpy's `create_service(srv_type, srv_name, callback, qos_profile, callback_group)`.
-    pub fn create_service(self, srv_type: any, srv_name: str, callback: any, qos_profile: any = null, callback_group: CallbackGroup? = null) -> Service {
+    pub fn create_service(
+        self,
+        srv_type: any,
+        srv_name: str,
+        callback: any,
+        qos_profile: any = null,
+        callback_group: CallbackGroup? = null
+    ) -> Service {
         return self.service(srv_type, srv_name, callback, qos_profile, callback_group)
     }
 
     #: A client of service `name` of type `srv_type`.
-    pub fn client(self, srv_type: any, name: str, qos: any = null, group: CallbackGroup? = null) -> Client {
+    pub fn client(
+        self,
+        srv_type: any,
+        name: str,
+        qos: any = null,
+        group: CallbackGroup? = null
+    ) -> Client {
         self.check_alive()
-        let c = Client(self, srv_type, self.resolve_topic_name(name), _depth_or_qos(qos, QoS.services()), group ?? self.default_group)
+        let c = Client(
+            self,
+            srv_type,
+            self.resolve_topic_name(name),
+            _depth_or_qos(qos, QoS.services()),
+            group ?? self.default_group
+        )
         self.owned.push(c)
         return c
     }
 
     #: rclpy's `create_client(srv_type, srv_name, qos_profile, callback_group)`.
-    pub fn create_client(self, srv_type: any, srv_name: str, qos_profile: any = null, callback_group: CallbackGroup? = null) -> Client {
+    pub fn create_client(
+        self,
+        srv_type: any,
+        srv_name: str,
+        qos_profile: any = null,
+        callback_group: CallbackGroup? = null
+    ) -> Client {
         return self.client(srv_type, srv_name, qos_profile, callback_group)
     }
 
@@ -495,7 +692,13 @@ pub class Node {
     }
 
     #: A service from a type name, like `create_generic_client`.
-    pub fn create_generic_service(self, type_name: str, srv_name: str, callback: any, qos: any = null) -> Service {
+    pub fn create_generic_service(
+        self,
+        type_name: str,
+        srv_name: str,
+        callback: any,
+        qos: any = null
+    ) -> Service {
         return self.service(lookup(type_name), srv_name, callback, qos)
     }
 
@@ -574,20 +777,49 @@ pub class Node {
     #: (dynamically typed). An override from a parameter file, `-p` or `parameter_overrides` wins
     #: unless `ignore_override`. `descriptor` is a `ParameterDescriptor` or an
     #: `rcl_interfaces/ParameterDescriptor`. Returns the parameter.
-    pub fn declare_parameter(self, name: str, value: any = null, descriptor: any = null, ignore_override: bool = false) -> Parameter {
+    pub fn declare_parameter(
+        self,
+        name: str,
+        value: any = null,
+        descriptor: any = null,
+        ignore_override: bool = false
+    ) -> Parameter {
         return self.parameters.declare(name, value, descriptor, ignore_override)
     }
 
     #: Declare several `(name, value)` or `(name, value, descriptor)` entries under `namespace.`.
-    pub fn declare_parameters(self, namespace: str, parameters: list[any], ignore_override: bool = false) -> list[Parameter] {
+    pub fn declare_parameters(
+        self,
+        namespace: str,
+        parameters: list[any],
+        ignore_override: bool = false
+    ) -> list[Parameter] {
         let prefix = if namespace == "" { "" } else { namespace + "." }
-        return parameters.map(|p| self.declare_parameter(prefix + p[0], p[1], if p.len() > 2 { p[2] } else { null }, ignore_override))
+        return parameters.map(|p| self.declare_parameter(prefix + p[0], p[1], if p.len() > 2 {
+            p[2]
+        } else {
+            null
+        }, ignore_override))
     }
 
     #: The value of parameter `name`, declaring it with `default` first if needed. `desc`, `range`
     #: (from, to), `step` and `read_only` describe it.
-    pub fn param(self, name: str, default: any, desc: str = "", range: any = null, read_only: bool = false, step: any = null) -> any {
-        if not self.parameters.has(name) { self.declare_parameter(name, default, ParameterDescriptor(desc, read_only, false, range, step)) }
+    pub fn param(
+        self,
+        name: str,
+        default: any,
+        desc: str = "",
+        range: any = null,
+        read_only: bool = false,
+        step: any = null
+    ) -> any {
+        if not self.parameters.has(name) {
+            self.declare_parameter(
+                name,
+                default,
+                ParameterDescriptor(desc, read_only, false, range, step)
+            )
+        }
         return self.parameters.get(name).value
     }
 
@@ -604,10 +836,14 @@ pub class Node {
     }
 
     #: Several parameters by name.
-    pub fn get_parameters(self, names: list[str]) -> list[Parameter] { return names.map(|n| self.parameters.get(n)) }
+    pub fn get_parameters(self, names: list[str]) -> list[Parameter] {
+        return names.map(|n| self.parameters.get(n))
+    }
 
     #: rclpy's `get_parameters_by_prefix`: parameters under `prefix.`, keyed by the rest of the name.
-    pub fn get_parameters_by_prefix(self, prefix: str) -> dict[str, Parameter] { return self.parameters.by_prefix(prefix) }
+    pub fn get_parameters_by_prefix(self, prefix: str) -> dict[str, Parameter] {
+        return self.parameters.by_prefix(prefix)
+    }
 
     #: Names under `prefixes` at most `depth` levels down (0: any), as an
     #: `rcl_interfaces/ListParametersResult` with `names` and `prefixes`.
@@ -621,19 +857,29 @@ pub class Node {
 
     #: Set each parameter on its own after the pre-set, on-set, type, range and read-only checks.
     #: Undeclared names raise `ParameterNotDeclaredError` unless undeclared parameters are allowed.
-    pub fn set_parameters(self, parameters: list[Parameter]) -> list[SetParametersResult] { return self.parameters.set(parameters) }
+    pub fn set_parameters(self, parameters: list[Parameter]) -> list[SetParametersResult] {
+        return self.parameters.set(parameters)
+    }
 
     #: Set all of `parameters` or none of them.
-    pub fn set_parameters_atomically(self, parameters: list[Parameter]) -> SetParametersResult { return self.parameters.set_atomically(parameters) }
+    pub fn set_parameters_atomically(self, parameters: list[Parameter]) -> SetParametersResult {
+        return self.parameters.set_atomically(parameters)
+    }
 
     #: The descriptor of `name`.
-    pub fn describe_parameter(self, name: str) -> ParameterDescriptor { return self.parameters.describe(name) }
+    pub fn describe_parameter(self, name: str) -> ParameterDescriptor {
+        return self.parameters.describe(name)
+    }
 
     #: The descriptors of `names`.
-    pub fn describe_parameters(self, names: list[str]) -> list[ParameterDescriptor] { return names.map(|n| self.parameters.describe(n)) }
+    pub fn describe_parameters(self, names: list[str]) -> list[ParameterDescriptor] {
+        return names.map(|n| self.parameters.describe(n))
+    }
 
     #: The current types of `names`.
-    pub fn get_parameter_types(self, names: list[str]) -> list[ParameterType] { return names.map(|n| self.parameters.type_of(n)) }
+    pub fn get_parameter_types(self, names: list[str]) -> list[ParameterType] {
+        return names.map(|n| self.parameters.type_of(n))
+    }
 
     #: Register `callback(parameters) -> SetParametersResult` to validate changes; the most recently
     #: added runs first. Returns a handle for `remove_on_set_parameters_callback`.
@@ -670,23 +916,40 @@ pub class Node {
     }
 
     #: The node's parameters as parameter file YAML (`ros2 param dump`).
-    pub fn dump_parameters(self) -> str { return dump_params(self.get_fully_qualified_name(), self.parameters.as_tree()) }
+    pub fn dump_parameters(self) -> str {
+        return dump_params(self.get_fully_qualified_name(), self.parameters.as_tree())
+    }
 
     #: Set the parameters a YAML parameter file gives this node (`ros2 param load`).
     pub fn load_parameters(self, path: str) -> list[SetParametersResult] {
         var params: list[Parameter] = []
-        for (k, v) in overrides_for(load_params_file(path), self.get_fully_qualified_name()).items() { params.push(Parameter(k, v)) }
+        for (k, v) in overrides_for(load_params_file(path), self.get_fully_qualified_name()).items() {
+            params.push(Parameter(k, v))
+        }
         return self.set_parameters(params)
     }
 
     #: Publish `/parameter_events` and follow `use_sim_time` (the parameter store's listener).
-    pub fn on_parameters_changed(self, new_: list[Parameter], changed: list[Parameter], deleted: list[Parameter]) -> void {
+    pub fn on_parameters_changed(
+        self,
+        new_: list[Parameter],
+        changed: list[Parameter],
+        deleted: list[Parameter]
+    ) -> void {
         for p in new_ + changed {
             if p.name == "use_sim_time" { self.apply_sim_time(p.value == true) }
         }
         let pe = self.parameter_events
         if pe != null and not self.destroyed {
-            pe.publish(ParameterEvent(self.clock.now().to_msg(), self.get_fully_qualified_name(), new_.map(|p| p.to_parameter_msg()), changed.map(|p| p.to_parameter_msg()), deleted.map(|p| p.to_parameter_msg())))
+            pe.publish(
+                ParameterEvent(
+                    self.clock.now().to_msg(),
+                    self.get_fully_qualified_name(),
+                    new_.map(|p| p.to_parameter_msg()),
+                    changed.map(|p| p.to_parameter_msg()),
+                    deleted.map(|p| p.to_parameter_msg())
+                )
+            )
         }
     }
 
@@ -695,7 +958,12 @@ pub class Node {
         if on and self.clock_sub == null {
             self.clock.set_ros_time_override(0)
             self.clock.set_ros_time_override_enabled(true)
-            self.clock_sub = self.subscribe(ClockMsg, "/clock", |m| self.clock.set_ros_time_override(m.clock.sec * 1_000_000_000 + m.clock.nanosec), qos: QoS.clock())
+            self.clock_sub = self.subscribe(
+                ClockMsg,
+                "/clock",
+                |m| self.clock.set_ros_time_override(m.clock.sec * 1_000_000_000 + m.clock.nanosec),
+                qos: QoS.clock()
+            )
         } elif not on and self.clock_sub != null {
             self.destroy_subscription(self.clock_sub)
             self.clock_sub = null
@@ -704,7 +972,9 @@ pub class Node {
     }
 
     #: Names of every node in the graph.
-    pub fn get_node_names(self) -> list[str] { return self.get_node_names_and_namespaces().map(|p| p[0]) }
+    pub fn get_node_names(self) -> list[str] {
+        return self.get_node_names_and_namespaces().map(|p| p[0])
+    }
 
     #: `(name, namespace)` of every node, sorted.
     pub fn get_node_names_and_namespaces(self) -> list[(str, str)] {
@@ -716,7 +986,9 @@ pub class Node {
     #: `(name, namespace, enclave)` of every node.
     pub fn get_node_names_and_namespaces_with_enclaves(self) -> list[(str, str, str)] {
         var out: list[(str, str, str)] = []
-        for n in self.context.domain.snapshot()["nodes"].values() { out.push((n["name"], n["ns"], n["enclave"])) }
+        for n in self.context.domain.snapshot()["nodes"].values() {
+            out.push((n["name"], n["ns"], n["enclave"]))
+        }
         return sorted(out, |p| p[1] + "/" + p[0])
     }
 
@@ -735,18 +1007,37 @@ pub class Node {
     }
 
     #: `(topic, [types])` for every topic, sorted; hidden topics only with `include_hidden_topics`.
-    pub fn get_topic_names_and_types(self, include_hidden_topics: bool = false) -> list[(str, list[str])] {
+    pub fn get_topic_names_and_types(
+        self,
+        include_hidden_topics: bool = false
+    ) -> list[(str, list[str])] {
         return self.names_and_types(|e| true, include_hidden_topics)
     }
 
     #: Topics the node `node_name` in `node_namespace` publishes.
-    pub fn get_publisher_names_and_types_by_node(self, node_name: str, node_namespace: str, include_hidden: bool = false) -> list[(str, list[str])] {
-        return self.names_and_types(|e| e["kind"] == "pub" and e["node_name"] == node_name and e["node_ns"] == node_namespace, include_hidden)
+    pub fn get_publisher_names_and_types_by_node(
+        self,
+        node_name: str,
+        node_namespace: str,
+        include_hidden: bool = false
+    ) -> list[(str, list[str])] {
+        return self.names_and_types(
+            |e| e["kind"] == "pub" and e["node_name"] == node_name and e["node_ns"] == node_namespace,
+            include_hidden
+        )
     }
 
     #: Topics the node `node_name` in `node_namespace` subscribes to.
-    pub fn get_subscriber_names_and_types_by_node(self, node_name: str, node_namespace: str, include_hidden: bool = false) -> list[(str, list[str])] {
-        return self.names_and_types(|e| e["kind"] == "sub" and e["node_name"] == node_name and e["node_ns"] == node_namespace, include_hidden)
+    pub fn get_subscriber_names_and_types_by_node(
+        self,
+        node_name: str,
+        node_namespace: str,
+        include_hidden: bool = false
+    ) -> list[(str, list[str])] {
+        return self.names_and_types(
+            |e| e["kind"] == "sub" and e["node_name"] == node_name and e["node_ns"] == node_namespace,
+            include_hidden
+        )
     }
 
     fn services_where(self, kind: str, filter: any) -> list[(str, list[str])] {
@@ -766,16 +1057,32 @@ pub class Node {
     }
 
     #: `(service, [types])` for every service with a server, sorted.
-    pub fn get_service_names_and_types(self) -> list[(str, list[str])] { return self.services_where("sub", |e| true) }
+    pub fn get_service_names_and_types(self) -> list[(str, list[str])] {
+        return self.services_where("sub", |e| true)
+    }
 
     #: Services the node `node_name` in `node_namespace` serves.
-    pub fn get_service_names_and_types_by_node(self, node_name: str, node_namespace: str) -> list[(str, list[str])] {
-        return self.services_where("sub", |e| e["node_name"] == node_name and e["node_ns"] == node_namespace)
+    pub fn get_service_names_and_types_by_node(
+        self,
+        node_name: str,
+        node_namespace: str
+    ) -> list[(str, list[str])] {
+        return self.services_where(
+            "sub",
+            |e| e["node_name"] == node_name and e["node_ns"] == node_namespace
+        )
     }
 
     #: Services the node `node_name` in `node_namespace` has clients for.
-    pub fn get_client_names_and_types_by_node(self, node_name: str, node_namespace: str) -> list[(str, list[str])] {
-        return self.services_where("pub", |e| e["node_name"] == node_name and e["node_ns"] == node_namespace)
+    pub fn get_client_names_and_types_by_node(
+        self,
+        node_name: str,
+        node_namespace: str
+    ) -> list[(str, list[str])] {
+        return self.services_where(
+            "pub",
+            |e| e["node_name"] == node_name and e["node_ns"] == node_namespace
+        )
     }
 
     #: How many servers `service` (expanded for this node) has.
@@ -800,12 +1107,16 @@ pub class Node {
 
     #: Endpoint info of every publisher on `topic`.
     pub fn get_publishers_info_by_topic(self, topic: str) -> list[TopicEndpointInfo] {
-        return endpoints_on(self.context.domain.snapshot(), self.resolve_topic_name(topic), "pub").map(|e| endpoint_info(e))
+        return endpoints_on(self.context.domain.snapshot(), self.resolve_topic_name(topic), "pub").map(
+            |e| endpoint_info(e)
+        )
     }
 
     #: Endpoint info of every subscription on `topic`.
     pub fn get_subscriptions_info_by_topic(self, topic: str) -> list[TopicEndpointInfo] {
-        return endpoints_on(self.context.domain.snapshot(), self.resolve_topic_name(topic), "sub").map(|e| endpoint_info(e))
+        return endpoints_on(self.context.domain.snapshot(), self.resolve_topic_name(topic), "sub").map(
+            |e| endpoint_info(e)
+        )
     }
 
     #: The graph version; pass it to `wait_for_graph_change`.

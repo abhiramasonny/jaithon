@@ -87,6 +87,32 @@ bool jaiImageDecodeSize(const uint8_t *data, size_t length, int *width, int *hei
     }
 }
 
+static bool copyStraightRgba(CGImageRef image, int bgr, uint8_t *out) {
+    CGBitmapInfo order = CGImageGetBitmapInfo(image) & kCGBitmapByteOrderMask;
+    if (CGImageGetBitsPerComponent(image) != 8 || CGImageGetBitsPerPixel(image) != 32 ||
+        CGImageGetAlphaInfo(image) != kCGImageAlphaLast ||
+        CGColorSpaceGetModel(CGImageGetColorSpace(image)) != kCGColorSpaceModelRGB ||
+        (order != kCGBitmapByteOrderDefault && order != kCGBitmapByteOrder32Big))
+        return false;
+    CFDataRef raw = CGDataProviderCopyData(CGImageGetDataProvider(image));
+    if (raw == NULL) return false;
+    size_t w = CGImageGetWidth(image), h = CGImageGetHeight(image), stride = CGImageGetBytesPerRow(image);
+    bool ok = (size_t)CFDataGetLength(raw) >= stride * (h - 1) + w * 4;
+    const uint8_t *base = CFDataGetBytePtr(raw);
+    for (size_t y = 0; ok && y < h; y++) {
+        const uint8_t *s = base + y * stride;
+        uint8_t *d = out + y * w * 4;
+        for (size_t x = 0; x < w; x++, s += 4, d += 4) {
+            d[0] = bgr ? s[2] : s[0];
+            d[1] = s[1];
+            d[2] = bgr ? s[0] : s[2];
+            d[3] = s[3];
+        }
+    }
+    CFRelease(raw);
+    return ok;
+}
+
 bool jaiImageDecode(const uint8_t *data, size_t length, int channels, int bgr, uint8_t *out, size_t capacity) {
     if (channels != 1 && channels != 3 && channels != 4) return false;
     @autoreleasepool {
@@ -103,6 +129,10 @@ bool jaiImageDecode(const uint8_t *data, size_t length, int channels, int bgr, u
             return false;
         }
         bool ok = true;
+        if (channels == 4 && copyStraightRgba(image, bgr, out)) {
+            CGImageRelease(image);
+            return true;
+        }
         if (channels == 1) {
             CGColorSpaceRef gray = CGColorSpaceCreateDeviceGray();
             CGContextRef ctx = CGBitmapContextCreate(out, w, h, 8, w, gray, (CGBitmapInfo)kCGImageAlphaNone);

@@ -29,7 +29,13 @@ const GRAPH_NS: int = 20_000_000
 const REPLAY_WINDOW_NS: int = 2_000_000_000
 const REPLAY_FIRST_NS: int = 30_000_000_000
 
-pub fn net_main(ctx: any, shared: NetShared, cfg: NetConfig, data: UdpSocket, poller: Poller) -> void {
+pub fn net_main(
+    ctx: any,
+    shared: NetShared,
+    cfg: NetConfig,
+    data: UdpSocket,
+    poller: Poller
+) -> void {
     let d = NetDaemon(ctx, shared, cfg, data, poller)
     try {
         d.run()
@@ -67,7 +73,14 @@ pub class NetDaemon {
     var next_elect: int
     var fault: Fault?
 
-    pub fn init(self, ctx: any, shared: NetShared, cfg: NetConfig, data: UdpSocket, poller: Poller) {
+    pub fn init(
+        self,
+        ctx: any,
+        shared: NetShared,
+        cfg: NetConfig,
+        data: UdpSocket,
+        poller: Poller
+    ) {
         self.ctx = ctx
         self.domain = ctx.domain
         self.reg = ctx.domain.host.reg
@@ -152,7 +165,11 @@ pub class NetDaemon {
         let k = f"{ip}:{port}"
         let found = self.out.get(k)
         if found != null { return found }
-        let b = Batch(self.shared.domain_id, self.shared.key, mtu_for(ip, self.cfg.mtu, self.shared.like_remote))
+        let b = Batch(
+            self.shared.domain_id,
+            self.shared.key,
+            mtu_for(ip, self.cfg.mtu, self.shared.like_remote)
+        )
         self.out[k] = b
         self.where_[k] = (ip, port)
         return b
@@ -177,14 +194,43 @@ pub class NetDaemon {
                     if not d[2] {
                         if fits_one(sample.payload.len(), s.mtu) {
                             let b = self.batch(s.ip, s.port)
-                            for f in sample_frames(s.sub, s.pub_id, d[1], sample.pseq, sample.ts, sample.payload, s.mtu) { b.add(f) }
+                            for f in sample_frames(
+                                s.sub,
+                                s.pub_id,
+                                d[1],
+                                sample.pseq,
+                                sample.ts,
+                                sample.payload,
+                                s.mtu
+                            ) {
+                                b.add(f)
+                            }
                         } else {
-                            let head: list[any] = [MAGIC, VERSION, self.shared.domain_id, self.shared.key]
+                            let head: list[any] = [
+                                MAGIC,
+                                VERSION,
+                                self.shared.domain_id,
+                                self.shared.key,
+                            ]
                             let ask = if s.wants_ack(d[1]) { ACK_REQ } else { 0 }
-                            for dg in frag_datagrams(head, s.sub, s.pub_id, d[1], sample.pseq, sample.ts, sample.payload, s.mtu, ask) { self.queue_raw(s.ip, s.port, dg) }
+                            for dg in frag_datagrams(
+                                head,
+                                s.sub,
+                                s.pub_id,
+                                d[1],
+                                sample.pseq,
+                                sample.ts,
+                                sample.payload,
+                                s.mtu,
+                                ask
+                            ) {
+                                self.queue_raw(s.ip, s.port, dg)
+                            }
                         }
                     }
-                    if s.hb_due >= 0 and (self.next_hb == 0 or s.hb_due < self.next_hb) { self.next_hb = s.hb_due }
+                    if s.hb_due >= 0 and (self.next_hb == 0 or s.hb_due < self.next_hb) {
+                        self.next_hb = s.hb_due
+                    }
                 }
             } elif kind == CMD_OPEN {
                 let s = TxStream(c[1], c[2], c[3], c[5], c[6], c[7], c[8], c[9], c[10])
@@ -196,7 +242,9 @@ pub class NetDaemon {
                 let t = self.tx.get(c[1])
                 if t != null {
                     self.tx.remove(c[1])
-                    for k in self.tx_by_key.keys() { if self.tx_by_key[k].sid == c[1] { self.tx_by_key.remove(k) } }
+                    for k in self.tx_by_key.keys() {
+                        if self.tx_by_key[k].sid == c[1] { self.tx_by_key.remove(k) }
+                    }
                 }
             } elif kind == CMD_RX {
                 self.wakers[c[1]] = c[2]
@@ -244,7 +292,11 @@ pub class NetDaemon {
             if paced {
                 let r = self.rate.get(k) ?? self.rate_max
                 let last = self.refilled.get(k) ?? now
-                budget = min(RATE_BURST, (self.tokens.get(k) ?? RATE_BURST) + r * float(now - last) / 1_000_000_000.0)
+                budget = min(
+                    RATE_BURST,
+                    (self.tokens.get(k) ?? RATE_BURST) +
+                        r * float(now - last) / 1_000_000_000.0
+                )
                 self.refilled[k] = now
             }
             var i = 0
@@ -313,13 +365,22 @@ pub class NetDaemon {
                     if not f.fresh(s.macs, d, s.ctl_last) { continue }
                     s.ctl_last = f.counter
                 }
-                let resend = s.on_acknack(f.a, f.missing, s.mtu, monotonic_ns(), 256, self.queue_delay(s.ip, s.port))
+                let resend = s.on_acknack(
+                    f.a,
+                    f.missing,
+                    s.mtu,
+                    monotonic_ns(),
+                    256,
+                    self.queue_delay(s.ip, s.port)
+                )
                 self.adapt_rate(s)
                 if resend.len() > 0 {
                     let b = self.batch(s.ip, s.port)
                     for r in resend { b.add(r) }
                 }
-                if s.hb_due >= 0 and (self.next_hb == 0 or s.hb_due < self.next_hb) { self.next_hb = s.hb_due }
+                if s.hb_due >= 0 and (self.next_hb == 0 or s.hb_due < self.next_hb) {
+                    self.next_hb = s.hb_due
+                }
                 continue
             }
         }
@@ -338,7 +399,13 @@ pub class NetDaemon {
         if self.gossip == null {
             if now >= self.next_elect {
                 self.next_elect = now + ELECT_NS
-                let gs = Gossip.try_start(self.reg, self.cfg, self.shared.domain_id, self.poller, self.ctx.security)
+                let gs = Gossip.try_start(
+                    self.reg,
+                    self.cfg,
+                    self.shared.domain_id,
+                    self.poller,
+                    self.ctx.security
+                )
                 if gs != null { gs.adopt(now) }
                 self.gossip = gs
             }
@@ -397,7 +464,9 @@ fn _record_key(pid: int, rec: dict[str, any]) -> str? {
     if k == "id" { return f"{pid}d" }
     if k == "node" { return f"{pid}n{rec["id"]}" }
     if k == "pub" or k == "sub" { return f"{pid}e{rec["id"]}" }
-    if k == "incompat" { return f"{pid}i{rec.get("target_host") ?? 0}:{rec["target_pid"]}:{rec["target"]}" }
+    if k == "incompat" {
+        return f"{pid}i{rec.get("target_host") ?? 0}:{rec["target_pid"]}:{rec["target"]}"
+    }
     return null
 }
 
@@ -431,14 +500,21 @@ pub class Gossip {
     var heard_n: dict[int, int]
     var recent_n: dict[int, dict[int, bool]]
 
-    pub fn init(self, reg: any, cfg: NetConfig, domain_id: int, sock: UdpSocket, msock: UdpSocket?) {
+    pub fn init(
+        self,
+        reg: any,
+        cfg: NetConfig,
+        domain_id: int,
+        sock: UdpSocket,
+        msock: UdpSocket?
+    ) {
         self.reg = reg
         self.cfg = cfg
         self.domain_id = domain_id
         self.sock = sock
         self.msock = msock
         self.host = reg.host_id()
-        self.epoch = (__prim__.random_u64() & 0x3FFFFFFF) | 1
+        self.epoch = __prim__.random_u64() & 0x3FFFFFFF | 1
         self.hv = 0
         self.recs = {}
         self.tombs = {}
@@ -459,7 +535,13 @@ pub class Gossip {
     }
 
     #: Take the discovery port if it is free; null when another process on this host has it.
-    pub static fn try_start(reg: any, cfg: NetConfig, domain_id: int, poller: Poller, sec: any = null) -> Gossip? {
+    pub static fn try_start(
+        reg: any,
+        cfg: NetConfig,
+        domain_id: int,
+        poller: Poller,
+        sec: any = null
+    ) -> Gossip? {
         if sec != null and not sec.speaks() { return null }
         let s = UdpSocket(is_ipv6(cfg.address))
         try {
@@ -524,7 +606,13 @@ pub class Gossip {
             }
             self.shared_from = (self.shared_from + 16) % n
         }
-        var hb: dict[str, any] = {"t": "hb", "e": self.epoch, "v": self.hv, "a": [self.cfg.address, self.cfg.port], "p": known}
+        var hb: dict[str, any] = {
+            "t": "hb",
+            "e": self.epoch,
+            "v": self.hv,
+            "a": [self.cfg.address, self.cfg.port],
+            "p": known,
+        }
         if self.sec != null { hb["who"] = self.sec.signer() }
         return hb
     }
@@ -543,7 +631,11 @@ pub class Gossip {
             self.scouts += 1
             let step = if self.scouts < 5 { 50_000_000 * self.scouts } else { SCOUT_NS }
             self.next_scout = now + step
-            self.send({"t": "scout", "a": [self.cfg.address, self.cfg.port]}, self.cfg.group, self.cfg.scout_port)
+            self.send(
+                {"t": "scout", "a": [self.cfg.address, self.cfg.port]},
+                self.cfg.group,
+                self.cfg.scout_port
+            )
         }
         let lease = self.cfg.lease_ms * 1_000_000
         var dropped = false
@@ -627,7 +719,9 @@ pub class Gossip {
             } catch _e: Error {
                 continue
             }
-            if not (msg is dict) or msg.get("d") != self.domain_id or msg.get("h") == self.host { continue }
+            if not msg is dict or msg.get("d") != self.domain_id or msg.get("h") == self.host {
+                continue
+            }
             if not self.believed(msg, text, sig) { continue }
             self.handle(msg, now)
         }
@@ -646,11 +740,13 @@ pub class Gossip {
             if known == null or known.get("csig") != who.get("csig") { self.signers[h] = who }
             return true
         }
-        return known != null and sec.signed_by(known, text, sig, false) and self.fresh_n(h, msg.get("n"))
+        return known != null and
+            sec.signed_by(known, text, sig, false) and
+            self.fresh_n(h, msg.get("n"))
     }
 
     fn fresh_n(self, h: int, n: any) -> bool {
-        if not (n is int) { return false }
+        if not n is int { return false }
         let last = self.heard_n.get(h)
         if last == null {
             if n < __prim__.time_wall() - REPLAY_FIRST_NS { return false }
@@ -704,7 +800,17 @@ pub class Gossip {
                 r.last_req = now
                 r.stage = []
                 r.stage_to = -1
-                self.send({"t": "req", "to": h, "e": r.epoch, "since": r.have, "a": [self.cfg.address, self.cfg.port]}, a[0], a[1])
+                self.send(
+                    {
+                        "t": "req",
+                        "to": h,
+                        "e": r.epoch,
+                        "since": r.have,
+                        "a": [self.cfg.address, self.cfg.port],
+                    },
+                    a[0],
+                    a[1]
+                )
             }
             return
         }
@@ -786,7 +892,18 @@ pub class Gossip {
                 let n = it[0].len() + it[3].len() + 24
                 if chunk.len() > 0 and size + n > limit {
                     let to = chunk[chunk.len() - 1][1]
-                    self.send({"t": "sync", "e": self.epoch, "from": lo, "to": to, "r": chunk, "last": false}, ip, port)
+                    self.send(
+                        {
+                            "t": "sync",
+                            "e": self.epoch,
+                            "from": lo,
+                            "to": to,
+                            "r": chunk,
+                            "last": false,
+                        },
+                        ip,
+                        port
+                    )
                     lo = to
                     chunk = []
                     size = 0
@@ -796,7 +913,11 @@ pub class Gossip {
                 i += 1
                 continue
             }
-            self.send({"t": "sync", "e": self.epoch, "from": lo, "to": self.hv, "r": chunk, "last": true}, ip, port)
+            self.send(
+                {"t": "sync", "e": self.epoch, "from": lo, "to": self.hv, "r": chunk, "last": true},
+                ip,
+                port
+            )
             break
         }
     }
@@ -882,7 +1003,9 @@ pub class Gossip {
         for (ip, port) in self.peers.values() { self.send({"t": "bye", "pid": pid}, ip, port) }
         var others = false
         for (_slot, owner, rec) in self.reg.entries() {
-            if owner != pid and owner != 0 and rec["k"] == "net" and rec.get("host") == null { others = true }
+            if owner != pid and owner != 0 and rec["k"] == "net" and rec.get("host") == null {
+                others = true
+            }
         }
         if not others {
             for r in self.remotes.values() { self.forget(r) }

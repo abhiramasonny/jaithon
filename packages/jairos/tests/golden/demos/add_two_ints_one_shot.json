@@ -1,0 +1,20 @@
+{
+ "scenario": "add_two_ints_one_shot",
+ "procs": {
+  "server": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [add_two_ints_server]: Incoming request",
+    "a: 2 b: 3"
+   ],
+   "exit": 0
+  },
+  "client": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [add_two_ints_client]: Result of add_two_ints: 5"
+   ],
+   "exit": 0
+  }
+ }
+}

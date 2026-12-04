@@ -2,7 +2,8 @@
 #: jaiZebo or stock Gazebo, `bench` measures standalone speed with full sensors, `run` simulates an MJCF, SDF or URDF file.
 import std.json as json
 import std.os as os
-from std.io import write_file
+from std.isolate import Channel, spawn
+from std.io import read_file, write_file
 from std.time import monotonic_ns, sleep_until_ns
 import jairos as ros
 import .px4 as px4
@@ -16,6 +17,9 @@ from .robot_sensors import RobotSensors
 from .ros_bridge import RosBridge
 from .scenario import Gcs, Scenario
 from .sim import Sim
+import .physics as physics
+import .x500 as x500
+from .x500_rig import FrameFeed, X500Rig, render_frames, RGB_WIDTH, RGB_HEIGHT, DEPTH_WIDTH, DEPTH_HEIGHT, LIDAR_SAMPLES
 from .viewer import SimViewer, record
 
 const SETTLE_STEPS: int = 500
@@ -90,14 +94,26 @@ pub fn prime(out: str, seed: int = 1) -> bool {
             print(f"priming failed: {e}")
         }
     }
-    px4.stop(proc, "jaizebo")
+    px4.stop(proc, "jaizebo", out)
     bridge.close()
     gcs.close()
     return ok
 }
 
-#: Fly the scenario with PX4 on `simulator` (`jaizebo` or `gz`), writing results into `out`.
-pub fn fly(simulator: str, out: str, seed: int = 1) -> bool {
+#: Fly `scenario` (`mission` or `steps`) with PX4 on `simulator` (`jaizebo` or `gz`) in the PX4 gz
+#: world `world` (`default` or `windy`), writing results into `out`. With `render` (jaiZebo only) the `X500Rig` cameras,
+#: lidar and airspeed run alongside on sim time.
+pub fn fly(
+    simulator: str,
+    out: str,
+    seed: int = 1,
+    scenario_name: str = "mission",
+    world: str = "default",
+    feed: Channel[list[float]]? = null
+) -> bool {
+    if scenario_name != "mission" and scenario_name != "steps" {
+        throw ValueError(f"unknown scenario {scenario_name}: expected mission or steps")
+    }
     let _rm = os.run(["rm", "-rf", out])
     let _mk = os.run_checked(["mkdir", "-p", out])
     if simulator == "jaizebo" and not prime(out, seed) {
@@ -105,37 +121,52 @@ pub fn fly(simulator: str, out: str, seed: int = 1) -> bool {
     }
     let gcs = Gcs()
     var bridge: Bridge? = null
-    let sim = Sim(seed)
+    let sim = Sim(seed, world)
     if simulator == "jaizebo" {
         for _k in 0..SETTLE_STEPS { sim.step() }
         sim.tracing = true
         bridge = Bridge(sim)
     }
-    let proc = px4.launch(simulator, out)
+    let proc = px4.launch(simulator, out, world)
     let wall0 = monotonic_ns()
     var ok = false
     var pump: fn() -> void = || gcs.poll(0.002)
     let free: list[int] = [0, 0, 0, 0]
+    let feeds: list[FrameFeed] = []
     if simulator == "jaizebo" {
         let b = bridge ?? (throw ValueError("unreachable"))
         if not b.accept(60.0) {
-            px4.stop(proc, simulator)
+            px4.stop(proc, simulator, out)
             throw OSError("PX4 did not connect to jaiZebo")
         }
         pump = _paced(b, gcs, free)
+        let ch = feed
+        if ch is not null {
+            let ff = FrameFeed(ch ?? (throw ValueError("unreachable")), seed)
+            feeds.push(ff)
+            let stepped = pump
+            pump = fn() -> void {
+                stepped()
+                let _done = ff.update(sim)
+            }
+        }
     }
     let scenario = Scenario(gcs, pump)
     try {
-        ok = scenario.run()
+        ok = if scenario_name == "steps" { scenario.run_steps() } else { scenario.run() }
         free[2] = monotonic_ns()
         free[3] = sim.steps
     } catch e {
         print(f"scenario failed: {e}")
     }
     let wall = (monotonic_ns() - wall0) / 1e9
-    px4.stop(proc, simulator)
+    px4.stop(proc, simulator, out)
     let summary: dict[str, any] = {
         "simulator": simulator,
+        "scenario": scenario_name,
+        "world": world,
+        "seed": seed,
+        "rendered_sensors": feed is not null and simulator == "jaizebo",
         "ok": ok,
         "events_ms": scenario.events,
         "wall_s": wall,
@@ -148,6 +179,11 @@ pub fn fly(simulator: str, out: str, seed: int = 1) -> bool {
         summary["actuator_messages"] = br.actuator_messages
         summary["timeouts"] = br.timeouts
         summary["sim_cpu_s"] = br.sim_ns / 1e9
+        for ff in feeds {
+            ff.finish()
+            summary["frames_sent"] = ff.frames
+            summary["frame_send_s"] = ff.send_ns / 1e9
+        }
         if free[2] > free[0] {
             let lock_wall = (free[2] - free[0]) / 1e9
             summary["lockstep_steps"] = free[3] - free[1]
@@ -165,12 +201,86 @@ pub fn fly(simulator: str, out: str, seed: int = 1) -> bool {
     return ok
 }
 
-#: Standalone speed: `seconds` of sim time with physics, full sensors and HIL message encoding.
-pub fn bench(seconds: float = 60.0) -> float {
+#: `fly` in a worker isolate feeding pose snapshots to `render_frames` (GPU calls are main-isolate only).
+pub fn fly_worker(
+    simulator: str,
+    out: str,
+    seed: int,
+    scenario_name: str,
+    world: str,
+    feed: Channel[list[float]]
+) -> bool {
+    return fly(simulator, out, seed, scenario_name, world, feed)
+}
+
+#: `fly` with the rendered sensors: the flight runs in a worker isolate and this isolate renders every 30 Hz frame of
+#: the cameras and lidar from its snapshots; the render counters are added to `summary.json`.
+pub fn fly_rendered(simulator: str, out: str, seed: int, scenario_name: str, world: str) -> bool {
+    let rig = X500Rig(seed)
+    let ch = Channel[list[float]](8)
+    let worker = spawn(fly_worker, simulator, out, seed, scenario_name, world, ch)
+    let stats = render_frames(rig, false, ch)
+    let ok: bool = worker.join()
+    let summary: dict[str, any] = json.parse(read_file(f"{out}/summary.json"))
+    summary["rendered_frames"] = int(stats[0])
+    summary["render_s"] = stats[1]
+    summary["render_wait_s"] = stats[2]
+    summary["render_idle_s"] = stats[3]
+    write_file(f"{out}/summary.json", json.stringify(summary))
+    print(json.stringify(summary))
+    return ok
+}
+
+#: The physics and sensor side of `bench --full`, in a worker isolate: `n` steps, each frame sent to `feed`.
+pub fn bench_worker(n: int, feed: Channel[list[float]]) -> list[float] {
     let sim = Sim(7)
+    sim.state = physics.initial_state(0.0, 0.0, 2.0)
+    let hover = x500.motor_speed(0.7284, true)
+    for i in 0..4 { sim.state[physics.S_ROTOR + i] = hover }
+    sim.set_controls([0.7284, 0.7284, 0.7284, 0.7284], true)
+    let ff = FrameFeed(feed, 7)
+    var bytes_out = 0
+    let t0 = monotonic_ns()
+    for _k in 0..n {
+        for f in sim.messages() { bytes_out += f.len() }
+        let _q = ff.update(sim)
+        sim.step()
+    }
+    let wall = (monotonic_ns() - t0) / 1e9
+    ff.finish()
+    return [wall, float(bytes_out), float(ff.airspeed_samples), ff.send_ns / 1e9]
+}
+
+#: Standalone speed: `seconds` of sim time with physics, IMU, baro, mag, GPS and HIL message encoding, and with
+#: `full` also the rendered sensors of `X500Rig` (RGB 1920x1080 and depth 640x480 at 30 Hz, a 1080-ray lidar at
+#: 30 Hz, airspeed at 50 Hz), hovering 2 m up. Returns the real-time factor.
+pub fn bench(seconds: float = 60.0, full: bool = false) -> float {
     let n = int(seconds * 250.0)
-    var hover: list[float] = [0.7284, 0.7284, 0.7284, 0.7284]
-    sim.set_controls(hover, true)
+    if full {
+        let rig = X500Rig(7)
+        if not rig.rendering() {
+            throw RuntimeError("full-sensor bench needs a Metal GPU with ray tracing")
+        }
+        let ch = Channel[list[float]](8)
+        let t0 = monotonic_ns()
+        let worker = spawn(bench_worker, n, ch)
+        let stats = render_frames(rig, false, ch)
+        let side: list[float] = worker.join()
+        let wall = (monotonic_ns() - t0) / 1e9
+        let rtf = n / 250.0 / wall
+        print(
+            f"{n} steps ({seconds} s sim) with rendered sensors in {wall:.3f} s wall: real-time factor {rtf:.1f}; simulation side {side[0]:.3f} s ({n / 250.0 / side[0]:.1f}x, {side[3]:.3f} s blocked sending frames), {int(side[1])} bytes encoded"
+        )
+        print(
+            f"rendered: {int(stats[0])} frames of rgb {RGB_WIDTH}x{RGB_HEIGHT}, depth {DEPTH_WIDTH}x{DEPTH_HEIGHT} and a {LIDAR_SAMPLES}-ray lidar, render thread time {stats[1]:.3f} s (waiting on the GPU {stats[2]:.3f} s, for frames {stats[3]:.3f} s); airspeed {int(side[2])} samples"
+        )
+        return rtf
+    }
+    let sim = Sim(7)
+    sim.state = physics.initial_state(0.0, 0.0, 2.0)
+    let hover = x500.motor_speed(0.7284, true)
+    for i in 0..4 { sim.state[physics.S_ROTOR + i] = hover }
+    sim.set_controls([0.7284, 0.7284, 0.7284, 0.7284], true)
     var bytes_out = 0
     let t0 = monotonic_ns()
     for _k in 0..n {
@@ -301,17 +411,27 @@ fn main() {
         let simulator = if args.len() > 1 { args[1] } else { "jaizebo" }
         let out = if args.len() > 2 { args[2] } else { f"{os.temp_dir()}/jaizebo-{simulator}" }
         let seed = if args.len() > 3 { args[3].to_int() ?? 1 } else { 1 }
-        if not fly(simulator, out, seed) { os.exit(1) }
+        let scenario_name = if args.len() > 4 { args[4] } else { "mission" }
+        let world = if args.len() > 5 { args[5] } else { "default" }
+        let render = args.len() > 6 and args[6] == "--render"
+        let ok = if render and simulator == "jaizebo" {
+            fly_rendered(simulator, out, seed, scenario_name, world)
+        } else {
+            fly(simulator, out, seed, scenario_name, world)
+        }
+        if not ok { os.exit(1) }
     } elif cmd == "prime" {
         let out = if args.len() > 1 { args[1] } else { f"{os.temp_dir()}/jaizebo-px4" }
         if not prime(out) { os.exit(1) }
     } elif cmd == "bench" {
-        let _rtf = bench(if args.len() > 1 { args[1].to_float() ?? 60.0 } else { 60.0 })
+        let full = args.contains("--full")
+        let rest = args.filter(|a| a != "--full")
+        let _rtf = bench(if rest.len() > 1 { rest[1].to_float() ?? 60.0 } else { 60.0 }, full)
     } elif cmd == "run" {
         _run_args(args)
     } else {
         print(
-            "usage: jaizebo [serve | prime [px4-dir] | fly jaizebo|gz [out-dir] [seed] | bench [seconds] | run <file> [--headless] [--ros] [--seconds S] [--record out.mp4] [--rtf (pace headless runs to real time)]]"
+            "usage: jaizebo [serve | prime [px4-dir] | fly jaizebo|gz [out-dir] [seed] [mission|steps] [default|windy] [--render] | bench [seconds] [--full] | run <file> [--headless] [--ros] [--seconds S] [--record out.mp4] [--rtf (pace headless runs to real time)]]"
         )
         os.exit(2)
     }

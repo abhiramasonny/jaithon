@@ -1,0 +1,35 @@
+{
+ "scenario": "qos_overrides",
+ "procs": {
+  "talker": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [qos_overrides_talker]: Publishing an image, sent at [T]"
+   ],
+   "exit": null
+  },
+  "depth": {
+   "stdout": [
+    "Integer value is: 9"
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "list": {
+   "stdout": [
+    "  qos_overrides./parameter_events.publisher.depth",
+    "  qos_overrides./parameter_events.publisher.durability",
+    "  qos_overrides./parameter_events.publisher.history",
+    "  qos_overrides./parameter_events.publisher.reliability",
+    "  qos_overrides./qos_overrides_chatter.publisher.depth",
+    "  qos_overrides./qos_overrides_chatter.publisher.durability",
+    "  qos_overrides./qos_overrides_chatter.publisher.history",
+    "  qos_overrides./qos_overrides_chatter.publisher.reliability",
+    "  start_type_description_service",
+    "  use_sim_time"
+   ],
+   "stderr": [],
+   "exit": 0
+  }
+ }
+}

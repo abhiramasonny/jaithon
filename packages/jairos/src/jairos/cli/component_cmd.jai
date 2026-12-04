@@ -31,7 +31,9 @@ fn _ci() -> any { return __prim__.import_module("jairos.msg.composition_interfac
 
 fn _call(live: any, srv: any, name: str, request: any) -> any {
     let c = live.node.client(srv, name)
-    if not c.wait_for_service(live.wait(10.0)) { throw RuntimeError(f"no container service {name}") }
+    if not c.wait_for_service(live.wait(10.0)) {
+        throw RuntimeError(f"no container service {name}")
+    }
     return c.call(request, live.wait(15.0))
 }
 
@@ -214,6 +216,7 @@ fn cmd_types(args: list[str]) -> int {
         var mine: list[str] = []
         for exe in pkg.executables.values() {
             if exe.kind == "component" and
+                pkg.modules.contains(exe.target) and
                 not exe.plugin.is_empty() and
                 not mine.contains(exe.plugin) {
                 mine.push(exe.plugin)

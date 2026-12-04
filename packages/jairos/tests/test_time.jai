@@ -37,7 +37,9 @@ fn test_clocks_read_the_injected_source() -> void {
     assert_eq(ros_clock.now().clock_type, ClockType.ROS_TIME)
     var pre = 0
     var posts: list[(ClockChange, int)] = []
-    ros_clock.add_jump_callback(JumpThreshold(min_forward: 1, min_backward: ros.ms(1), on_clock_change: true), fn() -> void { pre += 1 }, |j| posts.push((j.clock_change, j.delta.nanoseconds)))
+    ros_clock.add_jump_callback(JumpThreshold(min_forward: 1, min_backward: ros.ms(1), on_clock_change: true), fn() -> void {
+        pre += 1
+    }, |j| posts.push((j.clock_change, j.delta.nanoseconds)))
     ros_clock.set_ros_time_override(50)
     assert_eq(pre, 0)
     ros_clock.set_ros_time_override_enabled(true)
@@ -97,8 +99,17 @@ fn test_timer_controls_and_skipped_periods() -> void {
 
 fn test_sim_time_follows_clock_topic() -> void {
     let ctx = fresh()
-    let n = Node("sim", context: ctx, enable_rosout: false, parameter_overrides: {"use_sim_time": true})
-    let clock_pub = Node("bag", context: ctx, enable_rosout: false).publisher(ClockMsg, "/clock", qos: QoS.clock())
+    let n = Node(
+        "sim",
+        context: ctx,
+        enable_rosout: false,
+        parameter_overrides: {"use_sim_time": true}
+    )
+    let clock_pub = Node("bag", context: ctx, enable_rosout: false).publisher(
+        ClockMsg,
+        "/clock",
+        qos: QoS.clock()
+    )
     let ex = SingleThreadedExecutor(ctx)
     ex.add_node(n)
     assert_true(n.get_clock().ros_time_is_active())

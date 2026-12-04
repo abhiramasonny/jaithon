@@ -64,8 +64,11 @@ def bench(m, key, hold, steps, reps):
 def main():
     steps = int(sys.argv[1]) if len(sys.argv) > 1 else 5000
     reps = int(sys.argv[2]) if len(sys.argv) > 2 else 5
+    only = sys.argv[3] if len(sys.argv) > 3 else None
     res = {}
     for name, (m, key, hold) in models().items():
+        if only and name != only:
+            continue
         dt, ncon, nefc = bench(m, key, hold, steps, reps)
         res[name] = {
             "us_per_step": dt * 1e6,

@@ -1,0 +1,55 @@
+{
+ "scenario": "tf2_static_echo",
+ "procs": {
+  "static": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [static_transform_publisher_<ID>]: Spinning until stopped - publishing transform",
+    "translation: ('1.000000', '2.000000', '3.000000')",
+    "rotation: ('0.048425', '0.012365', '0.247095', '0.967702')",
+    "from 'world' to 'robot'",
+    "[INFO] [T] [rclcpp]: signal_handler(SIGINT/SIGTERM)"
+   ],
+   "exit": null
+  },
+  "echo": {
+   "stdout": [
+    "At time <T>",
+    "- Translation: [1.000, 2.000, 3.000]",
+    "- Rotation: in Quaternion (xyzw) [0.048, 0.012, 0.247, 0.968]",
+    "- Rotation: in RPY (radian) [0.100, -0.000, 0.500]",
+    "- Rotation: in RPY (degree) [5.730, -0.000, 28.648]",
+    "- Matrix:",
+    "  0.878 -0.477  0.048  1.000",
+    "  0.479  0.873 -0.088  2.000",
+    "  0.000  0.100  0.995  3.000",
+    "  0.000  0.000  0.000  1.000"
+   ],
+   "stderr": [],
+   "exit": null
+  },
+  "echo_inverse": {
+   "stdout": [
+    "At time <T>",
+    "- Translation: [-1.83643, -1.56887, -2.85765]",
+    "- Rotation: in Quaternion (xyzw) [-0.04843, -0.01237, -0.24709, 0.96770]",
+    "- Rotation: in RPY (radian) [-0.08783, -0.04788, -0.49790]",
+    "- Rotation: in RPY (degree) [-5.03203, -2.74338, -28.52732]",
+    "- Matrix:",
+    " 0.87758 0.47943 0.00000 -1.83643",
+    " -0.47703 0.87320 0.09983 -1.56887",
+    " 0.04786 -0.08761 0.99500 -2.85765",
+    " 0.00000 0.00000 0.00000 1.00000"
+   ],
+   "stderr": [],
+   "exit": null
+  },
+  "missing": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [tf2_echo]: Waiting for transform world ->  nowhere: Invalid frame ID \"world\" passed to canTransform argument target_frame - frame does not exist"
+   ],
+   "exit": null
+  }
+ }
+}

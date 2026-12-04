@@ -5,6 +5,7 @@ from std.gpu.launch import GPU, array
 from std.linalg import mat44, vec4
 from std.render import Material, Mesh, ModelData, ModelPart, Node, Scene, cone, cylinder, merged, mul16, sphere, transformed
 from std.render.data import MeshData, compute_normals
+from std.render import Terrain
 from .looks import terrain_height
 
 @compile
@@ -335,6 +336,7 @@ pub class Scatter {
     pub var rise: float
     pub var peak: float
     pub var haze: list[float]
+    pub var ground: Terrain?
     var _arrays: list[any]
 
     #: Ground cover for `scene` over a terrain flat to `flat` meters, rising to hills of `peak` meters by `rise`.
@@ -353,7 +355,15 @@ pub class Scatter {
         self.rise = rise
         self.peak = peak
         self.haze = [0.66, 0.74, 0.84]
+        self.ground = null
         self._arrays = []
+    }
+
+    #: The ground height at `(x, y)`: the renderer `Terrain` in `ground` when set, else this module's hills.
+    pub fn height_at(self, x: float, y: float) -> float {
+        let g = self.ground
+        if g is not null { return (g ?? Terrain()).height_at(x, y) }
+        return terrain_height(x, y, self.flat, self.rise, self.peak)
     }
 
     #: Scatter `count` copies of a loaded model (every part instanced, Y-up files turned Z-up) between `r_min` and
@@ -390,8 +400,7 @@ pub class Scatter {
         let st = place._storage()
         for i in 0..n {
             let o = 16 * i
-            st[o + 11] += terrain_height(st[o + 3], st[o + 7], self.flat, self.rise, self.peak) -
-                0.05
+            st[o + 11] += self.height_at(st[o + 3], st[o + 7]) - 0.05
         }
         let up = if model.y_up {
             [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]
@@ -465,15 +474,20 @@ pub class Scatter {
         let st = mats._storage()
         for i in 0..n {
             let o = 16 * i
-            st[o + 11] += terrain_height(st[o + 3], st[o + 7], self.flat, self.rise, self.peak)
+            st[o + 11] += self.height_at(st[o + 3], st[o + 7])
         }
         let colors = array(vec4, count, device: GPU)
-        _tint(count, salt + 11, color, spread, colors._storage())
+        _tint(count, salt + 11, [1.0, 1.0, 1.0], spread, colors._storage())
         let node = self.scene.add_instances(
             Mesh(mesh),
             mats,
             Material(
-                [1.0 - fog, 1.0 - fog, 1.0 - fog, 1.0],
+                [
+                    color[0] * (1.0 - fog),
+                    color[1] * (1.0 - fog),
+                    color[2] * (1.0 - fog),
+                    1.0,
+                ],
                 0.0,
                 roughness,
                 [self.haze[0] * fog, self.haze[1] * fog, self.haze[2] * fog],

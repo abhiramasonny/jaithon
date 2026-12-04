@@ -26,7 +26,12 @@ fn _image() -> Image {
 }
 
 fn _cloud() -> PointCloud2 {
-    let fields = [PointField("x", 0, 7, 1), PointField("y", 4, 7, 1), PointField("z", 8, 7, 1), PointField("intensity", 12, 7, 1)]
+    let fields = [
+        PointField("x", 0, 7, 1),
+        PointField("y", 4, 7, 1),
+        PointField("z", 8, 7, 1),
+        PointField("intensity", 12, 7, 1),
+    ]
     let data = __prim__.bytes_new([3] * 1600000)
     return PointCloud2(_header(), 1, 100000, fields, false, 16, 1600000, data, true)
 }
@@ -47,14 +52,21 @@ fn _rate(run: fn() -> any) -> float {
 fn _row(name: str, size: int, encode_ns: float, decode_ns: float) -> void {
     let enc_mb = size / encode_ns * 1000.0
     let dec_mb = size / decode_ns * 1000.0
-    print(f"{name.pad_right(22)} {str(size).pad_left(8)} B  encode {(encode_ns / 1000.0).to_str().slice(0, 7).pad_left(9)} us {(enc_mb).to_str().slice(0, 8).pad_left(10)} MB/s   decode {(decode_ns / 1000.0).to_str().slice(0, 7).pad_left(9)} us {(dec_mb).to_str().slice(0, 8).pad_left(10)} MB/s")
+    print(
+        f"{name.pad_right(22)} {str(size).pad_left(8)} B  encode {(encode_ns / 1000.0).to_str().slice(0, 7).pad_left(9)} us {(enc_mb).to_str().slice(0, 8).pad_left(10)} MB/s   decode {(decode_ns / 1000.0).to_str().slice(0, 7).pad_left(9)} us {(dec_mb).to_str().slice(0, 8).pad_left(10)} MB/s"
+    )
 }
 
 fn _bench(name: str, message: any, cls: any) -> void {
     let cdr = message.to_cdr()
     let native = message.to_native()
     _row(name + " cdr", cdr.len(), _rate(|| message.to_cdr()), _rate(|| cls.from_cdr(cdr)))
-    _row(name + " native", native.len(), _rate(|| message.to_native()), _rate(|| cls.from_native(native)))
+    _row(
+        name + " native",
+        native.len(),
+        _rate(|| message.to_native()),
+        _rate(|| cls.from_native(native))
+    )
 }
 
 fn main() {

@@ -81,10 +81,14 @@ pub const BUILTIN_ENDPOINTS: int = 0x0C3F
 
 fn _p(fmt: str, values: list[any]) -> bytes { return __prim__.bytes_pack(0, fmt, values) }
 
-fn _u(fmt: str, data: bytes, at: int) -> list[any] { return __prim__.bytes_unpack(fmt, data, at, 0) }
+fn _u(fmt: str, data: bytes, at: int) -> list[any] {
+    return __prim__.bytes_unpack(fmt, data, at, 0)
+}
 
 #: The four octets of entity id `e`.
-pub fn entity_bytes(e: int) -> bytes { return bytes([(e >> 24) & 255, (e >> 16) & 255, (e >> 8) & 255, e & 255]) }
+pub fn entity_bytes(e: int) -> bytes {
+    return bytes([e >> 24 & 255, e >> 16 & 255, e >> 8 & 255, e & 255])
+}
 
 #: The entity id in the four octets of `data` at `at`.
 pub fn entity_at(data: bytes, at: int) -> int {
@@ -102,7 +106,7 @@ fn sn_at(data: bytes, at: int) -> int {
 #: An RTPS Time_t for `ns` nanoseconds since the epoch.
 pub fn time_bytes(ns: int) -> bytes {
     let secs = ns // 1_000_000_000
-    let frac = ((ns % 1_000_000_000) << 32) // 1_000_000_000
+    let frac = (ns % 1_000_000_000 << 32) // 1_000_000_000
     return _p("iI", [secs, frac])
 }
 
@@ -135,7 +139,7 @@ fn _v6_bytes(ip: str) -> list[int] {
     let tail = if halves.len() < 2 or halves[1] == "" { [] } else { halves[1].split(":") }
     var groups: list[int] = []
     for g in head { groups.push(_hex(g)) }
-    for _ in 0..(8 - head.len() - tail.len()) { groups.push(0) }
+    for _ in 0..8 - head.len() - tail.len() { groups.push(0) }
     for g in tail { groups.push(_hex(g)) }
     var out: list[int] = []
     for g in groups {
@@ -163,7 +167,10 @@ pub fn locator_bytes(ip: str, port: int) -> bytes {
 pub fn locator_at(data: bytes, at: int) -> (str, int)? {
     let v = _u("iI", data, at)
     if v[0] == LOCATOR_UDPV4 {
-        return (f"{data.at(at + 20)}.{data.at(at + 21)}.{data.at(at + 22)}.{data.at(at + 23)}", v[1])
+        return (
+            f"{data.at(at + 20)}.{data.at(at + 21)}.{data.at(at + 22)}.{data.at(at + 23)}",
+            v[1]
+        )
     }
     if v[0] == LOCATOR_UDPV6 {
         var groups: list[str] = []
@@ -249,7 +256,7 @@ pub fn snset_bytes(base: int, bits: list[bool]) -> bytes {
         var word = 0
         for i in 0..32 {
             let k = w * 32 + i
-            if k < n and bits[k] { word = word | (1 << (31 - i)) }
+            if k < n and bits[k] { word = word | 1 << 31 - i }
         }
         words.push(word)
     }
@@ -268,7 +275,7 @@ fn snset_at(data: bytes, at: int, frag: bool) -> (int, list[int], int) {
         let word = _u("I", data, pos)[0]
         for i in 0..32 {
             let k = w * 32 + i
-            if k < n and word & (1 << (31 - i)) != 0 { members.push(base + k) }
+            if k < n and word & 1 << 31 - i != 0 { members.push(base + k) }
         }
         pos += 4
     }
@@ -361,7 +368,11 @@ pub fn parse(data: bytes) -> Message? {
             let kind = data.at(pos)
             let flags = data.at(pos + 1)
             let little = flags & 1 != 0
-            var n = if little { data.at(pos + 2) | data.at(pos + 3) << 8 } else { data.at(pos + 2) << 8 | data.at(pos + 3) }
+            var n = if little {
+                data.at(pos + 2) | data.at(pos + 3) << 8
+            } else {
+                data.at(pos + 2) << 8 | data.at(pos + 3)
+            }
             let body = pos + 4
             if n == 0 and kind != PAD and kind != INFO_TS { n = data.len() - body }
             let end = body + n
@@ -377,13 +388,27 @@ pub fn parse(data: bytes) -> Message? {
                 dst = if d == bytes([0] * 12) { null } else { d }
             } elif kind == INFO_SRC {
                 src = data.slice(body + 8, body + 20)
-            } elif kind == DATA or kind == DATA_FRAG or kind == HEARTBEAT or kind == ACKNACK or kind == GAP or kind == NACK_FRAG or kind == HEARTBEAT_FRAG {
+            } elif kind == DATA or
+                kind == DATA_FRAG or
+                kind == HEARTBEAT or
+                kind == ACKNACK or
+                kind == GAP or
+                kind == NACK_FRAG or
+                kind == HEARTBEAT_FRAG {
                 let s = Sub(kind, flags)
                 s.src = src
                 s.dst = dst
                 s.ts = ts
-                s.reader = entity_at(data, body + 4 * (if kind == DATA or kind == DATA_FRAG { 1 } else { 0 }))
-                s.writer = entity_at(data, body + 4 * (if kind == DATA or kind == DATA_FRAG { 2 } else { 1 }))
+                s.reader = entity_at(data, body + 4 * (if kind == DATA or kind == DATA_FRAG {
+                    1
+                } else {
+                    0
+                }))
+                s.writer = entity_at(data, body + 4 * (if kind == DATA or kind == DATA_FRAG {
+                    2
+                } else {
+                    1
+                }))
                 if kind == DATA or kind == DATA_FRAG {
                     let to_qos = _u("H", data, body + 2)[0]
                     s.sn = sn_at(data, body + 12)
@@ -465,9 +490,18 @@ pub class Builder {
 
     #: DATA of sample `sn` from `writer` to `reader`, with inline QoS `qos` (a ParamList's
     #: `take()`, or null) and serialized payload `payload` (or null: no data, as in a dispose).
-    pub fn data(self, reader: int, writer: int, sn: int, payload: bytes?, qos: bytes? = null) -> void {
+    pub fn data(
+        self,
+        reader: int,
+        writer: int,
+        sn: int,
+        payload: bytes?,
+        qos: bytes? = null
+    ) -> void {
         var flags = 0
-        var body = _p("HH", [0, 16]).concat(entity_bytes(reader)).concat(entity_bytes(writer)).concat(sn_bytes(sn))
+        var body = _p("HH", [0, 16]).concat(entity_bytes(reader)).concat(entity_bytes(writer)).concat(
+            sn_bytes(sn)
+        )
         if qos != null {
             flags = flags | 0x02
             body = body.concat(qos)
@@ -484,9 +518,22 @@ pub class Builder {
 
     #: DATA_FRAG carrying fragments from `start` (1-based) of sample `sn`, whose whole serialized
     #: size is `sample_size`, cut in fragments of `frag_size`.
-    pub fn data_frag(self, reader: int, writer: int, sn: int, start: int, count: int, frag_size: int, sample_size: int, chunk: bytes, qos: bytes? = null) -> void {
+    pub fn data_frag(
+        self,
+        reader: int,
+        writer: int,
+        sn: int,
+        start: int,
+        count: int,
+        frag_size: int,
+        sample_size: int,
+        chunk: bytes,
+        qos: bytes? = null
+    ) -> void {
         var flags = 0
-        var body = _p("HH", [0, 28]).concat(entity_bytes(reader)).concat(entity_bytes(writer)).concat(sn_bytes(sn))
+        var body = _p("HH", [0, 28]).concat(entity_bytes(reader)).concat(entity_bytes(writer)).concat(
+            sn_bytes(sn)
+        )
         body = body.concat(_p("IHHI", [start, count, frag_size, sample_size]))
         if qos != null {
             flags = flags | 0x02
@@ -499,30 +546,70 @@ pub class Builder {
     }
 
     #: HEARTBEAT announcing samples `first` to `last`; `final` asks for no reply when in step.
-    pub fn heartbeat(self, reader: int, writer: int, first: int, last: int, count: int, final: bool = false, liveliness: bool = false) -> void {
+    pub fn heartbeat(
+        self,
+        reader: int,
+        writer: int,
+        first: int,
+        last: int,
+        count: int,
+        final: bool = false,
+        liveliness: bool = false
+    ) -> void {
         var flags = if final { 0x02 } else { 0 }
         if liveliness { flags = flags | 0x04 }
-        self.sub(HEARTBEAT, flags, entity_bytes(reader).concat(entity_bytes(writer)).concat(sn_bytes(first)).concat(sn_bytes(last)).concat(_p("I", [count])))
+        self.sub(
+            HEARTBEAT,
+            flags,
+            entity_bytes(reader).concat(entity_bytes(writer)).concat(sn_bytes(first)).concat(sn_bytes(last)).concat(
+                _p("I", [count])
+            )
+        )
     }
 
     #: ACKNACK: everything below `base` arrived; `missing` (each at least `base`, fewer than 256
     #: past it) are requested.
-    pub fn acknack(self, reader: int, writer: int, base: int, missing: list[int], count: int, final: bool = false) -> void {
+    pub fn acknack(
+        self,
+        reader: int,
+        writer: int,
+        base: int,
+        missing: list[int],
+        count: int,
+        final: bool = false
+    ) -> void {
         var top = 0
         for m in missing { if m - base + 1 > top { top = m - base + 1 } }
         var bits: list[bool] = []
         for _ in 0..top { bits.push(false) }
         for m in missing { bits[m - base] = true }
-        self.sub(ACKNACK, if final { 0x02 } else { 0 }, entity_bytes(reader).concat(entity_bytes(writer)).concat(snset_bytes(base, bits)).concat(_p("I", [count])))
+        self.sub(ACKNACK, if final {
+            0x02
+        } else {
+            0
+        }, entity_bytes(reader).concat(entity_bytes(writer)).concat(snset_bytes(base, bits)).concat(_p("I", [count])))
     }
 
     #: GAP: samples `start` up to (not including) `end` are not coming.
     pub fn gap(self, reader: int, writer: int, start: int, end: int) -> void {
-        self.sub(GAP, 0, entity_bytes(reader).concat(entity_bytes(writer)).concat(sn_bytes(start)).concat(snset_bytes(end, [])))
+        self.sub(
+            GAP,
+            0,
+            entity_bytes(reader).concat(entity_bytes(writer)).concat(sn_bytes(start)).concat(
+                snset_bytes(end, [])
+            )
+        )
     }
 
     #: NACK_FRAG: fragments `missing` (1-based, fewer than 256 past the first) of sample `sn`.
-    pub fn nack_frag(self, reader: int, writer: int, sn: int, missing: list[int], count: int) -> void {
+    pub fn nack_frag(
+        self,
+        reader: int,
+        writer: int,
+        sn: int,
+        missing: list[int],
+        count: int
+    ) -> void {
         var base = missing[0]
         for m in missing { if m < base { base = m } }
         var top = 0
@@ -530,12 +617,24 @@ pub class Builder {
         var bits: list[bool] = []
         for _ in 0..top { bits.push(false) }
         for m in missing { bits[m - base] = true }
-        self.sub(NACK_FRAG, 0, entity_bytes(reader).concat(entity_bytes(writer)).concat(sn_bytes(sn)).concat(fragset_bytes(base, bits)).concat(_p("I", [count])))
+        self.sub(
+            NACK_FRAG,
+            0,
+            entity_bytes(reader).concat(entity_bytes(writer)).concat(sn_bytes(sn)).concat(fragset_bytes(base, bits)).concat(
+                _p("I", [count])
+            )
+        )
     }
 
     #: HEARTBEAT_FRAG: fragments up to `last` of sample `sn` are available.
     pub fn heartbeat_frag(self, reader: int, writer: int, sn: int, last: int, count: int) -> void {
-        self.sub(HEARTBEAT_FRAG, 0, entity_bytes(reader).concat(entity_bytes(writer)).concat(sn_bytes(sn)).concat(_p("II", [last, count])))
+        self.sub(
+            HEARTBEAT_FRAG,
+            0,
+            entity_bytes(reader).concat(entity_bytes(writer)).concat(sn_bytes(sn)).concat(
+                _p("II", [last, count])
+            )
+        )
     }
 
     #: The message.

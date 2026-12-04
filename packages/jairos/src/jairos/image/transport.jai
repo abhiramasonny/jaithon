@@ -116,6 +116,7 @@ pub class ImagePublisher {
         self.param(".compressedDepth.depth_max", 10.0)
         self.param(".compressedDepth.depth_quantization", 100.0)
         self.param(".compressedDepth.png_level", 9)
+        self.param(".compressedDepth.format", "png")
     }
 
     fn param(self, suffix: str, default: any) -> any {
@@ -160,7 +161,8 @@ pub class ImagePublisher {
                 img,
                 self.param(".compressedDepth.depth_max", 10.0),
                 self.param(".compressedDepth.depth_quantization", 100.0),
-                self.param(".compressedDepth.png_level", 9)
+                self.param(".compressedDepth.png_level", 9),
+                self.param(".compressedDepth.format", "png")
             )
             let m = CompressedImage()
             m.header = img.header
@@ -221,7 +223,13 @@ pub class ImageSubscriber {
     fn on_zstd(self, msg: CompressedImage) -> void { self.callback(unzstd(msg)) }
 
     fn on_depth(self, msg: CompressedImage) -> void {
-        self.callback(decode_compressed_depth(msg.data, msg.format.split(";")[0].strip()))
+        let parts = msg.format.split(";")
+        let kind = if parts.len() > 1 and parts[1].contains("compressedDepth rvl") {
+            "rvl"
+        } else {
+            "png"
+        }
+        self.callback(decode_compressed_depth(msg.data, parts[0].strip(), kind))
     }
 
     #: The transport in use.

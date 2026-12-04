@@ -28,17 +28,14 @@ pub class State {
     pub static let TRANSITION_STATE_ERRORPROCESSING: int = 15
     pub var id: int
     pub var label: str
-    fn init(
-        self,
-        id: int = 0,
-        label: str = "",
-    ) {
+
+    fn init(self, id: int = 0, label: str = "") {
         self.id = id
         self.label = label
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is State) { return false }
+        if not other is State { return false }
         return self.id == other.id and self.label == other.label
     }
 
@@ -122,17 +119,14 @@ pub class Transition {
     pub static let TRANSITION_CALLBACK_ERROR: int = 99
     pub var id: int
     pub var label: str
-    fn init(
-        self,
-        id: int = 0,
-        label: str = "",
-    ) {
+
+    fn init(self, id: int = 0, label: str = "") {
         self.id = id
         self.label = label
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Transition) { return false }
+        if not other is Transition { return false }
         return self.id == other.id and self.label == other.label
     }
 
@@ -187,11 +181,12 @@ pub class TransitionDescription {
     pub var transition: Transition
     pub var start_state: State
     pub var goal_state: State
+
     fn init(
         self,
         transition: Transition? = null,
         start_state: State? = null,
-        goal_state: State? = null,
+        goal_state: State? = null
     ) {
         self.transition = transition ?? Transition()
         self.start_state = start_state ?? State()
@@ -199,8 +194,10 @@ pub class TransitionDescription {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is TransitionDescription) { return false }
-        return self.transition == other.transition and self.start_state == other.start_state and self.goal_state == other.goal_state
+        if not other is TransitionDescription { return false }
+        return self.transition == other.transition and
+            self.start_state == other.start_state and
+            self.goal_state == other.goal_state
     }
 
     fn __repr__(self) -> str {
@@ -209,32 +206,61 @@ pub class TransitionDescription {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.transition.id, self.transition.label, self.start_state.id, self.start_state.label, self.goal_state.id, self.goal_state.label]
+        let v: list[any] = [
+            self.transition.id,
+            self.transition.label,
+            self.start_state.id,
+            self.start_state.label,
+            self.goal_state.id,
+            self.goal_state.label,
+        ]
         return _pack(1, "BSBSBS", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.transition.id, self.transition.label, self.start_state.id, self.start_state.label, self.goal_state.id, self.goal_state.label]
+        let v: list[any] = [
+            self.transition.id,
+            self.transition.label,
+            self.start_state.id,
+            self.start_state.label,
+            self.goal_state.id,
+            self.goal_state.label,
+        ]
         return _pack(0, "BSBSBS", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.transition.id, self.transition.label, self.start_state.id, self.start_state.label, self.goal_state.id, self.goal_state.label]
+        let v1: list[any] = [
+            self.transition.id,
+            self.transition.label,
+            self.start_state.id,
+            self.start_state.label,
+            self.goal_state.id,
+            self.goal_state.label,
+        ]
         _wpack("BSBSBS", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> TransitionDescription {
         let r0 = _unpack("BSBSBS", data, 4, 1)
-        return TransitionDescription(Transition(r0[0], r0[1]), State(r0[2], r0[3]), State(r0[4], r0[5]))
+        return TransitionDescription(
+            Transition(r0[0], r0[1]),
+            State(r0[2], r0[3]),
+            State(r0[4], r0[5])
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> TransitionDescription {
         let r0 = _unpack("BSBSBS", data, 0, 0)
-        return TransitionDescription(Transition(r0[0], r0[1]), State(r0[2], r0[3]), State(r0[4], r0[5]))
+        return TransitionDescription(
+            Transition(r0[0], r0[1]),
+            State(r0[2], r0[3]),
+            State(r0[4], r0[5])
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -242,7 +268,14 @@ pub class TransitionDescription {
         var pos = p
         let r0 = _unpack("BSBSBS", b, pos, m)
         pos = r0[6]
-        return (TransitionDescription(Transition(r0[0], r0[1]), State(r0[2], r0[3]), State(r0[4], r0[5])), pos)
+        return (
+            TransitionDescription(
+                Transition(r0[0], r0[1]),
+                State(r0[2], r0[3]),
+                State(r0[4], r0[5])
+            ),
+            pos
+        )
     }
 }
 
@@ -255,12 +288,13 @@ pub class TransitionEvent {
     pub var transition: Transition
     pub var start_state: State
     pub var goal_state: State
+
     fn init(
         self,
         timestamp: int = 0,
         transition: Transition? = null,
         start_state: State? = null,
-        goal_state: State? = null,
+        goal_state: State? = null
     ) {
         self.timestamp = timestamp
         self.transition = transition ?? Transition()
@@ -269,8 +303,11 @@ pub class TransitionEvent {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is TransitionEvent) { return false }
-        return self.timestamp == other.timestamp and self.transition == other.transition and self.start_state == other.start_state and self.goal_state == other.goal_state
+        if not other is TransitionEvent { return false }
+        return self.timestamp == other.timestamp and
+            self.transition == other.transition and
+            self.start_state == other.start_state and
+            self.goal_state == other.goal_state
     }
 
     fn __repr__(self) -> str {
@@ -279,32 +316,66 @@ pub class TransitionEvent {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.timestamp, self.transition.id, self.transition.label, self.start_state.id, self.start_state.label, self.goal_state.id, self.goal_state.label]
+        let v: list[any] = [
+            self.timestamp,
+            self.transition.id,
+            self.transition.label,
+            self.start_state.id,
+            self.start_state.label,
+            self.goal_state.id,
+            self.goal_state.label,
+        ]
         return _pack(1, "QBSBSBS", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.timestamp, self.transition.id, self.transition.label, self.start_state.id, self.start_state.label, self.goal_state.id, self.goal_state.label]
+        let v: list[any] = [
+            self.timestamp,
+            self.transition.id,
+            self.transition.label,
+            self.start_state.id,
+            self.start_state.label,
+            self.goal_state.id,
+            self.goal_state.label,
+        ]
         return _pack(0, "QBSBSBS", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.timestamp, self.transition.id, self.transition.label, self.start_state.id, self.start_state.label, self.goal_state.id, self.goal_state.label]
+        let v1: list[any] = [
+            self.timestamp,
+            self.transition.id,
+            self.transition.label,
+            self.start_state.id,
+            self.start_state.label,
+            self.goal_state.id,
+            self.goal_state.label,
+        ]
         _wpack("QBSBSBS", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> TransitionEvent {
         let r0 = _unpack("QBSBSBS", data, 4, 1)
-        return TransitionEvent(r0[0], Transition(r0[1], r0[2]), State(r0[3], r0[4]), State(r0[5], r0[6]))
+        return TransitionEvent(
+            r0[0],
+            Transition(r0[1], r0[2]),
+            State(r0[3], r0[4]),
+            State(r0[5], r0[6])
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> TransitionEvent {
         let r0 = _unpack("QBSBSBS", data, 0, 0)
-        return TransitionEvent(r0[0], Transition(r0[1], r0[2]), State(r0[3], r0[4]), State(r0[5], r0[6]))
+        return TransitionEvent(
+            r0[0],
+            Transition(r0[1], r0[2]),
+            State(r0[3], r0[4]),
+            State(r0[5], r0[6])
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -312,7 +383,15 @@ pub class TransitionEvent {
         var pos = p
         let r0 = _unpack("QBSBSBS", b, pos, m)
         pos = r0[7]
-        return (TransitionEvent(r0[0], Transition(r0[1], r0[2]), State(r0[3], r0[4]), State(r0[5], r0[6])), pos)
+        return (
+            TransitionEvent(
+                r0[0],
+                Transition(r0[1], r0[2]),
+                State(r0[3], r0[4]),
+                State(r0[5], r0[6])
+            ),
+            pos
+        )
     }
 }
 
@@ -322,15 +401,13 @@ pub class ChangeState_Request {
     pub static let FIELDS: str = "transition:1:0:0:lifecycle_msgs/msg/Transition"
     pub static let PLAIN: bool = false
     pub var transition: Transition
-    fn init(
-        self,
-        transition: Transition? = null,
-    ) {
+
+    fn init(self, transition: Transition? = null) {
         self.transition = transition ?? Transition()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ChangeState_Request) { return false }
+        if not other is ChangeState_Request { return false }
         return self.transition == other.transition
     }
 
@@ -384,15 +461,13 @@ pub class ChangeState_Response {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var success: bool
-    fn init(
-        self,
-        success: bool = false,
-    ) {
+
+    fn init(self, success: bool = false) {
         self.success = success
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ChangeState_Response) { return false }
+        if not other is ChangeState_Response { return false }
         return self.success == other.success
     }
 
@@ -447,11 +522,12 @@ pub class ChangeState_Event {
     pub var info: ServiceEventInfo
     pub var request: list[ChangeState_Request]
     pub var response: list[ChangeState_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[ChangeState_Request]? = null,
-        response: list[ChangeState_Response]? = null,
+        response: list[ChangeState_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -459,8 +535,10 @@ pub class ChangeState_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ChangeState_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is ChangeState_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -483,17 +561,27 @@ pub class ChangeState_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("lifecycle_msgs/srv/ChangeState_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "lifecycle_msgs/srv/ChangeState_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("lifecycle_msgs/srv/ChangeState_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "lifecycle_msgs/srv/ChangeState_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -532,7 +620,14 @@ pub class ChangeState_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (ChangeState_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            ChangeState_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -542,10 +637,11 @@ pub class GetAvailableStates_Request {
     pub static let FIELDS: str = "structure_needs_at_least_one_member:3:0:0:"
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetAvailableStates_Request) { return false }
+        if not other is GetAvailableStates_Request { return false }
         return true
     }
 
@@ -595,15 +691,13 @@ pub class GetAvailableStates_Response {
     pub static let FIELDS: str = "available_states:145:0:0:lifecycle_msgs/msg/State"
     pub static let PLAIN: bool = false
     pub var available_states: list[State]
-    fn init(
-        self,
-        available_states: list[State]? = null,
-    ) {
+
+    fn init(self, available_states: list[State]? = null) {
         self.available_states = available_states ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetAvailableStates_Response) { return false }
+        if not other is GetAvailableStates_Response { return false }
         return self.available_states == other.available_states
     }
 
@@ -666,11 +760,12 @@ pub class GetAvailableStates_Event {
     pub var info: ServiceEventInfo
     pub var request: list[GetAvailableStates_Request]
     pub var response: list[GetAvailableStates_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[GetAvailableStates_Request]? = null,
-        response: list[GetAvailableStates_Response]? = null,
+        response: list[GetAvailableStates_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -678,8 +773,10 @@ pub class GetAvailableStates_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetAvailableStates_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is GetAvailableStates_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -702,17 +799,27 @@ pub class GetAvailableStates_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("lifecycle_msgs/srv/GetAvailableStates_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "lifecycle_msgs/srv/GetAvailableStates_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("lifecycle_msgs/srv/GetAvailableStates_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "lifecycle_msgs/srv/GetAvailableStates_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -751,7 +858,14 @@ pub class GetAvailableStates_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (GetAvailableStates_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            GetAvailableStates_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -761,10 +875,11 @@ pub class GetAvailableTransitions_Request {
     pub static let FIELDS: str = "structure_needs_at_least_one_member:3:0:0:"
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetAvailableTransitions_Request) { return false }
+        if not other is GetAvailableTransitions_Request { return false }
         return true
     }
 
@@ -814,15 +929,13 @@ pub class GetAvailableTransitions_Response {
     pub static let FIELDS: str = "available_transitions:145:0:0:lifecycle_msgs/msg/TransitionDescription"
     pub static let PLAIN: bool = false
     pub var available_transitions: list[TransitionDescription]
-    fn init(
-        self,
-        available_transitions: list[TransitionDescription]? = null,
-    ) {
+
+    fn init(self, available_transitions: list[TransitionDescription]? = null) {
         self.available_transitions = available_transitions ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetAvailableTransitions_Response) { return false }
+        if not other is GetAvailableTransitions_Response { return false }
         return self.available_transitions == other.available_transitions
     }
 
@@ -885,11 +998,12 @@ pub class GetAvailableTransitions_Event {
     pub var info: ServiceEventInfo
     pub var request: list[GetAvailableTransitions_Request]
     pub var response: list[GetAvailableTransitions_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[GetAvailableTransitions_Request]? = null,
-        response: list[GetAvailableTransitions_Response]? = null,
+        response: list[GetAvailableTransitions_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -897,8 +1011,10 @@ pub class GetAvailableTransitions_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetAvailableTransitions_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is GetAvailableTransitions_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -921,17 +1037,27 @@ pub class GetAvailableTransitions_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("lifecycle_msgs/srv/GetAvailableTransitions_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "lifecycle_msgs/srv/GetAvailableTransitions_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("lifecycle_msgs/srv/GetAvailableTransitions_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "lifecycle_msgs/srv/GetAvailableTransitions_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -970,7 +1096,14 @@ pub class GetAvailableTransitions_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (GetAvailableTransitions_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            GetAvailableTransitions_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -980,10 +1113,11 @@ pub class GetState_Request {
     pub static let FIELDS: str = "structure_needs_at_least_one_member:3:0:0:"
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetState_Request) { return false }
+        if not other is GetState_Request { return false }
         return true
     }
 
@@ -1033,15 +1167,13 @@ pub class GetState_Response {
     pub static let FIELDS: str = "current_state:1:0:0:lifecycle_msgs/msg/State"
     pub static let PLAIN: bool = false
     pub var current_state: State
-    fn init(
-        self,
-        current_state: State? = null,
-    ) {
+
+    fn init(self, current_state: State? = null) {
         self.current_state = current_state ?? State()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetState_Response) { return false }
+        if not other is GetState_Response { return false }
         return self.current_state == other.current_state
     }
 
@@ -1096,11 +1228,12 @@ pub class GetState_Event {
     pub var info: ServiceEventInfo
     pub var request: list[GetState_Request]
     pub var response: list[GetState_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[GetState_Request]? = null,
-        response: list[GetState_Response]? = null,
+        response: list[GetState_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -1108,8 +1241,10 @@ pub class GetState_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is GetState_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is GetState_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -1132,17 +1267,27 @@ pub class GetState_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("lifecycle_msgs/srv/GetState_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "lifecycle_msgs/srv/GetState_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("lifecycle_msgs/srv/GetState_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "lifecycle_msgs/srv/GetState_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -1181,7 +1326,10 @@ pub class GetState_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (GetState_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            GetState_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2),
+            pos
+        )
     }
 }
 

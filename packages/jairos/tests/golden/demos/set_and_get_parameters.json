@@ -1,0 +1,20 @@
+{
+ "scenario": "set_and_get_parameters",
+ "procs": {
+  "node": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [set_and_get_parameters]: ",
+    "Parameter name: foo",
+    "Parameter value (integer): 2",
+    "Parameter name: baz",
+    "Parameter value (double): 1.450000",
+    "Parameter name: foobarbaz",
+    "Parameter value (bool_array): [true, false]",
+    "Parameter name: toto",
+    "Parameter value (byte_array): [0xff, 0x7f]"
+   ],
+   "exit": 0
+  }
+ }
+}

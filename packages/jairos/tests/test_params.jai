@@ -15,9 +15,13 @@ from std.os import pid
 from std.time import monotonic_ns
 from std.test import assert_eq, assert_true, assert_false, assert_throws
 
-fn fresh(args: list[str] = []) -> Context { return Context(args: args, time: TimeSource.manual_at()) }
+fn fresh(args: list[str] = []) -> Context {
+    return Context(args: args, time: TimeSource.manual_at())
+}
 
-fn quiet(ctx: Context, name: str, namespace: str = "") -> Node { return Node(name, namespace: namespace, context: ctx, enable_rosout: false) }
+fn quiet(ctx: Context, name: str, namespace: str = "") -> Node {
+    return Node(name, namespace: namespace, context: ctx, enable_rosout: false)
+}
 
 fn scratch(name: str, text: str) -> str {
     let path = f"/tmp/jairos_test_{pid()}_{name}"
@@ -28,7 +32,11 @@ fn scratch(name: str, text: str) -> str {
 fn test_declare_with_descriptors_and_types() -> void {
     let ctx = fresh()
     let n = quiet(ctx, "decl")
-    let p = n.declare_parameter("gain", 0.5, ParameterDescriptor(description: "proportional gain", range: (0.0, 10.0), step: 0.5))
+    let p = n.declare_parameter(
+        "gain",
+        0.5,
+        ParameterDescriptor(description: "proportional gain", range: (0.0, 10.0), step: 0.5)
+    )
     assert_eq(p.type_, ParameterType.DOUBLE)
     let d = n.describe_parameter("gain")
     assert_eq(d.description, "proportional gain")
@@ -38,7 +46,10 @@ fn test_declare_with_descriptors_and_types() -> void {
     assert_throws(ParameterAlreadyDeclaredError, || n.declare_parameter("gain", 1.0))
     n.declare_parameter("count", ParameterType.INTEGER)
     assert_throws(ParameterUninitializedError, || n.get_parameter("count"))
-    assert_eq(n.get_parameter_types(["count", "gain"]), [ParameterType.NOT_SET, ParameterType.DOUBLE])
+    assert_eq(
+        n.get_parameter_types(["count", "gain"]),
+        [ParameterType.NOT_SET, ParameterType.DOUBLE]
+    )
     n.declare_parameter("anything")
     assert_true(n.describe_parameter("anything").dynamic_typing)
     assert_true(n.set_parameters([Parameter("anything", "text")])[0].successful)
@@ -79,8 +90,14 @@ fn test_ranges_steps_and_read_only() -> void {
     n.declare_parameter("ticks", 4, ParameterDescriptor(range: (0, 10), step: 2))
     assert_true(n.set_parameters([Parameter("ticks", 10)])[0].successful)
     assert_true(n.set_parameters([Parameter("ticks", 9)])[0].reason.contains("not on the step 2"))
-    assert_true(n.set_parameters([Parameter("ticks", 12)])[0].reason.contains("outside its range [0, 10]"))
-    n.declare_parameter("speed", 0.2, ParameterDescriptor(floating_point_range: [FloatingPointRange(0.0, 1.0, 0.1)]))
+    assert_true(
+        n.set_parameters([Parameter("ticks", 12)])[0].reason.contains("outside its range [0, 10]")
+    )
+    n.declare_parameter(
+        "speed",
+        0.2,
+        ParameterDescriptor(floating_point_range: [FloatingPointRange(0.0, 1.0, 0.1)])
+    )
     assert_true(n.set_parameters([Parameter("speed", 0.3)])[0].successful)
     assert_false(n.set_parameters([Parameter("speed", 0.35)])[0].successful)
     assert_true(n.set_parameters([Parameter("speed", 1.0)])[0].successful)
@@ -88,8 +105,14 @@ fn test_ranges_steps_and_read_only() -> void {
     assert_true(n.set_parameters([Parameter("frame", "odom")])[0].reason.contains("read-only"))
     assert_throws(ParameterImmutableError, || n.undeclare_parameter("frame"))
     assert_throws(InvalidParameterTypeError, || n.undeclare_parameter("ticks"))
-    assert_throws(InvalidParameterValueError, || n.declare_parameter("bad", 11, ParameterDescriptor(range: (0, 10))))
-    assert_throws(InvalidParameterValueError, || n.declare_parameter("bad_range", "s", ParameterDescriptor(range: (0, 10))))
+    assert_throws(
+        InvalidParameterValueError,
+        || n.declare_parameter("bad", 11, ParameterDescriptor(range: (0, 10)))
+    )
+    assert_throws(
+        InvalidParameterValueError,
+        || n.declare_parameter("bad_range", "s", ParameterDescriptor(range: (0, 10)))
+    )
     ctx.shutdown()
 }
 
@@ -102,7 +125,11 @@ fn test_callback_stages_and_atomic_set() -> void {
     let pre = n.add_pre_set_parameters_callback(fn(ps: list[Parameter]) -> list[Parameter] {
         order.push("pre")
         var out = ps
-        for p in ps { if p.name == "a" { out = out + [Parameter("b", p.value * 10)] } }
+        for p in ps {
+            if p.name == "a" {
+                out = out + [Parameter("b", p.value * 10)]
+            }
+        }
         return out
     })
     let first = n.add_on_set_parameters_callback(fn(ps: list[Parameter]) -> SetParametersResult {
@@ -111,10 +138,16 @@ fn test_callback_stages_and_atomic_set() -> void {
     })
     n.add_on_set_parameters_callback(fn(ps: list[Parameter]) -> SetParametersResult {
         order.push("on second")
-        for p in ps { if p.value is int and p.value < 0 { return SetParametersResult(false, "no negatives") } }
+        for p in ps {
+            if p.value is int and p.value < 0 {
+                return SetParametersResult(false, "no negatives")
+            }
+        }
         return SetParametersResult(true)
     })
-    n.add_post_set_parameters_callback(fn(ps: list[Parameter]) -> void { order.push(f"post {ps.len()}") })
+    n.add_post_set_parameters_callback(fn(ps: list[Parameter]) -> void {
+        order.push(f"post {ps.len()}")
+    })
     assert_true(n.set_parameters_atomically([Parameter("a", 3)]).successful)
     assert_eq(order, ["pre", "on second", "on first", "post 2"])
     assert_eq(n.get_parameter("b").value, 30)
@@ -140,9 +173,22 @@ fn test_list_parameters_prefixes_and_depth() -> void {
     n.declare_parameters("arm", [("speed", 1.0), ("joints.count", 6), ("joints.names", ["a"])])
     n.declare_parameter("base", true)
     let all = n.list_parameters()
-    assert_eq(all.names, ["arm.joints.count", "arm.joints.names", "arm.speed", "base", "use_sim_time"])
-    assert_eq(all.prefixes, ["arm.joints", "arm"])
-    assert_eq(n.list_parameters(depth: 1).names, ["base", "use_sim_time"])
+    assert_eq(
+        all.names.filter(|x| not x.starts_with("qos_overrides.")),
+        [
+            "arm.joints.count",
+            "arm.joints.names",
+            "arm.speed",
+            "base",
+            "start_type_description_service",
+            "use_sim_time",
+        ]
+    )
+    assert_eq(all.prefixes.filter(|x| not x.starts_with("qos_overrides.")), ["arm.joints", "arm"])
+    assert_eq(
+        n.list_parameters(depth: 1).names,
+        ["base", "start_type_description_service", "use_sim_time"]
+    )
     assert_eq(n.list_parameters(["arm"], 1).names, ["arm.speed"])
     assert_eq(n.list_parameters(["arm"], 0).names.len(), 3)
     assert_eq(n.get_parameters_by_prefix("arm.joints")["count"].value, 6)
@@ -162,7 +208,10 @@ fn test_undeclared_parameters_allowed() -> void {
 }
 
 fn test_params_file_wildcards_and_precedence() -> void {
-    let path = scratch("p.yaml", "/**:\n  ros__parameters:\n    shared: 1\n    rate: 10\n/robot/*:\n  ros__parameters:\n    zone: \"west\"\nrobot:\n  driver:\n    ros__parameters:\n      rate: 50\n      gains:\n        kp: 2\n        kd: 0.1\n      topics: [a, b]\n      mixed: [1, 2.5]\n")
+    let path = scratch(
+        "p.yaml",
+        "/**:\n  ros__parameters:\n    shared: 1\n    rate: 10\n/robot/*:\n  ros__parameters:\n    zone: \"west\"\nrobot:\n  driver:\n    ros__parameters:\n      rate: 50\n      gains:\n        kp: 2\n        kd: 0.1\n      topics: [a, b]\n      mixed: [1, 2.5]\n"
+    )
     let ctx = fresh(["--ros-args", "--params-file", path, "-p", "driver:shared:=7"])
     let n = quiet(ctx, "driver", "/robot")
     assert_eq(n.param("rate", 1), 50)
@@ -176,13 +225,24 @@ fn test_params_file_wildcards_and_precedence() -> void {
     assert_eq(other.param("rate", 1), 10)
     assert_eq(other.param("zone", "none"), "none")
     n.destroy_node()
-    let local = Node("driver", namespace: "/robot", context: ctx, enable_rosout: false, cli_args: ["-p", "rate:=99"], parameter_overrides: {"shared": 8})
+    let local = Node(
+        "driver",
+        namespace: "/robot",
+        context: ctx,
+        enable_rosout: false,
+        cli_args: ["-p", "rate:=99"],
+        parameter_overrides: {"shared": 8}
+    )
     assert_eq(local.param("rate", 1), 99)
     assert_eq(local.param("shared", 0), 8)
     let typed = scratch("typed.yaml", "/**:\n  ros__parameters:\n    rate: 10.5\n")
     let tctx = fresh(["--ros-args", "--params-file", typed])
     var message = ""
-    try { quiet(tctx, "strict").declare_parameter("rate", 10) } catch e: InvalidParameterTypeError { message = e.message }
+    try {
+        quiet(tctx, "strict").declare_parameter("rate", 10)
+    } catch e: InvalidParameterTypeError {
+        message = e.message
+    }
     assert_true(message.contains("is INTEGER but the override is DOUBLE (10.5)"))
     ctx.shutdown()
     tctx.shutdown()
@@ -217,7 +277,7 @@ fn test_dump_and_load_round_trip() -> void {
     assert_true(text.starts_with("/dumper:\n  ros__parameters:\n"))
     let path = scratch("dump.yaml", text.replace("1.5", "2.5"))
     let results = n.load_parameters(path)
-    assert_true(results.all(|r| r.successful))
+    assert_eq(results.filter(|r| not r.successful).len(), 5)
     assert_eq(n.get_parameter("arm.speed").value, 2.5)
     assert_eq(n.get_parameter("arm.name").value, "left: arm")
     ctx.shutdown()
@@ -227,7 +287,12 @@ fn test_parameter_events_and_handler() -> void {
     let ctx = fresh()
     let watcher = quiet(ctx, "watcher")
     var events: list[ParameterEvent] = []
-    watcher.subscribe(ParameterEvent, "/parameter_events", |e| events.push(e), qos: ros.QoS.parameter_events())
+    watcher.subscribe(
+        ParameterEvent,
+        "/parameter_events",
+        |e| events.push(e),
+        qos: ros.QoS.parameter_events()
+    )
     let handler = ParameterEventHandler(watcher)
     var seen: list[any] = []
     let h = handler.add_parameter_callback("gain", |p| seen.push(p.value), node_name: "/tuned")
@@ -244,8 +309,9 @@ fn test_parameter_events_and_handler() -> void {
     ex.spin_all()
     let mine = events.filter(|e| e.node == "/tuned")
     assert_eq(mine[0].new_parameters[0].name, "use_sim_time")
-    assert_eq(mine[1].new_parameters[0].name, "gain")
-    assert_eq(mine[2].changed_parameters[0].value.double_value, 2.0)
+    assert_eq(mine[1].new_parameters[0].name, "start_type_description_service")
+    assert_eq(mine[2].new_parameters[0].name, "gain")
+    assert_eq(mine[3].changed_parameters[0].value.double_value, 2.0)
     assert_eq(mine[mine.len() - 1].deleted_parameters[0].name, "tmp")
     assert_eq(seen, [1.0, 2.0])
     assert_true(all_events >= mine.len())
@@ -253,7 +319,7 @@ fn test_parameter_events_and_handler() -> void {
     n.set_parameters([Parameter("gain", 3.0)])
     ex.spin_all()
     assert_eq(seen, [1.0, 2.0])
-    assert_eq(ros.get_parameters_from_event(mine[2])[0].value, 2.0)
+    assert_eq(ros.get_parameters_from_event(mine[3])[0].value, 2.0)
     assert_throws(ValueError, || handler.remove_parameter_callback(h))
     ctx.shutdown()
 }
@@ -277,7 +343,9 @@ fn test_parameter_services_and_async_client() -> void {
     let none = c.get_parameters(["speed", "missing"])
     ex.spin_until_future_complete(none, 1.0)
     assert_eq(none.result(), [])
-    let set = c.set_parameters([Parameter("speed", 2.0), Parameter("speed", 9.0), Parameter("missing", 1)])
+    let set = c.set_parameters(
+        [Parameter("speed", 2.0), Parameter("speed", 9.0), Parameter("missing", 1)]
+    )
     ex.spin_until_future_complete(set, 1.0)
     assert_eq(set.result().map(|r| r.successful), [true, false, false])
     assert_true(set.result()[2].reason.contains("not declared"))
@@ -320,7 +388,11 @@ fn test_sync_client_and_guard() -> void {
     assert_eq(target.get_parameter("limit").value, 8)
     var message = ""
     user.every(ros.ms(1), fn() -> void {
-        try { c.get_parameter("limit") } catch e: SyncCallError { message = e.message }
+        try {
+            c.get_parameter("limit")
+        } catch e: SyncCallError {
+            message = e.message
+        }
     })
     ctx.domain.time.advance(ros.ms(2))
     ex.spin_all()
@@ -337,7 +409,13 @@ fn test_type_description_and_logger_services() -> void {
     ex.add_node(n)
     ex.add_node(q)
     let td = q.client(GetTypeDescription, "/described/get_type_description")
-    let r = td.call(GetTypeDescription.Request(type_name: "std_msgs/msg/String", type_hash: String.TYPE_HASH), 1.0)
+    let r = td.call(
+        GetTypeDescription.Request(
+            type_name: "std_msgs/msg/String",
+            type_hash: String.TYPE_HASH
+        ),
+        1.0
+    )
     assert_true(r.successful)
     assert_eq(r.type_description.type_description.type_name, "std_msgs/msg/String")
     assert_eq(r.type_description.type_description.fields[0].name, "data")
@@ -345,7 +423,12 @@ fn test_type_description_and_logger_services() -> void {
     assert_false(missing.successful)
     assert_true(missing.failure_reason.contains("not used by /described"))
     let lv = q.client(SetLoggerLevels, "/described/set_logger_levels")
-    let res = lv.call(SetLoggerLevels.Request(levels: [LoggerLevel("described", 40), LoggerLevel("x", 7)]), 1.0)
+    let res = lv.call(
+        SetLoggerLevels.Request(
+            levels: [LoggerLevel("described", 40), LoggerLevel("x", 7)]
+        ),
+        1.0
+    )
     assert_eq(res.results.map(|x| x.successful), [true, false])
     assert_eq(n.get_logger().get_effective_level(), ros.Severity.ERROR)
     ctx.shutdown()
@@ -353,7 +436,14 @@ fn test_type_description_and_logger_services() -> void {
 
 fn test_parameter_services_can_be_disabled() -> void {
     let ctx = fresh()
-    let n = Node("bare", context: ctx, enable_rosout: false, start_parameter_services: false, start_parameter_event_publisher: false, start_type_description_service: false)
+    let n = Node(
+        "bare",
+        context: ctx,
+        enable_rosout: false,
+        start_parameter_services: false,
+        start_parameter_event_publisher: false,
+        start_type_description_service: false
+    )
     assert_eq(n.get_service_names_and_types_by_node("bare", "/"), [])
     assert_eq(n.count_publishers("/parameter_events"), 0)
     ctx.shutdown()

@@ -9,6 +9,7 @@ class Node {
     pub var left: Node?
     pub var right: Node?
     pub var tag: str
+
     fn init(self, left: Node?, right: Node?, tag: str) {
         self.left = left
         self.right = right
@@ -34,7 +35,7 @@ fn grow_under_budget(budget_us: int) -> list[float] {
     var keep: list[Node?] = []
     var wide: list[any] = []
     var round = 0
-    while round < 60 or (gc.stats().incremental < first + 2 and round < 600) {
+    while round < 60 or gc.stats().incremental < first + 2 and round < 600 {
         keep.push(tree(12))
         for k in 0..3000 { wide.push([round, k]) }
         if round % 4 == 0 { keep[keep.len() // 2] = null }
@@ -45,7 +46,14 @@ fn grow_under_budget(budget_us: int) -> list[float] {
     for t in keep { live += count(t) }
     let s = gc.stats()
     gc.pause_budget(0)
-    return [s.max_pause_cpu_us, (s.incremental - first) * 1.0, s.overruns * 1.0, live * 1.0, wide.len() / 3000.0, s.max_pause_us]
+    return [
+        s.max_pause_cpu_us,
+        (s.incremental - first) * 1.0,
+        s.overruns * 1.0,
+        live * 1.0,
+        wide.len() / 3000.0,
+        s.max_pause_us,
+    ]
 }
 
 fn test_every_pause_stays_near_the_budget_on_a_growing_heap() -> void {
@@ -63,7 +71,10 @@ fn test_every_pause_stays_near_the_budget_on_a_growing_heap() -> void {
         }
         if best < 3000.0 { break }
     }
-    assert_true(best < 3000.0, f"a pause took {best} us of CPU ({wall} us of wall time) with a 1000 us budget")
+    assert_true(
+        best < 3000.0,
+        f"a pause took {best} us of CPU ({wall} us of wall time) with a 1000 us budget"
+    )
 }
 
 fn test_stats_count_collections_and_pauses() -> void {
@@ -116,7 +127,11 @@ fn test_code_that_does_not_allocate_runs_in_a_region() -> void {
 
 fn test_an_interpreted_loop_that_allocates_raises() -> void {
     build_pairs(2)
-    assert_throws(NoAllocError, fn() -> any { return gc.no_alloc(fn() -> any { return build_pairs(100) }) })
+    assert_throws(NoAllocError, fn() -> any {
+        return gc.no_alloc(fn() -> any {
+            return build_pairs(100)
+        })
+    })
 }
 
 fn test_a_single_allocation_raises_when_the_region_ends() -> void {
@@ -128,7 +143,11 @@ fn test_jit_compiled_code_that_allocates_raises() -> void {
     var warm = 0
     for _i in 0..20000 { warm += build_pairs(4) }
     assert_eq(warm, 160000)
-    assert_throws(NoAllocError, fn() -> any { return gc.no_alloc(fn() -> any { return build_pairs(50) }) })
+    assert_throws(NoAllocError, fn() -> any {
+        return gc.no_alloc(fn() -> any {
+            return build_pairs(50)
+        })
+    })
 }
 
 @compile

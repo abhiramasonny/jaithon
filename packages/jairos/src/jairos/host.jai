@@ -114,7 +114,7 @@ pub class HostRegistry {
         let h = self.handle
         let have = __prim__.shm_load_u64(h, H_HOST_ID)
         if have != 0 { return have }
-        let mine = (__prim__.random_u64() & 0x3FFFFFFFFFFFFFFF) | 1
+        let mine = __prim__.random_u64() & 0x3FFFFFFFFFFFFFFF | 1
         __prim__.shm_cas_u64(h, H_HOST_ID, 0, mine)
         return __prim__.shm_load_u64(h, H_HOST_ID)
     }
@@ -193,7 +193,12 @@ pub class HostRegistry {
         if sleeping == 1 {
             __prim__.shm_wake_u32(self.handle, at + 4, 0)
         } elif sleeping == 2 and self.wake_fd >= 0 {
-            let _sent = __prim__.net_send_to(self.wake_fd, bytes("w"), self.wake_ip, __prim__.shm_load_u32(self.handle, at + 40))
+            let _sent = __prim__.net_send_to(
+                self.wake_fd,
+                bytes("w"),
+                self.wake_ip,
+                __prim__.shm_load_u32(self.handle, at + 40)
+            )
         }
     }
 

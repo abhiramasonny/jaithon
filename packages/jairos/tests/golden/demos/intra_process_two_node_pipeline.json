@@ -1,0 +1,19 @@
+{
+ "scenario": "intra_process_two_node_pipeline",
+ "procs": {
+  "node": {
+   "stdout": [
+    "Published message with value: 0, and address: <ADDR1>",
+    " Received message with value: 0, and address: <ADDR1>",
+    "Published message with value: 1, and address: <ADDR1>",
+    " Received message with value: 1, and address: <ADDR1>",
+    "Published message with value: 2, and address: <ADDR1>",
+    " Received message with value: 2, and address: <ADDR1>"
+   ],
+   "stderr": [
+    "[INFO] [T] [rclcpp]: signal_handler(SIGINT/SIGTERM)"
+   ],
+   "exit": null
+  }
+ }
+}

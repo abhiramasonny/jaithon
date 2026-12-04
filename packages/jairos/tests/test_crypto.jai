@@ -2,10 +2,11 @@
 #: (ChaCha20-Poly1305) test vectors, plus cross-checks generated with Python's `cryptography`.
 from jairos.security.crypto import random_bytes, sha512, ed25519_public, ed25519_sign, ed25519_verify
 from jairos.security.crypto import x25519, x25519_base, seal, open, unhex, derive, nonce, same
-from jairos.security.crypto import gcm_seal, gcm_open, gcm_hardware, aes_block
+from jairos.security.crypto import gcm_seal, gcm_open, gcm_hardware, aes_block, gcm_seal_shm, gcm_open_shm
 from jairos.security.guard import link_cipher, ALG_GCM, ALG_CHACHA
 from std.io import read_file
 from std.json import parse
+from std.os import pid
 from std.test import assert_eq, assert_true, assert_false, assert_throws
 
 fn vectors() -> dict[str, any] {
@@ -166,7 +167,11 @@ fn test_aes_256_gcm_against_the_spec_and_cryptography() -> void {
     for at in [0, 63, 64, ct.len() - 17, ct.len() - 1] {
         var c = ct.to_list()
         c[at] = c[at] ^ 1
-        assert_eq(gcm_open(unhex(v["key"]), unhex(v["nonce"]), unhex(v["aad"]), bytes(c)), null, f"flipped byte {at}")
+        assert_eq(
+            gcm_open(unhex(v["key"]), unhex(v["nonce"]), unhex(v["aad"]), bytes(c)),
+            null,
+            f"flipped byte {at}"
+        )
     }
     assert_eq(gcm_open(unhex(v["key"]), nonce(3), unhex(v["aad"]), ct), null)
     assert_true(gcm_hardware())
@@ -174,8 +179,39 @@ fn test_aes_256_gcm_against_the_spec_and_cryptography() -> void {
 
 fn test_this_mac_selects_the_hardware_aes_gcm_path() -> void {
     if __prim__.os_platform() == "macos" and __prim__.os_env().get("JAIROS_EXPECT_NO_AES") == null {
-        assert_true(gcm_hardware(), "Apple silicon has ARMv8 AES and PMULL; AES-GCM must run on them")
+        assert_true(
+            gcm_hardware(),
+            "Apple silicon has ARMv8 AES and PMULL; AES-GCM must run on them"
+        )
         assert_eq(link_cipher(), ALG_GCM)
     }
     if not gcm_hardware() { assert_eq(link_cipher(), ALG_CHACHA) }
+}
+
+fn test_shared_memory_crypto_refuses_huge_lengths_and_offsets() -> void {
+    let name = f"/jrcr{pid() % 100000}"
+    let h = __prim__.shm_open(name, 4096, 1)
+    assert_true(h >= 0)
+    let key = random_bytes(32)
+    let n = nonce(1)
+    let max_int = 9223372036854775807
+    let gcm_max = (4294967296 - 2) * 16
+    for length in [max_int, max_int - 15, max_int - 16, gcm_max + 1, 1 << 62, -1, 4096 - 15] {
+        assert_throws(Error, || gcm_seal_shm(h, 0, length, key, n, "", true))
+        assert_throws(Error, || gcm_open_shm(h, 0, length, key, n, "", true))
+    }
+    for offset in [max_int, max_int - 16, 4096, 4096 - 15, -1, -max_int] {
+        assert_throws(Error, || gcm_seal_shm(h, offset, 0, key, n, "", true))
+        assert_throws(Error, || gcm_open_shm(h, offset, 0, key, n, "", false))
+        if offset != 4096 - 15 {
+            assert_throws(Error, || __prim__.shm_read_bytes(h, offset, 1))
+            assert_throws(Error, || __prim__.shm_write_bytes(h, offset, bytes([1])))
+        }
+    }
+    assert_throws(Error, || __prim__.shm_read_bytes(h, 1, max_int))
+    assert_throws(Error, || __prim__.shm_read_bytes(h, max_int, max_int))
+    gcm_seal_shm(h, 4096 - 16 - 8, 8, key, n, "", true, bytes([1, 2, 3, 4, 5, 6, 7, 8]))
+    assert_eq(gcm_open_shm(h, 4096 - 16 - 8, 8, key, n, "", true), bytes([1, 2, 3, 4, 5, 6, 7, 8]))
+    __prim__.shm_close(h)
+    __prim__.shm_unlink(name)
 }

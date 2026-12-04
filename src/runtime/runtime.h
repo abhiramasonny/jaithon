@@ -35,6 +35,7 @@ void jaiRegisterDictPrimitives(void);
 void jaiRegisterIOPrimitives(void);
 void jaiRegisterOSPrimitives(void);
 void jaiRegisterProcessPrimitives(void);
+void jaiRegisterTtyPrimitives(void);
 void jaiRegisterCanvasPrimitives(void);
 void jaiRegisterCompressPrimitives(void);
 void jaiRegisterTimePrimitives(void);
@@ -94,6 +95,10 @@ ObjModule *jaiImportFrontEndModule(const char *dottedName);
 ObjFunction *jaiCompileSource(const char *source, size_t length,
                               const char *path, ObjModule *module,
                               const CodegenOptions *opts);
+ObjFunction *jaiCompileSourceIn(const char *source, size_t length,
+                                const char *path, ObjModule *module,
+                                const CodegenOptions *opts,
+                                const char *sourceDir);
 
 void jaiModuleNameFor(const char *path, char *out, size_t outSize);
 

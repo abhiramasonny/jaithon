@@ -21,23 +21,89 @@ from .msg import load_interfaces
 from .desc import describe_message, describe_service, describe_action, individual_descriptions, full_description
 
 let _KEYWORDS = [
-    "and", "as", "assert", "break", "case", "catch", "class", "const", "continue", "defer", "elif",
-    "else", "enum", "export", "extends", "false", "finally", "for", "fn", "from", "if", "impl",
-    "import", "in", "is", "let", "loop", "match", "module", "mut", "not", "null", "or", "prot", "pub",
-    "return", "self", "static", "super", "throw", "trait", "true", "try", "type", "var", "while", "yield",
+    "and",
+    "as",
+    "assert",
+    "break",
+    "case",
+    "catch",
+    "class",
+    "const",
+    "continue",
+    "defer",
+    "elif",
+    "else",
+    "enum",
+    "export",
+    "extends",
+    "false",
+    "finally",
+    "for",
+    "fn",
+    "from",
+    "if",
+    "impl",
+    "import",
+    "in",
+    "is",
+    "let",
+    "loop",
+    "match",
+    "module",
+    "mut",
+    "not",
+    "null",
+    "or",
+    "prot",
+    "pub",
+    "return",
+    "self",
+    "static",
+    "super",
+    "throw",
+    "trait",
+    "true",
+    "try",
+    "type",
+    "var",
+    "while",
+    "yield",
 ]
 
 let _RESERVED_CONSTANTS = ["TYPE_NAME", "TYPE_HASH", "FIELDS", "PLAIN", "NATIVE_SIZE"]
 
 let _CHARS = {
-    "bool": "?", "byte": "B", "char": "B", "int8": "b", "uint8": "B", "int16": "h", "uint16": "H",
-    "int32": "i", "uint32": "I", "int64": "q", "uint64": "Q", "float32": "f", "float64": "d",
-    "string": "S", "wstring": "W",
+    "bool": "?",
+    "byte": "B",
+    "char": "B",
+    "int8": "b",
+    "uint8": "B",
+    "int16": "h",
+    "uint16": "H",
+    "int32": "i",
+    "uint32": "I",
+    "int64": "q",
+    "uint64": "Q",
+    "float32": "f",
+    "float64": "d",
+    "string": "S",
+    "wstring": "W",
 }
 
 let _SIZES = {
-    "bool": 1, "byte": 1, "char": 1, "int8": 1, "uint8": 1, "int16": 2, "uint16": 2, "int32": 4,
-    "uint32": 4, "int64": 8, "uint64": 8, "float32": 4, "float64": 8,
+    "bool": 1,
+    "byte": 1,
+    "char": 1,
+    "int8": 1,
+    "uint8": 1,
+    "int16": 2,
+    "uint16": 2,
+    "int32": 4,
+    "uint32": 4,
+    "int64": 8,
+    "uint64": 8,
+    "float32": 4,
+    "float64": 8,
 }
 
 let _I1 = "    "
@@ -56,7 +122,9 @@ class Ctx {
         self.set = set
         self.descs = individual_descriptions(set)
         self.hashes = {}
-        for name in sorted(self.descs.keys()) { self.hashes[name] = full_description(self.descs, name).hash() }
+        for name in sorted(self.descs.keys()) {
+            self.hashes[name] = full_description(self.descs, name).hash()
+        }
         self.plain_cache = {}
         self.flat_cache = {}
         self.size_cache = {}
@@ -148,7 +216,8 @@ fn _flat(ctx: Ctx, message: MessageDef) -> bool {
     if ctx.flat_cache.has(key) { return ctx.flat_cache[key] }
     var ok = true
     for f in message.fields {
-        if f.ftype.is_nested() and (f.ftype.array != ARRAY_NONE or not _flat(ctx, _lookup(ctx, f.ftype))) {
+        if f.ftype.is_nested() and
+            (f.ftype.array != ARRAY_NONE or not _flat(ctx, _lookup(ctx, f.ftype))) {
             ok = false
         }
     }
@@ -161,7 +230,11 @@ fn _native_size(ctx: Ctx, message: MessageDef) -> int {
     for f in message.fields {
         let ft = f.ftype
         var each = 0
-        if ft.is_nested() { each = _native_size(ctx, _lookup(ctx, ft)) } else { each = _SIZES[ft.base] }
+        if ft.is_nested() {
+            each = _native_size(ctx, _lookup(ctx, ft))
+        } else {
+            each = _SIZES[ft.base]
+        }
         if ft.array == ARRAY_FIXED { each = each * ft.size }
         total += each
     }
@@ -173,6 +246,7 @@ class Run {
     pub var fmt: str
     pub var vals: list[str]
     pub var n: int
+
     fn init(self) {
         self.fmt = ""
         self.vals = []
@@ -196,7 +270,14 @@ fn _token(ft: FieldType) -> str {
     return "*" + c
 }
 
-fn _put_message(ctx: Ctx, message: MessageDef, prefix: str, names: dict[str, str], run: Run, lines: list[str]) -> void {
+fn _put_message(
+    ctx: Ctx,
+    message: MessageDef,
+    prefix: str,
+    names: dict[str, str],
+    run: Run,
+    lines: list[str]
+) -> void {
     if message.fields.is_empty() {
         run.fmt += "B"
         run.vals.push("0")
@@ -217,12 +298,22 @@ fn _put_message(ctx: Ctx, message: MessageDef, prefix: str, names: dict[str, str
                 _flush_put(run, lines)
                 if ft.array == ARRAY_FIXED {
                     lines.push(_I2 + f"if {expr}.len() != {ft.size} " + "{")
-                    lines.push(_I3 + "throw ValueError(" + _quote(where + f" needs exactly {ft.size} elements") + ")")
+                    lines.push(
+                        _I3 +
+                            "throw ValueError(" +
+                            _quote(where + f" needs exactly {ft.size} elements") +
+                            ")"
+                    )
                     lines.push(_I2 + "}")
                 } else {
                     if ft.array == ARRAY_BOUNDED {
                         lines.push(_I2 + f"if {expr}.len() > {ft.size} " + "{")
-                        lines.push(_I3 + "throw ValueError(" + _quote(where + f" exceeds its bound of {ft.size} elements") + ")")
+                        lines.push(
+                            _I3 +
+                                "throw ValueError(" +
+                                _quote(where + f" exceeds its bound of {ft.size} elements") +
+                                ")"
+                        )
                         lines.push(_I2 + "}")
                     }
                     lines.push(_I2 + "_wpack(\"I\", [" + expr + ".len()])")
@@ -235,7 +326,12 @@ fn _put_message(ctx: Ctx, message: MessageDef, prefix: str, names: dict[str, str
         }
         if ft.array == ARRAY_BOUNDED {
             lines.push(_I2 + f"if {expr}.len() > {ft.size} " + "{")
-            lines.push(_I3 + "throw ValueError(" + _quote(where + f" exceeds its bound of {ft.size} elements") + ")")
+            lines.push(
+                _I3 +
+                    "throw ValueError(" +
+                    _quote(where + f" exceeds its bound of {ft.size} elements") +
+                    ")"
+            )
             lines.push(_I2 + "}")
         }
         if ft.string_bound > 0 {
@@ -246,7 +342,12 @@ fn _put_message(ctx: Ctx, message: MessageDef, prefix: str, names: dict[str, str
                 lines.push(_I3 + f"if item.len() > {ft.string_bound} " + "{")
             }
             let indent = if ft.array == ARRAY_NONE { _I3 } else { "                " }
-            lines.push(indent + "throw ValueError(" + _quote(where + f" exceeds its bound of {ft.string_bound} characters") + ")")
+            lines.push(
+                indent +
+                    "throw ValueError(" +
+                    _quote(where + f" exceeds its bound of {ft.string_bound} characters") +
+                    ")"
+            )
             lines.push(_I2 + "}")
             if ft.array != ARRAY_NONE { lines.push(_I2 + "}") }
         }
@@ -356,7 +457,13 @@ fn _list_literal(ft: FieldType, values: list[any]) -> str {
     return "[" + ", ".join(parts) + "]"
 }
 
-fn _field_gen(ctx: Ctx, message: MessageDef, f: Field, names: dict[str, str], usage: dict[str, bool]) -> FieldGen {
+fn _field_gen(
+    ctx: Ctx,
+    message: MessageDef,
+    f: Field,
+    names: dict[str, str],
+    usage: dict[str, bool]
+) -> FieldGen {
     let ft = f.ftype
     let name = py_name(f.name)
     if ft.array == ARRAY_NONE and not ft.is_nested() {
@@ -405,7 +512,13 @@ fn _repr_piece(f: Field) -> str {
     return f"{name}=" + "{repr(self." + name + ")}"
 }
 
-fn _emit_message(ctx: Ctx, message: MessageDef, names: dict[str, str], lines: list[str], usage: dict[str, bool]) -> void {
+fn _emit_message(
+    ctx: Ctx,
+    message: MessageDef,
+    names: dict[str, str],
+    lines: list[str],
+    usage: dict[str, bool]
+) -> void {
     let full = message.full_name()
     let cls = message.name
     let plain = _plain(ctx, message)
@@ -419,9 +532,15 @@ fn _emit_message(ctx: Ctx, message: MessageDef, names: dict[str, str], lines: li
     if plain { lines.push(_I1 + f"pub static let NATIVE_SIZE: int = {_native_size(ctx, message)}") }
     for c in message.constants {
         if _RESERVED_CONSTANTS.contains(c.name) {
-            throw IdlError(f"constant {c.name} clashes with a generated member name", message.file, c.line)
+            throw IdlError(
+                f"constant {c.name} clashes with a generated member name",
+                message.file,
+                c.line
+            )
         }
-        lines.push(_I1 + f"pub static let {c.name}: {_scalar_py(c.ctype)} = {_literal(c.ctype, c.value)}")
+        lines.push(
+            _I1 + f"pub static let {c.name}: {_scalar_py(c.ctype)} = {_literal(c.ctype, c.value)}"
+        )
     }
     var gens: list[FieldGen] = []
     for f in message.fields {
@@ -464,7 +583,10 @@ fn _emit_message(ctx: Ctx, message: MessageDef, names: dict[str, str], lines: li
     let fused = put_lines.is_empty() and not put.fmt.is_empty()
     let cdr_mode = if plain { "2" } else { "1" }
     lines.push("")
-    lines.push(_I1 + "#: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.")
+    lines.push(
+        _I1 +
+            "#: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do."
+    )
     lines.push(_I1 + "pub fn to_cdr(self) -> bytes {")
     if fused {
         lines.push(_I2 + "let v: list[any] = [" + ", ".join(put.vals) + "]")
@@ -476,7 +598,10 @@ fn _emit_message(ctx: Ctx, message: MessageDef, names: dict[str, str], lines: li
     }
     lines.push(_I1 + "}")
     lines.push("")
-    lines.push(_I1 + "#: Serialize in the compact native encoding: packed little endian, no header, no padding.")
+    lines.push(
+        _I1 +
+            "#: Serialize in the compact native encoding: packed little endian, no header, no padding."
+    )
     lines.push(_I1 + "pub fn to_native(self) -> bytes {")
     if fused {
         lines.push(_I2 + "let v: list[any] = [" + ", ".join(put.vals) + "]")
@@ -502,7 +627,9 @@ fn _emit_message(ctx: Ctx, message: MessageDef, names: dict[str, str], lines: li
     lines.push(_I1 + f"pub static fn from_cdr(data: bytes) -> {cls} " + "{")
     if simple {
         for l in dec.lines {
-            if not l.starts_with(_I2 + "pos = ") { lines.push(l.replace("b, pos, m)", "data, 4, 1)")) }
+            if not l.starts_with(_I2 + "pos = ") {
+                lines.push(l.replace("b, pos, m)", "data, 4, 1)"))
+            }
         }
         lines.push(_I2 + "return " + ctor)
     } else {
@@ -514,7 +641,9 @@ fn _emit_message(ctx: Ctx, message: MessageDef, names: dict[str, str], lines: li
     lines.push(_I1 + f"pub static fn from_native(data: bytes) -> {cls} " + "{")
     if simple {
         for l in dec.lines {
-            if not l.starts_with(_I2 + "pos = ") { lines.push(l.replace("b, pos, m)", "data, 0, 0)")) }
+            if not l.starts_with(_I2 + "pos = ") {
+                lines.push(l.replace("b, pos, m)", "data, 0, 0)"))
+            }
         }
         lines.push(_I2 + "return " + ctor)
     } else {
@@ -522,7 +651,10 @@ fn _emit_message(ctx: Ctx, message: MessageDef, names: dict[str, str], lines: li
     }
     lines.push(_I1 + "}")
     lines.push("")
-    lines.push(_I1 + "#: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.")
+    lines.push(
+        _I1 +
+            "#: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset."
+    )
     lines.push(_I1 + f"pub static fn wire_get(b: bytes, p: int, m: int) -> ({cls}, int) " + "{")
     lines.push(_I2 + "var pos = p")
     for l in dec.lines { lines.push(l) }
@@ -579,7 +711,11 @@ fn _local_names(
         taken[local] = true
         names[dep] = local
         if not imports.has(target.package) { imports[target.package] = [] }
-        imports[target.package].push(target.name + (if local != target.name { f" as {local}" } else { "" }))
+        imports[target.package].push(target.name + (if local != target.name {
+            f" as {local}"
+        } else {
+            ""
+        }))
     }
     return names
 }
@@ -657,7 +793,9 @@ fn _generate(ctx: Ctx, package: str) -> str {
     for m in ordered { body.push(f"register({_quote(m.full_name())}, {m.name})") }
     for s in services { body.push(f"register({_quote(s.full_name())}, {bindings[s.full_name()]})") }
     for a in actions { body.push(f"register({_quote(a.full_name())}, {bindings[a.full_name()]})") }
-    var lines: list[str] = [f"# Generated by jairos.idl.gen from the ROS 2 Jazzy {package} interfaces. Do not edit."]
+    var lines: list[str] = [
+        f"# Generated by jairos.idl.gen from the ROS 2 Jazzy {package} interfaces. Do not edit.",
+    ]
     if not services.is_empty() or not actions.is_empty() {
         var kinds: list[str] = []
         if not services.is_empty() { kinds.push("ServiceType") }
@@ -695,7 +833,10 @@ pub fn generate_all(set: InterfaceSet, out: str) -> list[str] {
     packages = sorted(packages)
     Path(out).mkdir(parents: true, exist_ok: true)
     for p in packages { write_file(f"{out}/{p}.jai", _generate(ctx, p)) }
-    var facade = ["# Generated by jairos.idl.gen: importing this module loads every generated interface package.", ""]
+    var facade = [
+        "# Generated by jairos.idl.gen: importing this module loads every generated interface package.",
+        "",
+    ]
     for p in packages { facade.push(f"import jairos.msg.{p} as _{p}") }
     facade.push("")
     facade.push("#: The package names whose interfaces are generated, sorted.")

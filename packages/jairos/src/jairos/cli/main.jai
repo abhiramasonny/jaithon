@@ -79,6 +79,11 @@ let VERBS: dict[str, (str, str, str)] = {
         "main_param",
         "Various param related sub-commands"
     ),
+    "rqt": (
+        "jairos.cli.rqt_cmd",
+        "main_rqt",
+        "rqt tools rendered headless to PNG"
+    ),
     "security": (
         "jairos.cli.misc_cmd",
         "main_security",
@@ -146,6 +151,7 @@ pub fn main(args: list[str]) -> int {
         return f(args[1:])
     } catch e: Error {
         if (os.env("JROS_TRACEBACK") ?? "") != "" { throw e }
+        if e is RuntimeError and e.message == "interrupted" { return 2 }
         stderr.write(f"jros {args[0]}: {type_of(e)}: {e.message}\n")
         return 1
     }

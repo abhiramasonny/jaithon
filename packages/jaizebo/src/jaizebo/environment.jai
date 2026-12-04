@@ -4,43 +4,52 @@ import std.math as math
 import std.os as os
 from std.io import Path, read_bytes
 from std.linalg import quat, transform, vec3
-from std.render import Material, Mesh, Node, Scene, Texture, box, cone, cylinder, merged, plane, sphere, transformed
+from std.render import Material, Mesh, Node, Scene, Texture, box, cone, cylinder, merged, plane, transformed
 from std.render import EnvironmentMap, SKY_PHYSICAL, SURFACE_ASPHALT, SURFACE_CONCRETE, SURFACE_GRASS
-from std.render import procedural_material, texture_set, translation16
+from std.render import GrassField, GrassPreset, Terrain, procedural_material, rim, texture_set, translation16
 from std.render.data import MeshData, ModelData
 from .looks import TextureCache, pad_png, surface_png, terrain
 from .scene_sync import visual_model
-from .scatter import Scatter, canopy, conifer, decimate_model, grass_tuft, rock
+from .scatter import Scatter, canopy, conifer, decimate_model
 
 #: Render-only surroundings added to a `Scene`.
 pub class Environment {
     pub let scene: Scene
     pub var nodes: list[Node]
     pub var assets: str
+    pub var terrain: Terrain?
+    pub var grass: GrassField?
+    pub var cover_horizon: bool
+    var _land: Node?
     var _cache: TextureCache
 
     #: Add a `kind` world ("airfield": asphalt apron in grass with a pad; "lab": concrete hall floor) to `scene`.
     #: Photographed surfaces and props come from a Polyhaven-layout `assets` folder (`textures/<name>/<name>_diff_2k.jpg`,
     #: `models/<name>/<name>_1k.gltf`; default `$JAIZEBO_ASSETS` or `~/Developer/datasets/polyhaven`), with
-    #: procedural stand-ins when files are missing.
+    #: procedural stand-ins when files are missing. `cover` blends the far field into the grass canopy's color field.
     pub fn init(
         self,
         scene: Scene,
         kind: str = "airfield",
         pad: bool = true,
         props: bool = true,
-        assets: str? = null
+        assets: str? = null,
+        cover: bool = false
     ) {
         self.scene = scene
         self.nodes = []
         self.assets = (assets ?? os.env("JAIZEBO_ASSETS")) ?? f"{os.home_dir()}/Developer/datasets/polyhaven"
         self._cache = TextureCache()
+        self.terrain = null
+        self.grass = null
+        self._land = null
+        self.cover_horizon = cover
         self._sky(kind)
         if kind == "lab" {
             self._ground("concrete", 3.0, 0.0, 0.0)
             if props { self._lab_props() }
         } else {
-            self._ground("grass", 6.0, -0.03, 32.0)
+            self._ground("grass", 6.0, 0.0, 30.0)
             self._apron()
             if props {
                 self._field_props()
@@ -50,12 +59,18 @@ pub class Environment {
         if pad { self.add_pad(vec3(0.0, 0.0, 0.0), 2.4) }
     }
 
+    #: Keep the camera-following parts (the grass field) around `eye`; call once per rendered frame.
+    pub fn update(self, eye: vec3) -> void {
+        let g = self.grass
+        if g is not null { let _built = g.update(eye) }
+    }
+
     fn _sky(self, kind: str) -> void {
         let sky = self.scene.sky
         let hdr = f"{self.assets}/hdri/kloofendal_48d_partly_cloudy_puresky_2k.hdr"
         if kind != "lab" and Path(hdr).is_file() {
-            sky.use_map(EnvironmentMap(read_bytes(hdr)), 1.0)
-            sky.intensity = 1.0
+            sky.use_map(EnvironmentMap(read_bytes(hdr)), 1.8)
+            sky.intensity = 0.75
         } else {
             sky.model = SKY_PHYSICAL
             sky.set_sun(0.75, -2.2)
@@ -65,16 +80,29 @@ pub class Environment {
         }
         sky.sun_radius = 0.0047
         sky.ground_albedo = [0.1, 0.1, 0.06]
-        sky.fog = if kind == "lab" { 0.0 } else { 0.0011 }
+        sky.fog = if kind == "lab" { 0.0 } else { VISIBILITY_FOG }
         sky.shadow_distance = 40.0
         sky.cascades = 4
         self.scene.update_sky()
     }
 
-    fn _surface(self, name: str, tile: float, fallback: int) -> Material {
+    fn _field(self) -> Material {
+        let m = self._surface("aerial_grass_rock", 6.0, SURFACE_GRASS, GROUND_TINT)
+        m.detail = 0.13
+        return m
+    }
+
+    fn _surface(
+        self,
+        name: str,
+        tile: float,
+        fallback: int,
+        tint: list[float] = [1.0, 1.0, 1.0, 1.0]
+    ) -> Material {
         let set = texture_set(f"{self.assets}/textures/{name}", tile)
-        if set is not null { return set ?? procedural_material(fallback, tile) }
-        return procedural_material(fallback, tile)
+        let mat = if set is not null { set } else { procedural_material(fallback, tile) }
+        mat.base_color = tint
+        return mat
     }
 
     fn _add(self, mesh: Mesh, mat: Material, m: list[float]) -> Node {
@@ -103,29 +131,48 @@ pub class Environment {
         yaw: float = 0.0,
         scale: float = 1.0
     ) -> bool {
+        return self.asset_nodes(name, x, y, yaw, scale).len() > 0
+    }
+
+    #: Like `add_asset`, returning the nodes it added (empty when the asset is missing).
+    pub fn asset_nodes(
+        self,
+        name: str,
+        x: float,
+        y: float,
+        yaw: float = 0.0,
+        scale: float = 1.0
+    ) -> list[Node] {
         let model = self.asset_model(name)
-        if model is null { return false }
+        if model is null { return [] }
         let half = yaw / 2.0
         let pose = transform(quat(0.0, 0.0, math.sin(half), math.cos(half)), vec3(x, y, 0.0))
-        for n in self.scene.add_model(model ?? ModelData(), pose, scale) {
+        let added = self.scene.add_model(model, pose, scale)
+        for n in added {
             n.set_ids(0, 0)
             self.nodes.push(n)
         }
-        return true
+        return added
     }
 
     fn _ground(self, kind: str, tile: float, z: float, hills: float) -> void {
         let mat = if kind == "grass" {
-            self._surface("aerial_grass_rock", tile, SURFACE_GRASS)
+            self._field()
         } else {
             self._surface("concrete_floor_worn_001", tile, SURFACE_CONCRETE)
         }
-        let _n = self._add(Mesh(terrain(tile: 1.0, peak: hills)), mat, translation16(0.0, 0.0, z))
+        if hills > 0.0 {
+            let t = Terrain(1600.0, 512, hills, 260.0, 45.0, 200.0, 7, vec3(5.0, 5.0, 0.0))
+            self.terrain = t
+            self._land = self._add(t.mesh(), mat, translation16(0.0, 0.0, z))
+        } else {
+            let _n = self._add(Mesh(terrain(tile: 1.0, peak: 0.0)), mat, translation16(0.0, 0.0, z))
+        }
     }
 
     fn _apron(self) -> void {
-        let mat = self._surface("asphalt_02", 4.0, SURFACE_ASPHALT)
-        let _a = self._add(Mesh(plane(36.0, 36.0, 1.0)), mat, translation16(5.0, 5.0, 0.0))
+        let mat = self._surface("asphalt_02", 4.0, SURFACE_ASPHALT, [0.62, 0.62, 0.64, 1.0])
+        let _a = self._add(Mesh(plane(36.0, 36.0, 1.0)), mat, translation16(5.0, 5.0, 0.005))
         let paint = Material([0.82, 0.82, 0.78, 1.0], 0.0, 0.6)
         let yellow = Material([0.85, 0.62, 0.05, 1.0], 0.0, 0.6)
         let edge = Mesh(
@@ -138,15 +185,15 @@ pub class Environment {
                 ]
             )
         )
-        let _e = self._add(edge, paint, translation16(5.0, 5.0, 0.002))
+        let _e = self._add(edge, paint, translation16(5.0, 5.0, 0.007))
         var dashes: list[MeshData] = []
         var x = -12.0
         while x < 20.0 {
             dashes.push(transformed(plane(1.6, 0.12, 1.0), translation16(x, 0.0, 0.0)))
             x += 3.0
         }
-        let _d = self._add(Mesh(merged(dashes)), yellow, translation16(5.0, -4.0, 0.002))
-        let _d2 = self._add(Mesh(merged(dashes)), yellow, translation16(5.0, 14.0, 0.002))
+        let _d = self._add(Mesh(merged(dashes)), yellow, translation16(5.0, -4.0, 0.007))
+        let _d2 = self._add(Mesh(merged(dashes)), yellow, translation16(5.0, 14.0, 0.007))
     }
 
     #: Add a landing pad decal `size` meters square centered at `at`.
@@ -156,7 +203,7 @@ pub class Environment {
         return self._add(
             Mesh(plane(size, size, size)),
             mat,
-            translation16(at.x, at.y, at.z + 0.003)
+            translation16(at.x, at.y, at.z + 0.009)
         )
     }
 
@@ -180,81 +227,99 @@ pub class Environment {
     }
 
     fn _hangar(self, x: float, y: float, w: float, d: float, h: float, yaw: float) -> void {
-        let siding = Texture(surface_png("siding", 256, 5))
-        let wall = Material([0.75, 0.77, 0.8, 1.0], 0.55, 0.42, texture: siding)
-        let roof = Material([0.32, 0.34, 0.37, 1.0], 0.7, 0.4)
-        let door = Material([0.12, 0.14, 0.16, 1.0], 0.3, 0.5)
-        let _w = self._add(Mesh(box(w, d, h)), wall, _yaw16(x, y, h / 2.0, yaw))
-        let _r = self._add(Mesh(box(w * 1.04, d * 1.04, 0.3)), roof, _yaw16(x, y, h + 0.15, yaw))
-        let ox = -w / 2.0 - 0.03
-        let _d = self._add(
-            Mesh(box(0.05, d * 0.7, h * 0.75)),
-            door,
-            _yaw16(x + math.cos(yaw) * ox, y + math.sin(yaw) * ox, h * 0.375, yaw)
+        let wall = self._surface(
+            "box_profile_metal_sheet",
+            2.0,
+            SURFACE_CONCRETE,
+            [0.8, 0.84, 0.88, 1.0]
         )
+        let roof = self._surface(
+            "corrugated_iron_02",
+            2.0,
+            SURFACE_CONCRETE,
+            [0.85, 0.87, 0.9, 1.0]
+        )
+        let trim = Material([0.14, 0.15, 0.17, 1.0], 0.5, 0.45)
+        let concrete = self._surface("concrete_floor_worn_001", 3.0, SURFACE_CONCRETE)
+        fn at(lx: float, ly: float, lz: float) -> list[float] {
+            let c = math.cos(yaw)
+            let sn = math.sin(yaw)
+            return _yaw16(x + c * lx - sn * ly, y + sn * lx + c * ly, lz, yaw)
+        }
+        let up = _rot_x(math.PI / 2.0)
+        for (rz, len, ox, oy) in [
+            (0.0, w, 0.0, -d / 2.0),
+            (math.PI, w, 0.0, d / 2.0),
+            (-math.PI / 2.0, d, -w / 2.0, 0.0),
+            (math.PI / 2.0, d, w / 2.0, 0.0),
+        ] {
+            let face = transformed(transformed(plane(len, h, 1.0), up), _yaw16(0.0, 0.0, 0.0, rz))
+            let _f = self._add(Mesh(face), wall, at(ox, oy, h / 2.0))
+        }
+        let pitch = 0.22
+        let half = d / 2.0 / math.cos(pitch) + 0.4
+        let rise = d / 4.0 * math.tan(pitch)
+        for side in [-1.0, 1.0] {
+            let slab = transformed(
+                transformed(plane(w + 0.6, half, 1.0), translation16(0.0, 0.0, 0.06)),
+                _rot_x(side * pitch)
+            )
+            let _r = self._add(Mesh(slab), roof, at(0.0, side * d / 4.0, h + rise))
+        }
+        let gable_h = d / 2.0 * math.tan(pitch)
+        for end in [-1.0, 1.0] {
+            let tri = MeshData(
+                [0.0, -d / 2.0, 0.0, 0.0, d / 2.0, 0.0, 0.0, 0.0, gable_h],
+                [0, 1, 2, 0, 2, 1],
+                [end, 0.0, 0.0, end, 0.0, 0.0, end, 0.0, 0.0]
+            )
+            let _g = self._add(Mesh(tri), wall, at(end * w / 2.0, 0.0, h))
+        }
+        for (cx, cy) in [(-w / 2.0, -d / 2.0), (w / 2.0, -d / 2.0), (-w / 2.0, d / 2.0), (w / 2.0, d / 2.0)] {
+            let _c = self._add(Mesh(box(0.22, 0.22, h + 0.05)), trim, at(cx, cy, h / 2.0))
+        }
+        let _base = self._add(Mesh(box(w + 0.1, d + 0.1, 0.25)), trim, at(0.0, 0.0, 0.12))
+        let _slab = self._add(Mesh(plane(w, 6.0, 1.0)), concrete, at(0.0, -d / 2.0 - 3.0, 0.004))
+        let doors = max(1, int(w / 8.0))
+        for k in 0..doors {
+            let lx = -w / 2.0 + (k + 0.5) * w / doors - 2.0
+            let c = math.cos(yaw)
+            let sn = math.sin(yaw)
+            let ly = -d / 2.0 - 0.02
+            for n in self.asset_nodes(
+                "rollershutter_door",
+                x + c * lx - sn * ly,
+                y + sn * lx + c * ly,
+                yaw,
+                2.0
+            ) {
+                let m = n.material
+                m.texture = null
+                m.base_color = [0.33, 0.37, 0.4, 1.0]
+                m.metallic = 0.55
+                m.roughness = 0.42
+                n.set_material(m)
+            }
+        }
     }
 
     fn _ground_cover(self) -> void {
         let cover = Scatter(self.scene, [-14.5, 24.5, -14.5, 24.5])
-        let grass = [0.34, 0.36, 0.14]
-        let _a = cover.add(
-            grass_tuft(9, 3),
-            45000,
-            13.0,
-            45.0,
-            0.12,
-            0.3,
-            grass,
-            0.85,
-            0.3,
-            0.3,
-            -0.03,
-            1,
-            false
-        )
-        let _b = cover.add(
-            grass_tuft(7, 5),
-            30000,
-            40.0,
-            110.0,
-            0.25,
-            0.5,
-            grass,
-            0.85,
-            0.3,
-            0.3,
-            -0.03,
-            2,
-            false
-        )
-        let _r = cover.add(
-            rock(1),
-            260,
-            15.0,
-            160.0,
-            0.15,
-            0.8,
-            [0.36, 0.34, 0.31],
-            0.8,
-            0.25,
-            0.6,
-            -0.1,
-            3
-        )
-        let _r2 = cover.add(
-            rock(5),
-            120,
-            30.0,
-            220.0,
-            0.5,
-            1.6,
-            [0.4, 0.38, 0.34],
-            0.8,
-            0.25,
-            0.6,
-            -0.15,
-            4
-        )
+        cover.ground = self.terrain
+        let t = self.terrain
+        if t is not null {
+            let holes = [5.0, 5.0, 18.3, 18.3, 32.0, -26.0, 15.5, 0.0, -30.0, 30.0, 11.5, 0.0]
+            let preset = GrassPreset.airfield()
+            preset.dryness = 0.0
+            let field = GrassField(self.scene, t, preset, exclude: holes)
+            for m in [field.material, field.far_material] { m.base_color = BLADE_TINT }
+            if self.cover_horizon {
+                let land = self._land
+                if land is not null { field.cover(land) }
+            }
+            self.grass = field
+            self.nodes.push(rim(self.scene, t, vec3(5.0, 5.0, 0.0), 18.0, 18.0, 0.6))
+        }
         let bark = [0.2, 0.15, 0.1]
         let trunk = transformed(cylinder(0.05, 0.5, 10), translation16(0.0, 0.0, 0.25))
         let crown = transformed(canopy(2), translation16(0.0, 0.0, 0.62))
@@ -263,51 +328,21 @@ pub class Environment {
         let pine_full = self.asset_model("pine_tree_01")
         let fir_full = self.asset_model("fir_tree_01")
         let pine_model: ModelData? = if pine_full is not null {
-            decimate_model(pine_full ?? ModelData(), 0.05)
+            decimate_model(pine_full, 0.05)
         } else {
             null
         }
         let fir_model: ModelData? = if fir_full is not null {
-            decimate_model(fir_full ?? ModelData(), 0.05)
+            decimate_model(fir_full, 0.05)
         } else {
             null
         }
         var real = false
         if pine_model is not null and fir_model is not null {
             real = true
-            let _a = cover.add_model(
-                pine_model ?? ModelData(),
-                14,
-                45.0,
-                110.0,
-                0.9,
-                1.3,
-                31,
-                0.0,
-                false
-            )
-            let _b = cover.add_model(
-                fir_model ?? ModelData(),
-                14,
-                45.0,
-                120.0,
-                0.9,
-                1.4,
-                33,
-                0.0,
-                false
-            )
-            let _c = cover.add_model(
-                fir_model ?? ModelData(),
-                22,
-                120.0,
-                220.0,
-                1.0,
-                1.5,
-                35,
-                0.0,
-                false
-            )
+            let _a = cover.add_model(pine_model, 14, 45.0, 110.0, 0.9, 1.3, 31, 0.0, false)
+            let _b = cover.add_model(fir_model, 14, 45.0, 120.0, 0.9, 1.4, 33, 0.0, false)
+            let _c = cover.add_model(fir_model, 22, 120.0, 220.0, 1.0, 1.5, 35, 0.0, false)
         }
         if real {
             let far_fir = decimate_model(fir_full ?? ModelData(), 0.14)
@@ -442,6 +477,22 @@ pub class Environment {
         self.add_cone(4.0, 6.0)
         self.add_cone(-6.0, -7.0)
     }
+}
+
+#: Linear multipliers on the photographed field albedo and on the grass blades, tuned so sunlit grass reads
+#: near sRGB (90, 105, 50) like a real meadow rather than lime.
+pub let GROUND_TINT: list[float] = [0.24, 0.4, 0.08, 1.0]
+#: See `GROUND_TINT`.
+pub let BLADE_TINT: list[float] = [0.21, 0.34, 0.07, 1.0]
+
+#: Fog extinction per meter for about 30 km of visibility (Koschmieder: 3.912 / 30000): a clear day, where only
+#: the far hills pick up aerial perspective.
+pub const VISIBILITY_FOG: float = 0.00013
+
+fn _rot_x(a: float) -> list[float] {
+    let c = math.cos(a)
+    let s = math.sin(a)
+    return [1.0, 0.0, 0.0, 0.0, 0.0, c, -s, 0.0, 0.0, s, c, 0.0, 0.0, 0.0, 0.0, 1.0]
 }
 
 fn _yaw16(x: float, y: float, z: float, yaw: float) -> list[float] {

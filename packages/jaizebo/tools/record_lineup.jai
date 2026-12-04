@@ -1,12 +1,11 @@
-#: Several MuJoCo Menagerie robots merged into one physics world: Go2, Spot and ANYmal C trotting circles under
-#: `Trot`, a Panda and a UR5e moving in the middle; one `World`, one step, shared ground and contacts. Simulates, then renders
-#: 1080p60. Run: `jaithon run packages/jaizebo/tools/record_lineup.jai -- <out.mp4> [--sim-only]`.
+#: Go2, Spot and ANYmal trotting circles around a Panda and a UR5e, all merged into one physics world.
+#: Run: `jaithon run packages/jaizebo/tools/record_lineup.jai -- <out.mp4> [--sim-only]` (simulates, then renders 1080p60).
 import std.math as math
 import std.os as os
 from std.linalg import vec3
-from std.render import Camera, look_at, RASTER, RenderSettings, record_scene
+from std.render import Camera, look_at, RASTER, record_scene
 from std.time import monotonic_ns
-from jaizebo.cinema import ChaseCam, OrbitRig, blend
+from jaizebo.cinema import ChaseCam, OrbitRig, blend, demo_settings
 from jaizebo.environment import Environment
 from jaizebo.phys.mjcf import load_mjcf
 from jaizebo.phys.multibody import Builder, CONE_ELLIPTIC, GEOM_PLANE, INT_IMPLICITFAST
@@ -180,6 +179,8 @@ if sim_only { os.exit(0) }
 
 let sync = SceneSync(w, planes: false)
 let env = Environment(sync.scene, "airfield", pad: false)
+let look = demo_settings()
+look.aperture = 0.014
 let orbit = OrbitRig(vec3(0.3, 0.3, 0.3), 9.0, 2.6, 0.08, -1.6, 0.72)
 let chase = ChaseCam(1.0, 0.4, 1.6, fov_y: 0.6, rate: 2.0)
 chase.thirds = 1.0 / 3.0
@@ -207,7 +208,10 @@ fn camera_at(t: float) -> Camera {
     let yaw = 2.0 * math.atan2(s[go2 + 6], s[go2 + 3])
     let chase_cam = chase.update(pos, yaw, vel, dtf)
     let wide = orbit.at(t)
-    return blend(blend(wide, chase_cam, (t - 7.0) / 1.5), wide, (t - 12.5) / 1.5)
+    let cam = blend(blend(wide, chase_cam, (t - 7.0) / 1.5), wide, (t - 12.5) / 1.5)
+    env.update(cam.pose.p)
+    look.focus_distance = (cam.pose.p - pos).length()
+    return cam
 }
 
 let start = monotonic_ns()
@@ -222,6 +226,6 @@ record_scene(
     codec: "h264",
     quality: 24000000.0,
     mode: RASTER,
-    settings: RenderSettings()
+    settings: look
 )
 print(f"lineup: {frames} frames rendered in {(monotonic_ns() - start) / 1e9:.1f} s -> {out}")

@@ -9,9 +9,13 @@ import sys
 import numpy as np
 from pyulog import ULog
 
+#: gz_bridge's ground truth is the model frame's pose, 0.24 m below `base_link` (x500_base's merged `<pose>0 0 .24`).
+GZ_MODEL_TO_BASE_LINK = 0.24
+
 TOPICS = [
     "vehicle_local_position",
     "vehicle_local_position_groundtruth",
+    "vehicle_attitude_groundtruth",
     "vehicle_attitude",
     "actuator_motors",
     "sensor_combined",
@@ -57,6 +61,15 @@ class Run:
         t = (d["timestamp"].astype(np.int64) - int(t0)) / 1e6
         return t, np.stack([d[f].astype(float) for f in fields], axis=1)
 
+    def truth(self, t0):
+        t, p = self.series("vehicle_local_position_groundtruth", ["x", "y", "z"], t0)
+        if self.summary["simulator"] == "gz":
+            tq, q = self.series("vehicle_attitude_groundtruth", ["q[0]", "q[1]", "q[2]", "q[3]"], t0)
+            w, x, y, z = (np.interp(t, tq, q[:, k]) for k in range(4))
+            h = GZ_MODEL_TO_BASE_LINK
+            p = p - h * np.stack([2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)], axis=1)
+        return t, p
+
     def euler(self, t0):
         t, q = self.series("vehicle_attitude", ["q[0]", "q[1]", "q[2]", "q[3]"], t0)
         w, x, y, z = q.T
@@ -81,8 +94,8 @@ def phase_errors(a, b, start, end_a, end_b):
     out["pos_max_m"] = float(np.max(np.sqrt(np.sum(d * d, axis=1))))
     out["z_rms_m"] = float(np.sqrt(np.mean(d[:, 2] ** 2)))
     if "vehicle_local_position_groundtruth" in a.data and "vehicle_local_position_groundtruth" in b.data:
-        ta, pa = a.series("vehicle_local_position_groundtruth", ["x", "y", "z"], a.events[start])
-        tb, pb = b.series("vehicle_local_position_groundtruth", ["x", "y", "z"], b.events[start])
+        ta, pa = a.truth(a.events[start])
+        tb, pb = b.truth(b.events[start])
         g = resample(ta, pa - pa[0], grid) - resample(tb, pb - pb[0], grid)
         out["truth_pos_rms_m"] = float(np.sqrt(np.mean(np.sum(g * g, axis=1))))
     ta, ea = a.euler(a.events[start])
@@ -139,6 +152,12 @@ def ground_imu(r):
     }
 
 
+def hover_attitude(r):
+    t, e = r.euler(r.events["hover"])
+    sel = (t > 5.0) & (t < 19.0)
+    return {"hover_roll_deg": float(np.mean(e[sel, 0])), "hover_pitch_deg": float(np.mean(e[sel, 1]))}
+
+
 def describe(r):
     e = r.events
     out = {
@@ -148,6 +167,7 @@ def describe(r):
         "mission_to_touchdown_s": (e["touchdown"] - e["mission"]) / 1e6,
     }
     out.update(hover_throttle(r))
+    out.update(hover_attitude(r))
     out.update(ground_imu(r))
     if "steps" in r.summary:
         out["rtf"] = r.summary["steps"] / 250.0 / r.summary["wall_s"]

@@ -9,16 +9,22 @@ from .rtps import PID_DEADLINE, PID_LIVELINESS, PID_LIFESPAN, PID_KEY_HASH, PID_
 
 fn _p(fmt: str, values: list[any]) -> bytes { return __prim__.bytes_pack(0, fmt, values) }
 
-fn _u(fmt: str, data: bytes, at: int) -> list[any] { return __prim__.bytes_unpack(fmt, data, at, 0) }
+fn _u(fmt: str, data: bytes, at: int) -> list[any] {
+    return __prim__.bytes_unpack(fmt, data, at, 0)
+}
 
 #: DDSI port of SPDP multicast for `domain` (PB 7400, DG 250, d0 0).
 pub fn spdp_multicast_port(domain: int) -> int { return 7400 + 250 * domain }
 
 #: DDSI unicast discovery port of participant `index` in `domain` (d1 10, PG 2).
-pub fn meta_unicast_port(domain: int, index: int) -> int { return 7400 + 250 * domain + 10 + 2 * index }
+pub fn meta_unicast_port(domain: int, index: int) -> int {
+    return 7400 + 250 * domain + 10 + 2 * index
+}
 
 #: DDSI unicast user traffic port of participant `index` in `domain` (d3 11, PG 2).
-pub fn user_unicast_port(domain: int, index: int) -> int { return 7400 + 250 * domain + 11 + 2 * index }
+pub fn user_unicast_port(domain: int, index: int) -> int {
+    return 7400 + 250 * domain + 11 + 2 * index
+}
 
 #: A remote or local DDS participant.
 pub class Participant {
@@ -52,7 +58,9 @@ pub class Participant {
         pl.add(PID_PARTICIPANT_GUID, self.prefix.concat(entity_bytes(ENTITY_PARTICIPANT)))
         pl.add_u32(PID_BUILTIN_ENDPOINT_SET, self.endpoints)
         pl.add_u32(PID_DOMAIN_ID, self.domain)
-        for (ip, port) in self.meta { pl.add(PID_METATRAFFIC_UNICAST_LOCATOR, locator_bytes(ip, port)) }
+        for (ip, port) in self.meta {
+            pl.add(PID_METATRAFFIC_UNICAST_LOCATOR, locator_bytes(ip, port))
+        }
         for (ip, port) in self.user { pl.add(PID_DEFAULT_UNICAST_LOCATOR, locator_bytes(ip, port)) }
         pl.add(PID_PARTICIPANT_LEASE_DURATION, duration_bytes(self.lease_ns))
         if self.user_data != "" { pl.add(PID_USER_DATA, octets(bytes(self.user_data))) }
@@ -81,7 +89,9 @@ pub fn parse_participant(payload: bytes) -> Participant? {
     if guid == null or guid[0].len() < 16 { return null }
     let part = Participant(guid[0].slice(0, 12))
     let vendor = p.get(PID_VENDORID)
-    if vendor != null and vendor[0].len() >= 2 { part.vendor = vendor[0].at(0) << 8 | vendor[0].at(1) }
+    if vendor != null and vendor[0].len() >= 2 {
+        part.vendor = vendor[0].at(0) << 8 | vendor[0].at(1)
+    }
     let dom = p.get(PID_DOMAIN_ID)
     if dom != null { part.domain = _u("I", dom[0], 0)[0] }
     for v in p.get(PID_METATRAFFIC_UNICAST_LOCATOR) ?? [] {
@@ -151,7 +161,10 @@ pub class Endpoint {
     pub fn payload(self) -> bytes {
         let pl = ParamList()
         pl.add(PID_ENDPOINT_GUID, self.guid)
-        pl.add(PID_PARTICIPANT_GUID, self.guid.slice(0, 12).concat(entity_bytes(ENTITY_PARTICIPANT)))
+        pl.add(
+            PID_PARTICIPANT_GUID,
+            self.guid.slice(0, 12).concat(entity_bytes(ENTITY_PARTICIPANT))
+        )
         pl.add_str(PID_TOPIC_NAME, self.topic)
         pl.add_str(PID_TYPE_NAME, self.type_name)
         pl.add(PID_RELIABILITY, _p("I", [self.reliability]).concat(duration_bytes(100_000_000)))
@@ -161,7 +174,9 @@ pub class Endpoint {
         pl.add(PID_LIVELINESS, _p("I", [self.liveliness]).concat(duration_bytes(self.lease_ns)))
         if self.writer { pl.add(PID_LIFESPAN, duration_bytes(self.lifespan_ns)) }
         for (ip, port) in self.locators { pl.add(PID_UNICAST_LOCATOR, locator_bytes(ip, port)) }
-        if self.type_hash != "" { pl.add(PID_USER_DATA, octets(bytes(f"typehash={self.type_hash};"))) }
+        if self.type_hash != "" {
+            pl.add(PID_USER_DATA, octets(bytes(f"typehash={self.type_hash};")))
+        }
         return pl.payload()
     }
 }

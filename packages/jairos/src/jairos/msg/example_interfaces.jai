@@ -19,15 +19,13 @@ pub class Fibonacci_Feedback {
     pub static let FIELDS: str = "sequence:150:0:0:"
     pub static let PLAIN: bool = false
     pub var sequence: list[int]
-    fn init(
-        self,
-        sequence: list[int]? = null,
-    ) {
+
+    fn init(self, sequence: list[int]? = null) {
         self.sequence = sequence ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Fibonacci_Feedback) { return false }
+        if not other is Fibonacci_Feedback { return false }
         return self.sequence == other.sequence
     }
 
@@ -81,17 +79,14 @@ pub class Fibonacci_FeedbackMessage {
     pub static let PLAIN: bool = false
     pub var goal_id: UUID
     pub var feedback: Fibonacci_Feedback
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        feedback: Fibonacci_Feedback? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, feedback: Fibonacci_Feedback? = null) {
         self.goal_id = goal_id ?? UUID()
         self.feedback = feedback ?? Fibonacci_Feedback()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Fibonacci_FeedbackMessage) { return false }
+        if not other is Fibonacci_FeedbackMessage { return false }
         return self.goal_id == other.goal_id and self.feedback == other.feedback
     }
 
@@ -145,15 +140,13 @@ pub class Fibonacci_GetResult_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 16
     pub var goal_id: UUID
-    fn init(
-        self,
-        goal_id: UUID? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null) {
         self.goal_id = goal_id ?? UUID()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Fibonacci_GetResult_Request) { return false }
+        if not other is Fibonacci_GetResult_Request { return false }
         return self.goal_id == other.goal_id
     }
 
@@ -206,15 +199,13 @@ pub class Fibonacci_Result {
     pub static let FIELDS: str = "sequence:150:0:0:"
     pub static let PLAIN: bool = false
     pub var sequence: list[int]
-    fn init(
-        self,
-        sequence: list[int]? = null,
-    ) {
+
+    fn init(self, sequence: list[int]? = null) {
         self.sequence = sequence ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Fibonacci_Result) { return false }
+        if not other is Fibonacci_Result { return false }
         return self.sequence == other.sequence
     }
 
@@ -268,17 +259,14 @@ pub class Fibonacci_GetResult_Response {
     pub static let PLAIN: bool = false
     pub var status: int
     pub var result: Fibonacci_Result
-    fn init(
-        self,
-        status: int = 0,
-        result: Fibonacci_Result? = null,
-    ) {
+
+    fn init(self, status: int = 0, result: Fibonacci_Result? = null) {
         self.status = status
         self.result = result ?? Fibonacci_Result()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Fibonacci_GetResult_Response) { return false }
+        if not other is Fibonacci_GetResult_Response { return false }
         return self.status == other.status and self.result == other.result
     }
 
@@ -333,11 +321,12 @@ pub class Fibonacci_GetResult_Event {
     pub var info: ServiceEventInfo
     pub var request: list[Fibonacci_GetResult_Request]
     pub var response: list[Fibonacci_GetResult_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[Fibonacci_GetResult_Request]? = null,
-        response: list[Fibonacci_GetResult_Response]? = null,
+        response: list[Fibonacci_GetResult_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -345,8 +334,10 @@ pub class Fibonacci_GetResult_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Fibonacci_GetResult_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is Fibonacci_GetResult_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -369,17 +360,27 @@ pub class Fibonacci_GetResult_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("example_interfaces/action/Fibonacci_GetResult_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "example_interfaces/action/Fibonacci_GetResult_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("example_interfaces/action/Fibonacci_GetResult_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "example_interfaces/action/Fibonacci_GetResult_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -418,7 +419,14 @@ pub class Fibonacci_GetResult_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (Fibonacci_GetResult_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            Fibonacci_GetResult_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -429,15 +437,13 @@ pub class Fibonacci_Goal {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 4
     pub var order: int
-    fn init(
-        self,
-        order: int = 0,
-    ) {
+
+    fn init(self, order: int = 0) {
         self.order = order
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Fibonacci_Goal) { return false }
+        if not other is Fibonacci_Goal { return false }
         return self.order == other.order
     }
 
@@ -492,17 +498,14 @@ pub class Fibonacci_SendGoal_Request {
     pub static let NATIVE_SIZE: int = 20
     pub var goal_id: UUID
     pub var goal: Fibonacci_Goal
-    fn init(
-        self,
-        goal_id: UUID? = null,
-        goal: Fibonacci_Goal? = null,
-    ) {
+
+    fn init(self, goal_id: UUID? = null, goal: Fibonacci_Goal? = null) {
         self.goal_id = goal_id ?? UUID()
         self.goal = goal ?? Fibonacci_Goal()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Fibonacci_SendGoal_Request) { return false }
+        if not other is Fibonacci_SendGoal_Request { return false }
         return self.goal_id == other.goal_id and self.goal == other.goal
     }
 
@@ -557,17 +560,14 @@ pub class Fibonacci_SendGoal_Response {
     pub static let NATIVE_SIZE: int = 9
     pub var accepted: bool
     pub var stamp: Time
-    fn init(
-        self,
-        accepted: bool = false,
-        stamp: Time? = null,
-    ) {
+
+    fn init(self, accepted: bool = false, stamp: Time? = null) {
         self.accepted = accepted
         self.stamp = stamp ?? Time()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Fibonacci_SendGoal_Response) { return false }
+        if not other is Fibonacci_SendGoal_Response { return false }
         return self.accepted == other.accepted and self.stamp == other.stamp
     }
 
@@ -622,11 +622,12 @@ pub class Fibonacci_SendGoal_Event {
     pub var info: ServiceEventInfo
     pub var request: list[Fibonacci_SendGoal_Request]
     pub var response: list[Fibonacci_SendGoal_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[Fibonacci_SendGoal_Request]? = null,
-        response: list[Fibonacci_SendGoal_Response]? = null,
+        response: list[Fibonacci_SendGoal_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -634,8 +635,10 @@ pub class Fibonacci_SendGoal_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Fibonacci_SendGoal_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is Fibonacci_SendGoal_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -658,17 +661,27 @@ pub class Fibonacci_SendGoal_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("example_interfaces/action/Fibonacci_SendGoal_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "example_interfaces/action/Fibonacci_SendGoal_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("example_interfaces/action/Fibonacci_SendGoal_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "example_interfaces/action/Fibonacci_SendGoal_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -707,7 +720,14 @@ pub class Fibonacci_SendGoal_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (Fibonacci_SendGoal_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            Fibonacci_SendGoal_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -718,15 +738,13 @@ pub class Bool {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var data: bool
-    fn init(
-        self,
-        data: bool = false,
-    ) {
+
+    fn init(self, data: bool = false) {
         self.data = data
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Bool) { return false }
+        if not other is Bool { return false }
         return self.data == other.data
     }
 
@@ -780,15 +798,13 @@ pub class Byte {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var data: int
-    fn init(
-        self,
-        data: int = 0,
-    ) {
+
+    fn init(self, data: int = 0) {
         self.data = data
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Byte) { return false }
+        if not other is Byte { return false }
         return self.data == other.data
     }
 
@@ -843,19 +859,15 @@ pub class MultiArrayDimension {
     pub var label: str
     pub var size: int
     pub var stride: int
-    fn init(
-        self,
-        label: str = "",
-        size: int = 0,
-        stride: int = 0,
-    ) {
+
+    fn init(self, label: str = "", size: int = 0, stride: int = 0) {
         self.label = label
         self.size = size
         self.stride = stride
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MultiArrayDimension) { return false }
+        if not other is MultiArrayDimension { return false }
         return self.label == other.label and self.size == other.size and self.stride == other.stride
     }
 
@@ -909,17 +921,14 @@ pub class MultiArrayLayout {
     pub static let PLAIN: bool = false
     pub var dim: list[MultiArrayDimension]
     pub var data_offset: int
-    fn init(
-        self,
-        dim: list[MultiArrayDimension]? = null,
-        data_offset: int = 0,
-    ) {
+
+    fn init(self, dim: list[MultiArrayDimension]? = null, data_offset: int = 0) {
         self.dim = dim ?? []
         self.data_offset = data_offset
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MultiArrayLayout) { return false }
+        if not other is MultiArrayLayout { return false }
         return self.dim == other.dim and self.data_offset == other.data_offset
     }
 
@@ -985,17 +994,14 @@ pub class ByteMultiArray {
     pub static let PLAIN: bool = false
     pub var layout: MultiArrayLayout
     pub var data: bytes
-    fn init(
-        self,
-        layout: MultiArrayLayout? = null,
-        data: bytes? = null,
-    ) {
+
+    fn init(self, layout: MultiArrayLayout? = null, data: bytes? = null) {
         self.layout = layout ?? MultiArrayLayout()
         self.data = data ?? _EMPTY
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ByteMultiArray) { return false }
+        if not other is ByteMultiArray { return false }
         return self.layout == other.layout and self.data == other.data
     }
 
@@ -1052,15 +1058,13 @@ pub class Char {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var data: int
-    fn init(
-        self,
-        data: int = 0,
-    ) {
+
+    fn init(self, data: int = 0) {
         self.data = data
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Char) { return false }
+        if not other is Char { return false }
         return self.data == other.data
     }
 
@@ -1113,10 +1117,11 @@ pub class Empty {
     pub static let FIELDS: str = "structure_needs_at_least_one_member:3:0:0:"
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Empty) { return false }
+        if not other is Empty { return false }
         return true
     }
 
@@ -1167,15 +1172,13 @@ pub class Float32 {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 4
     pub var data: float
-    fn init(
-        self,
-        data: float = 0.0,
-    ) {
+
+    fn init(self, data: float = 0.0) {
         self.data = data
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Float32) { return false }
+        if not other is Float32 { return false }
         return self.data == other.data
     }
 
@@ -1229,17 +1232,14 @@ pub class Float32MultiArray {
     pub static let PLAIN: bool = false
     pub var layout: MultiArrayLayout
     pub var data: list[float]
-    fn init(
-        self,
-        layout: MultiArrayLayout? = null,
-        data: list[float]? = null,
-    ) {
+
+    fn init(self, layout: MultiArrayLayout? = null, data: list[float]? = null) {
         self.layout = layout ?? MultiArrayLayout()
         self.data = data ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Float32MultiArray) { return false }
+        if not other is Float32MultiArray { return false }
         return self.layout == other.layout and self.data == other.data
     }
 
@@ -1296,15 +1296,13 @@ pub class Float64 {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 8
     pub var data: float
-    fn init(
-        self,
-        data: float = 0.0,
-    ) {
+
+    fn init(self, data: float = 0.0) {
         self.data = data
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Float64) { return false }
+        if not other is Float64 { return false }
         return self.data == other.data
     }
 
@@ -1358,17 +1356,14 @@ pub class Float64MultiArray {
     pub static let PLAIN: bool = false
     pub var layout: MultiArrayLayout
     pub var data: list[float]
-    fn init(
-        self,
-        layout: MultiArrayLayout? = null,
-        data: list[float]? = null,
-    ) {
+
+    fn init(self, layout: MultiArrayLayout? = null, data: list[float]? = null) {
         self.layout = layout ?? MultiArrayLayout()
         self.data = data ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Float64MultiArray) { return false }
+        if not other is Float64MultiArray { return false }
         return self.layout == other.layout and self.data == other.data
     }
 
@@ -1425,15 +1420,13 @@ pub class Int16 {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 2
     pub var data: int
-    fn init(
-        self,
-        data: int = 0,
-    ) {
+
+    fn init(self, data: int = 0) {
         self.data = data
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Int16) { return false }
+        if not other is Int16 { return false }
         return self.data == other.data
     }
 
@@ -1487,17 +1480,14 @@ pub class Int16MultiArray {
     pub static let PLAIN: bool = false
     pub var layout: MultiArrayLayout
     pub var data: list[int]
-    fn init(
-        self,
-        layout: MultiArrayLayout? = null,
-        data: list[int]? = null,
-    ) {
+
+    fn init(self, layout: MultiArrayLayout? = null, data: list[int]? = null) {
         self.layout = layout ?? MultiArrayLayout()
         self.data = data ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Int16MultiArray) { return false }
+        if not other is Int16MultiArray { return false }
         return self.layout == other.layout and self.data == other.data
     }
 
@@ -1554,15 +1544,13 @@ pub class Int32 {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 4
     pub var data: int
-    fn init(
-        self,
-        data: int = 0,
-    ) {
+
+    fn init(self, data: int = 0) {
         self.data = data
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Int32) { return false }
+        if not other is Int32 { return false }
         return self.data == other.data
     }
 
@@ -1616,17 +1604,14 @@ pub class Int32MultiArray {
     pub static let PLAIN: bool = false
     pub var layout: MultiArrayLayout
     pub var data: list[int]
-    fn init(
-        self,
-        layout: MultiArrayLayout? = null,
-        data: list[int]? = null,
-    ) {
+
+    fn init(self, layout: MultiArrayLayout? = null, data: list[int]? = null) {
         self.layout = layout ?? MultiArrayLayout()
         self.data = data ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Int32MultiArray) { return false }
+        if not other is Int32MultiArray { return false }
         return self.layout == other.layout and self.data == other.data
     }
 
@@ -1683,15 +1668,13 @@ pub class Int64 {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 8
     pub var data: int
-    fn init(
-        self,
-        data: int = 0,
-    ) {
+
+    fn init(self, data: int = 0) {
         self.data = data
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Int64) { return false }
+        if not other is Int64 { return false }
         return self.data == other.data
     }
 
@@ -1745,17 +1728,14 @@ pub class Int64MultiArray {
     pub static let PLAIN: bool = false
     pub var layout: MultiArrayLayout
     pub var data: list[int]
-    fn init(
-        self,
-        layout: MultiArrayLayout? = null,
-        data: list[int]? = null,
-    ) {
+
+    fn init(self, layout: MultiArrayLayout? = null, data: list[int]? = null) {
         self.layout = layout ?? MultiArrayLayout()
         self.data = data ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Int64MultiArray) { return false }
+        if not other is Int64MultiArray { return false }
         return self.layout == other.layout and self.data == other.data
     }
 
@@ -1812,15 +1792,13 @@ pub class Int8 {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var data: int
-    fn init(
-        self,
-        data: int = 0,
-    ) {
+
+    fn init(self, data: int = 0) {
         self.data = data
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Int8) { return false }
+        if not other is Int8 { return false }
         return self.data == other.data
     }
 
@@ -1874,17 +1852,14 @@ pub class Int8MultiArray {
     pub static let PLAIN: bool = false
     pub var layout: MultiArrayLayout
     pub var data: list[int]
-    fn init(
-        self,
-        layout: MultiArrayLayout? = null,
-        data: list[int]? = null,
-    ) {
+
+    fn init(self, layout: MultiArrayLayout? = null, data: list[int]? = null) {
         self.layout = layout ?? MultiArrayLayout()
         self.data = data ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Int8MultiArray) { return false }
+        if not other is Int8MultiArray { return false }
         return self.layout == other.layout and self.data == other.data
     }
 
@@ -1940,15 +1915,13 @@ pub class String {
     pub static let FIELDS: str = "data:17:0:0:"
     pub static let PLAIN: bool = false
     pub var data: str
-    fn init(
-        self,
-        data: str = "",
-    ) {
+
+    fn init(self, data: str = "") {
         self.data = data
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is String) { return false }
+        if not other is String { return false }
         return self.data == other.data
     }
 
@@ -2002,15 +1975,13 @@ pub class UInt16 {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 2
     pub var data: int
-    fn init(
-        self,
-        data: int = 0,
-    ) {
+
+    fn init(self, data: int = 0) {
         self.data = data
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UInt16) { return false }
+        if not other is UInt16 { return false }
         return self.data == other.data
     }
 
@@ -2064,17 +2035,14 @@ pub class UInt16MultiArray {
     pub static let PLAIN: bool = false
     pub var layout: MultiArrayLayout
     pub var data: list[int]
-    fn init(
-        self,
-        layout: MultiArrayLayout? = null,
-        data: list[int]? = null,
-    ) {
+
+    fn init(self, layout: MultiArrayLayout? = null, data: list[int]? = null) {
         self.layout = layout ?? MultiArrayLayout()
         self.data = data ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UInt16MultiArray) { return false }
+        if not other is UInt16MultiArray { return false }
         return self.layout == other.layout and self.data == other.data
     }
 
@@ -2131,15 +2099,13 @@ pub class UInt32 {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 4
     pub var data: int
-    fn init(
-        self,
-        data: int = 0,
-    ) {
+
+    fn init(self, data: int = 0) {
         self.data = data
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UInt32) { return false }
+        if not other is UInt32 { return false }
         return self.data == other.data
     }
 
@@ -2193,17 +2159,14 @@ pub class UInt32MultiArray {
     pub static let PLAIN: bool = false
     pub var layout: MultiArrayLayout
     pub var data: list[int]
-    fn init(
-        self,
-        layout: MultiArrayLayout? = null,
-        data: list[int]? = null,
-    ) {
+
+    fn init(self, layout: MultiArrayLayout? = null, data: list[int]? = null) {
         self.layout = layout ?? MultiArrayLayout()
         self.data = data ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UInt32MultiArray) { return false }
+        if not other is UInt32MultiArray { return false }
         return self.layout == other.layout and self.data == other.data
     }
 
@@ -2260,15 +2223,13 @@ pub class UInt64 {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 8
     pub var data: int
-    fn init(
-        self,
-        data: int = 0,
-    ) {
+
+    fn init(self, data: int = 0) {
         self.data = data
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UInt64) { return false }
+        if not other is UInt64 { return false }
         return self.data == other.data
     }
 
@@ -2322,17 +2283,14 @@ pub class UInt64MultiArray {
     pub static let PLAIN: bool = false
     pub var layout: MultiArrayLayout
     pub var data: list[int]
-    fn init(
-        self,
-        layout: MultiArrayLayout? = null,
-        data: list[int]? = null,
-    ) {
+
+    fn init(self, layout: MultiArrayLayout? = null, data: list[int]? = null) {
         self.layout = layout ?? MultiArrayLayout()
         self.data = data ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UInt64MultiArray) { return false }
+        if not other is UInt64MultiArray { return false }
         return self.layout == other.layout and self.data == other.data
     }
 
@@ -2389,15 +2347,13 @@ pub class UInt8 {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var data: int
-    fn init(
-        self,
-        data: int = 0,
-    ) {
+
+    fn init(self, data: int = 0) {
         self.data = data
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UInt8) { return false }
+        if not other is UInt8 { return false }
         return self.data == other.data
     }
 
@@ -2451,17 +2407,14 @@ pub class UInt8MultiArray {
     pub static let PLAIN: bool = false
     pub var layout: MultiArrayLayout
     pub var data: bytes
-    fn init(
-        self,
-        layout: MultiArrayLayout? = null,
-        data: bytes? = null,
-    ) {
+
+    fn init(self, layout: MultiArrayLayout? = null, data: bytes? = null) {
         self.layout = layout ?? MultiArrayLayout()
         self.data = data ?? _EMPTY
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UInt8MultiArray) { return false }
+        if not other is UInt8MultiArray { return false }
         return self.layout == other.layout and self.data == other.data
     }
 
@@ -2517,15 +2470,13 @@ pub class WString {
     pub static let FIELDS: str = "data:18:0:0:"
     pub static let PLAIN: bool = false
     pub var data: str
-    fn init(
-        self,
-        data: str = "",
-    ) {
+
+    fn init(self, data: str = "") {
         self.data = data
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is WString) { return false }
+        if not other is WString { return false }
         return self.data == other.data
     }
 
@@ -2580,17 +2531,14 @@ pub class AddTwoInts_Request {
     pub static let NATIVE_SIZE: int = 16
     pub var a: int
     pub var b: int
-    fn init(
-        self,
-        a: int = 0,
-        b: int = 0,
-    ) {
+
+    fn init(self, a: int = 0, b: int = 0) {
         self.a = a
         self.b = b
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is AddTwoInts_Request) { return false }
+        if not other is AddTwoInts_Request { return false }
         return self.a == other.a and self.b == other.b
     }
 
@@ -2644,15 +2592,13 @@ pub class AddTwoInts_Response {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 8
     pub var sum: int
-    fn init(
-        self,
-        sum: int = 0,
-    ) {
+
+    fn init(self, sum: int = 0) {
         self.sum = sum
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is AddTwoInts_Response) { return false }
+        if not other is AddTwoInts_Response { return false }
         return self.sum == other.sum
     }
 
@@ -2707,11 +2653,12 @@ pub class AddTwoInts_Event {
     pub var info: ServiceEventInfo
     pub var request: list[AddTwoInts_Request]
     pub var response: list[AddTwoInts_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[AddTwoInts_Request]? = null,
-        response: list[AddTwoInts_Response]? = null,
+        response: list[AddTwoInts_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -2719,8 +2666,10 @@ pub class AddTwoInts_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is AddTwoInts_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is AddTwoInts_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -2743,17 +2692,27 @@ pub class AddTwoInts_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("example_interfaces/srv/AddTwoInts_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "example_interfaces/srv/AddTwoInts_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("example_interfaces/srv/AddTwoInts_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "example_interfaces/srv/AddTwoInts_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -2792,7 +2751,14 @@ pub class AddTwoInts_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (AddTwoInts_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            AddTwoInts_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -2803,15 +2769,13 @@ pub class SetBool_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var data: bool
-    fn init(
-        self,
-        data: bool = false,
-    ) {
+
+    fn init(self, data: bool = false) {
         self.data = data
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SetBool_Request) { return false }
+        if not other is SetBool_Request { return false }
         return self.data == other.data
     }
 
@@ -2865,17 +2829,14 @@ pub class SetBool_Response {
     pub static let PLAIN: bool = false
     pub var success: bool
     pub var message: str
-    fn init(
-        self,
-        success: bool = false,
-        message: str = "",
-    ) {
+
+    fn init(self, success: bool = false, message: str = "") {
         self.success = success
         self.message = message
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SetBool_Response) { return false }
+        if not other is SetBool_Response { return false }
         return self.success == other.success and self.message == other.message
     }
 
@@ -2930,11 +2891,12 @@ pub class SetBool_Event {
     pub var info: ServiceEventInfo
     pub var request: list[SetBool_Request]
     pub var response: list[SetBool_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[SetBool_Request]? = null,
-        response: list[SetBool_Response]? = null,
+        response: list[SetBool_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -2942,8 +2904,10 @@ pub class SetBool_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SetBool_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is SetBool_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -2966,17 +2930,27 @@ pub class SetBool_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("example_interfaces/srv/SetBool_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "example_interfaces/srv/SetBool_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("example_interfaces/srv/SetBool_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "example_interfaces/srv/SetBool_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -3015,7 +2989,10 @@ pub class SetBool_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (SetBool_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            SetBool_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2),
+            pos
+        )
     }
 }
 
@@ -3025,10 +3002,11 @@ pub class Trigger_Request {
     pub static let FIELDS: str = "structure_needs_at_least_one_member:3:0:0:"
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Trigger_Request) { return false }
+        if not other is Trigger_Request { return false }
         return true
     }
 
@@ -3079,17 +3057,14 @@ pub class Trigger_Response {
     pub static let PLAIN: bool = false
     pub var success: bool
     pub var message: str
-    fn init(
-        self,
-        success: bool = false,
-        message: str = "",
-    ) {
+
+    fn init(self, success: bool = false, message: str = "") {
         self.success = success
         self.message = message
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Trigger_Response) { return false }
+        if not other is Trigger_Response { return false }
         return self.success == other.success and self.message == other.message
     }
 
@@ -3144,11 +3119,12 @@ pub class Trigger_Event {
     pub var info: ServiceEventInfo
     pub var request: list[Trigger_Request]
     pub var response: list[Trigger_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[Trigger_Request]? = null,
-        response: list[Trigger_Response]? = null,
+        response: list[Trigger_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -3156,8 +3132,10 @@ pub class Trigger_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Trigger_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is Trigger_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -3180,17 +3158,27 @@ pub class Trigger_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("example_interfaces/srv/Trigger_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "example_interfaces/srv/Trigger_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("example_interfaces/srv/Trigger_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "example_interfaces/srv/Trigger_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -3229,7 +3217,10 @@ pub class Trigger_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (Trigger_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            Trigger_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2),
+            pos
+        )
     }
 }
 

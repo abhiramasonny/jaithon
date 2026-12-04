@@ -22,7 +22,7 @@ fn test_runtime_hashes_match_the_embedded_ones() -> void {
     for name in jairos.names() {
         assert_eq(jairos.type_hash(name), jairos.lookup(name).TYPE_HASH, name)
     }
-    assert_true(jairos.names().len() >= 352 and PACKAGES.len() == 25)
+    assert_true(jairos.names().len() >= 352 and PACKAGES.len() == 28)
 }
 
 fn test_service_and_action_descriptors() -> void {
@@ -30,7 +30,10 @@ fn test_service_and_action_descriptors() -> void {
     assert_eq(AddTwoInts.Response.from_cdr(AddTwoInts.Response(sum: 5).to_cdr()).sum, 5)
     assert_eq(request.a + request.b, 5)
     assert_eq(AddTwoInts.TYPE_NAME, "example_interfaces/srv/AddTwoInts")
-    assert_eq(Fibonacci.SendGoal.Request.TYPE_NAME, "example_interfaces/action/Fibonacci_SendGoal_Request")
+    assert_eq(
+        Fibonacci.SendGoal.Request.TYPE_NAME,
+        "example_interfaces/action/Fibonacci_SendGoal_Request"
+    )
     assert_eq(Fibonacci.Goal(order: 4).order, 4)
 }
 
@@ -45,5 +48,14 @@ fn test_constants_defaults_and_keyword_fields() -> void {
 
 fn test_describe_lists_referenced_types_sorted() -> void {
     let d = jairos.describe("geometry_msgs/msg/PoseStamped")
-    assert_eq(d.referenced.map(|t| t.name), ["builtin_interfaces/msg/Time", "geometry_msgs/msg/Point", "geometry_msgs/msg/Pose", "geometry_msgs/msg/Quaternion", "std_msgs/msg/Header"])
+    assert_eq(
+        d.referenced.map(|t| t.name),
+        [
+            "builtin_interfaces/msg/Time",
+            "geometry_msgs/msg/Point",
+            "geometry_msgs/msg/Pose",
+            "geometry_msgs/msg/Quaternion",
+            "std_msgs/msg/Header",
+        ]
+    )
 }

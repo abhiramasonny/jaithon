@@ -1068,15 +1068,25 @@ bool jaiPosixJpegEncode(const uint8_t *pixels, int width, int height, int channe
                         uint8_t *out, size_t capacity, size_t *written);
 bool jaiPosixJpegSize(const uint8_t *data, size_t length, int *width, int *height, int *channels);
 bool jaiPosixJpegDecode(const uint8_t *data, size_t length, int channels, int bgr, uint8_t *out, size_t capacity);
+bool jaiPosixPngEncode(const uint8_t *pixels, int width, int height, int channels, int bgr, int level,
+                       uint8_t *out, size_t capacity, size_t *written);
+bool jaiPosixPngSize(const uint8_t *data, size_t length, int *width, int *height, int *channels);
+bool jaiPosixPngDecode(const uint8_t *data, size_t length, int channels, int bgr, uint8_t *out, size_t capacity);
+static bool isPng(const uint8_t *data, size_t length) {
+    return length >= 8 && data[0] == 0x89 && data[1] == 0x50 && data[2] == 0x4E && data[3] == 0x47;
+}
 bool jaiImageEncode(const uint8_t *pixels, int width, int height, int channels, int bgr, int format,
                     double quality, uint8_t *out, size_t capacity, size_t *written) {
+    if (format == 1) return jaiPosixPngEncode(pixels, width, height, channels, bgr, (int)quality, out, capacity, written);
     if (format != 0) return false;
     return jaiPosixJpegEncode(pixels, width, height, channels, bgr, quality, out, capacity, written);
 }
 bool jaiImageDecodeSize(const uint8_t *data, size_t length, int *width, int *height, int *channels) {
+    if (isPng(data, length)) return jaiPosixPngSize(data, length, width, height, channels);
     return jaiPosixJpegSize(data, length, width, height, channels);
 }
 bool jaiImageDecode(const uint8_t *data, size_t length, int channels, int bgr, uint8_t *out, size_t capacity) {
+    if (isPng(data, length)) return jaiPosixPngDecode(data, length, channels, bgr, out, capacity);
     return jaiPosixJpegDecode(data, length, channels, bgr, out, capacity);
 }
 #else
@@ -1192,6 +1202,25 @@ bool jaiRenderFrameEnd(void *target, bool wait, double *gpuMs) {
 void jaiRenderSourceIntrinsics(const JaiRenderView *view, float *out) {
     (void)view;
     for (int i = 0; i < 6; i++) out[i] = 0.0f;
+}
+int jaiRenderBatch(void *scene, const JaiRenderView *view, void *cameraPoses, int cameraFormat, void *bodyPoses,
+                   uint32_t bodies, uint32_t worlds, void *const outs[6], const float *options, void *seeds,
+                   void *paramsOut, void *const *pool, int poolCount) {
+    (void)scene; (void)view; (void)cameraPoses; (void)cameraFormat; (void)bodyPoses; (void)bodies; (void)worlds;
+    (void)outs; (void)options; (void)seeds; (void)paramsOut; (void)pool; (void)poolCount;
+    return -1;
+}
+bool jaiRenderMeshBounds(void *mesh, float out[6]) {
+    (void)mesh; (void)out;
+    return false;
+}
+bool jaiRenderNodeBody(void *scene, int node, int body, bool randomTexture) {
+    (void)scene; (void)node; (void)body; (void)randomTexture;
+    return false;
+}
+int jaiRenderCopyBytes(void *src, void *dst, size_t offset, size_t bytes) {
+    (void)src; (void)dst; (void)offset; (void)bytes;
+    return -1;
 }
 int jaiRenderTargetRemap(void *target, const JaiRenderView *view, void *rgb) {
     (void)target; (void)view; (void)rgb;

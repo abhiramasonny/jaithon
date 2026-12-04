@@ -10,9 +10,8 @@ fn blur(src: list[float32], dst: list[float32], w: int) -> void {
     for y in 1..w - 1 {
         for x in 1..w - 1 {
             let i: int = y * w + x
-            dst[i] = (src[i - w - 1] + 2.0 * src[i - w] + src[i - w + 1]
-                + 2.0 * src[i - 1] + 4.0 * src[i] + 2.0 * src[i + 1]
-                + src[i + w - 1] + 2.0 * src[i + w] + src[i + w + 1]) * 0.0625
+            dst[i] = (src[i - w - 1] + 2.0 * src[i - w] + src[i - w + 1] + 2.0 * src[i - 1] + 4.0 * src[i] + 2.0 * src[i + 1] + src[i + w - 1] + 2.0 * src[i + w] + src[i + w + 1]) *
+                0.0625
         }
     }
 }
@@ -21,7 +20,7 @@ fn blur(src: list[float32], dst: list[float32], w: int) -> void {
 fn main() -> int {
     var a = zeros32(W * W)
     var b = zeros32(W * W)
-    for i in 0..W * W { a[i] = float((i * 37 + (i // W) * 11) % 256) / 255.0 }
+    for i in 0..W * W { a[i] = float((i * 37 + i // W * 11) % 256) / 255.0 }
     for p in 0..PASSES {
         if p % 2 == 0 { blur(a, b, W) } else { blur(b, a, W) }
     }
