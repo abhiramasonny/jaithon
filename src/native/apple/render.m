@@ -127,7 +127,7 @@ static void openArchive(void) {
     }
 }
 
-void jrSaveArchive(void) {
+static void jrSaveArchive(void) {
     if (!gArchiveDirty || gArchive == nil || gArchiveUrl == nil) return;
     gArchiveDirty = false;
     NSError *error = nil;
@@ -353,7 +353,7 @@ static id<MTLRenderPipelineState> postPipe(const char *kind, MTLPixelFormat form
     });
 }
 
-JaiRFrame *jrFrameNew(void) {
+static JaiRFrame *jrFrameNew(void) {
     bool pending = false;
     @synchronized(gQueue) {
         pending = gAsyncCommands != nil;
@@ -390,7 +390,7 @@ Slice jrArenaAlloc(JaiRFrame *f, size_t bytes) {
     return s;
 }
 
-simd_float4x4 jrFromRows(const float *m) {
+static simd_float4x4 jrFromRows(const float *m) {
     return simd_matrix_from_rows(simd_make_float4(m[0], m[1], m[2], m[3]), simd_make_float4(m[4], m[5], m[6], m[7]),
                                  simd_make_float4(m[8], m[9], m[10], m[11]),
                                  simd_make_float4(m[12], m[13], m[14], m[15]));
@@ -598,7 +598,7 @@ void jrDrawExtras(id<MTLRenderCommandEncoder> e, JaiRFrame *f, JaiRScene *s, con
     drawNodes(e, f, s, DRAW_POINTS);
 }
 
-id<MTLTexture> jrShadowTexture(void) {
+static id<MTLTexture> jrShadowTexture(void) {
     MTLTextureDescriptor *d = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatDepth32Float
                                                                                  width:R_SHADOW_SIZE
                                                                                 height:R_SHADOW_SIZE
@@ -610,7 +610,7 @@ id<MTLTexture> jrShadowTexture(void) {
     return [gDevice newTextureWithDescriptor:d];
 }
 
-void jrEncodeShadow(JaiRFrame *f, JaiRScene *s, const JaiRenderView *v, Intr in, id<MTLTexture> map) {
+static void jrEncodeShadow(JaiRFrame *f, JaiRScene *s, const JaiRenderView *v, Intr in, id<MTLTexture> map) {
     writeNodes(f, s);
     Slice base = frameUniforms(f, s, v, in, true);
     FrameU *u = base.ptr;

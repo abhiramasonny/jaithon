@@ -110,9 +110,7 @@ id<MTLRenderPipelineState> jrRenderPipe(NSString *key, void (^fill)(MTLRenderPip
 id<MTLComputePipelineState> jrComputePipe(id<MTLLibrary> lib, NSString *name);
 id<MTLTexture> jrMakeTexture(MTLPixelFormat format, int w, int h, int samples, MTLStorageMode storage,
                              MTLTextureUsage usage);
-JaiRFrame *jrFrameNew(void);
 Slice jrArenaAlloc(JaiRFrame *f, size_t bytes);
-simd_float4x4 jrFromRows(const float *m);
 simd_float4x4 jrNormalMatrix(simd_float4x4 m);
 Intr jrIntrOf(const JaiRenderView *v);
 void jrViewProj(const JaiRenderView *v, Intr in, simd_float4x4 *view, simd_float4x4 *proj);
@@ -121,9 +119,6 @@ void jrCascades(const JaiRenderView *v, Intr in, simd_float4x4 invView, const Ja
 bool jrDrawsTriangles(JaiRNode *n);
 bool jrBuildBlas(JaiRFrame *f, JaiRMesh *m, id<MTLAccelerationStructureCommandEncoder> enc);
 simd_float4x4 jrInstanceMatrix(JaiRNode *n, uint32_t k);
-void jrEncodeShadow(JaiRFrame *f, JaiRScene *s, const JaiRenderView *v, Intr in, id<MTLTexture> map);
-id<MTLTexture> jrShadowTexture(void);
-void jrSaveArchive(void);
 bool jrTranslucent(JaiRNode *n);
 void jrDrawExtras(id<MTLRenderCommandEncoder> e, JaiRFrame *f, JaiRScene *s, const JaiRenderView *v, Intr in);
 
