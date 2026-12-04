@@ -396,6 +396,32 @@ pub fn npfg_min_airspeed(
     return _min(airspeed_min, airspeed_max)
 }
 
+#: Run guidance, the course mapping at 15 m/s and the heading controller `steps` times over recorded `guideToPath`
+#: rows (11 inputs each); returns the sum of the lateral acceleration commands in float64 (the benchmark's checksum).
+@compile
+@ieee
+pub fn npfg_run(f: list[f32], b: list[bool], inputs: list[f32], steps: int) -> float {
+    var total = 0.0
+    let rows = inputs.len() // 11
+    let airspeed: f32 = 15.0
+    for k in 0..steps {
+        let r = k % rows
+        for j in 0..11 { f[NI_POS + j] = inputs[r * 11 + j] }
+        npfg_guide(f, b)
+        let wx: f32 = f[NI_WIND]
+        let wy: f32 = f[NI_WIND + 1]
+        let gx: f32 = f[NI_GROUND_VEL]
+        let gy: f32 = f[NI_GROUND_VEL + 1]
+        let course: f32 = f[NG_COURSE]
+        let heading_sp = npfg_course_to_heading(course, wx, wy, airspeed)
+        let heading = atan2f(gy - wy, gx - wx)
+        let cmd: float = npfg_control_heading(f, heading_sp, heading, airspeed)
+        let ff: float = f[NG_LAT_FF]
+        total = total + (cmd + ff)
+    }
+    return total
+}
+
 #: A guidance buffer with DirectionalGuidance's and AirspeedDirectionController's member defaults.
 pub fn npfg_buffer() -> list[f32] {
     var f = zeros32(NG_SIZE)

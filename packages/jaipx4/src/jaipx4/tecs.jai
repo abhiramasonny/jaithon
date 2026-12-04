@@ -874,6 +874,33 @@ pub fn tecs_alt_time_constant(f: list[f32]) -> f32 {
     return one / gain
 }
 
+#: Run `tecs_update` `steps` times over recorded rows (15 inputs each), the clock advancing by `span` every lap;
+#: returns the sum of pitch and throttle setpoints in float64 (the benchmark's checksum).
+@compile
+@ieee
+pub fn tecs_run(
+    f: list[f32],
+    i: list[int],
+    b: list[bool],
+    inputs: list[f32],
+    stamps: list[int],
+    span: int,
+    steps: int
+) -> float {
+    var total = 0.0
+    let rows = stamps.len()
+    for k in 0..steps {
+        let r = k % rows
+        i[TT_NOW] = stamps[r] + k // rows * span
+        for j in 0..15 { f[TI_ALT + j] = inputs[r * 15 + j] }
+        tecs_update(f, i, b)
+        let p: float = f[TC_PITCH_SP]
+        let t: float = f[TC_THR_SP]
+        total = total + (p + t)
+    }
+    return total
+}
+
 #: A TECS buffer with the wrapper's member defaults (TECS.hpp).
 pub fn tecs_buffer() -> list[f32] {
     var f = zeros32(T_SIZE)
