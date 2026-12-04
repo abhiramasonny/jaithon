@@ -128,7 +128,11 @@ pub fn app_isolate(
         if not ok or start != true { return 0 }
     }
     try {
-        ex.spin()
+        var driven = false
+        for n in built {
+            if not driven { driven = n.spin_driver(ex) }
+        }
+        if not driven { ex.spin() }
     } catch e: Error {
         report.send(["died", specs[0][0], e.message])
         return 1
@@ -310,6 +314,10 @@ pub class Launcher {
                 let now = monotonic_ns()
                 if deadline > 0 and now >= deadline and not self.shutting_down {
                     self.begin_shutdown("launch timeout reached")
+                }
+                let live_ctx = self.ctx
+                if live_ctx != null and not live_ctx.ok() and not self.shutting_down {
+                    self.begin_shutdown("context shut down")
                 }
                 self.poll(now)
                 if self.shutting_down and self.all_stopped() { break }

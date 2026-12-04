@@ -1,5 +1,5 @@
 #: `jros daemon` (jaiROS needs none), `jros multicast` (UDP multicast reachability) and
-#: `jros security` (SROS2's counterpart is phase 1j, not built yet).
+#: `jros security` (SROS2's keystore, enclave and permission verbs).
 from std.net.errors import TimeoutError
 from .args import Parser, dispatch, eprint
 from .graphview import domain_id
@@ -109,46 +109,109 @@ pub fn main_multicast(args: list[str]) -> int {
     return dispatch("jros multicast", args, table, help)
 }
 
-fn _security_verb(name: str, creates: bool) -> any {
-    return fn(args: list[str]) -> int {
-        if args.contains("-h") or args.contains("--help") {
-            print(f"usage: jros security {name} [-h] ...")
-            print("")
-            print("jaiROS security (the SROS2 counterpart: keystores, enclaves, permissions) is phase 1j and not implemented yet.")
-            return 0
-        }
-        eprint(f"jros security {name}: jaiROS security (the SROS2 counterpart) is phase 1j and not implemented yet")
-        return if creates {
-            1
-        } else {
-            0
-        }
+fn _keystore() -> any { return __prim__.import_module("jairos.security.keystore") }
+
+fn _guarded(run: any) -> int {
+    try {
+        return run()
+    } catch e: Error {
+        eprint(f"error: {e.message}")
+        return 1
     }
 }
 
-#: `jros security <verb>`: a stub until phase 1j.
+fn sec_create_keystore(args: list[str]) -> int {
+    let p = Parser("jros security create_keystore", "Create keystore")
+    p.positional("ROOT", help: "root path of keystore")
+    let a = p.parse(args)
+    if a == null { return p.status }
+    return _guarded(fn() -> int {
+        if not _keystore().create_keystore(a["ROOT"]) { print(f"keystore {a["ROOT"]} already exists") }
+        return 0
+    })
+}
+
+fn sec_create_enclave(args: list[str]) -> int {
+    let p = Parser("jros security create_enclave", "Create enclave")
+    p.positional("ROOT", help: "root path of keystore")
+    p.positional("NAME", help: "enclave name")
+    let a = p.parse(args)
+    if a == null { return p.status }
+    return _guarded(fn() -> int {
+        if not _keystore().create_enclave(a["ROOT"], a["NAME"]) { print(f"enclave {a["NAME"]} already exists") }
+        return 0
+    })
+}
+
+fn sec_create_permission(args: list[str]) -> int {
+    let p = Parser("jros security create_permission", "Create permission")
+    p.positional("ROOT", help: "root path of keystore")
+    p.positional("NAME", help: "enclave name")
+    p.positional("POLICY_FILE_PATH", help: "path of the policy xml file")
+    let a = p.parse(args)
+    if a == null { return p.status }
+    return _guarded(fn() -> int {
+        _keystore().create_permission(a["ROOT"], a["NAME"], a["POLICY_FILE_PATH"])
+        return 0
+    })
+}
+
+fn sec_list_enclaves(args: list[str]) -> int {
+    let p = Parser("jros security list_enclaves", "List enclaves in keystore")
+    p.positional("ROOT", help: "root path of keystore")
+    let a = p.parse(args)
+    if a == null { return p.status }
+    return _guarded(fn() -> int {
+        for e in _keystore().list_enclaves(a["ROOT"]) { print(e) }
+        return 0
+    })
+}
+
+fn sec_generate_artifacts(args: list[str]) -> int {
+    let p = Parser(
+        "jros security generate_artifacts",
+        "Generate keys and permission files from a list of identities and policy files"
+    )
+    p.value("-k --keystore-root-path", "keystore", help: "root path of keystore")
+    p.many("-e --enclaves", "enclaves", help: "list of identities, aka ROS security enclave names")
+    p.many("-p --policy-files", "policies", help: "list of policy xml file paths")
+    let a = p.parse(args)
+    if a == null { return p.status }
+    return _guarded(fn() -> int {
+        let from_env = __prim__.os_env().get("ROS_SECURITY_KEYSTORE") ?? ""
+        let root = a["keystore"] ?? from_env
+        if root == "" { throw RuntimeError("give the keystore with -k or ROS_SECURITY_KEYSTORE") }
+        for e in _keystore().generate_artifacts(root, a["enclaves"], a["policies"]) { print(f"generated {e}") }
+        return 0
+    })
+}
+
+fn sec_generate_policy(args: list[str]) -> int {
+    if args.contains("-h") or args.contains("--help") {
+        print("usage: jros security generate_policy [-h] POLICY_FILE_PATH")
+        return 0
+    }
+    eprint("jros security generate_policy is not implemented: write the policy XML by hand (SROS2 format) and apply it with create_permission")
+    return 1
+}
+
+#: `jros security <verb>`: SROS2's keystore, enclave and permission verbs.
 pub fn main_security(args: list[str]) -> int {
-    let names: list[(str, bool, str)] = [
-        ("create_enclave", true, "Create enclave"),
-        ("create_keystore", true, "Create keystore"),
-        ("create_permission", true, "Create permission"),
-        (
-            "generate_artifacts",
-            true,
-            "Generate keys and permission files from a list of identities and policy files"
-        ),
-        (
-            "generate_policy",
-            true,
-            "Generate XML policy file from ROS graph data"
-        ),
-        ("list_enclaves", false, "List enclaves in keystore"),
-    ]
-    var table: dict[str, any] = {}
-    var help: dict[str, str] = {}
-    for (name, creates, text) in names {
-        table[name] = _security_verb(name, creates)
-        help[name] = text
+    let table: dict[str, any] = {
+        "create_enclave": sec_create_enclave,
+        "create_keystore": sec_create_keystore,
+        "create_permission": sec_create_permission,
+        "generate_artifacts": sec_generate_artifacts,
+        "generate_policy": sec_generate_policy,
+        "list_enclaves": sec_list_enclaves,
+    }
+    let help: dict[str, str] = {
+        "create_enclave": "Create enclave",
+        "create_keystore": "Create keystore",
+        "create_permission": "Create permission",
+        "generate_artifacts": "Generate keys and permission files from a list of identities and policy files",
+        "generate_policy": "Generate XML policy file from ROS graph data",
+        "list_enclaves": "List enclaves in keystore",
     }
     return dispatch("jros security", args, table, help)
 }

@@ -123,16 +123,44 @@ fn _material(doc: _Doc, m: dict[str, any]) -> MaterialData {
         float(pbr.get("roughnessFactor") ?? 1.0),
         _floats(m.get("emissiveFactor") ?? [0.0, 0.0, 0.0])
     )
-    let texture_ref = pbr.get("baseColorTexture")
-    if texture_ref is not null {
-        let textures = doc.list_of("textures")
-        let index: int = texture_ref.get("index") ?? -1
-        if index >= 0 and index < textures.len() {
-            let source = textures[index].get("source")
-            if source is not null { material.base_color_texture = _image(doc, source) }
-        }
+    material.base_color_texture = _texture(doc, pbr.get("baseColorTexture"))
+    material.metallic_roughness_texture = _texture(doc, pbr.get("metallicRoughnessTexture"))
+    let normal = m.get("normalTexture")
+    material.normal_texture = _texture(doc, normal)
+    if normal is not null { material.normal_scale = float(normal.get("scale") ?? 1.0) }
+    let occlusion = m.get("occlusionTexture")
+    material.occlusion_texture = _texture(doc, occlusion)
+    if occlusion is not null { material.occlusion_strength = float(occlusion.get("strength") ?? 1.0) }
+    material.emissive_texture = _texture(doc, m.get("emissiveTexture"))
+    material.alpha_mode = (m.get("alphaMode") ?? "OPAQUE").lower()
+    material.alpha_cutoff = float(m.get("alphaCutoff") ?? 0.5)
+    material.double_sided = m.get("doubleSided") ?? false
+    let ext: dict[str, any] = m.get("extensions") ?? {}
+    let cc = ext.get("KHR_materials_clearcoat")
+    if cc is not null {
+        material.clearcoat = float(cc.get("clearcoatFactor") ?? 0.0)
+        material.clearcoat_roughness = float(cc.get("clearcoatRoughnessFactor") ?? 0.0)
+    }
+    let tr = ext.get("KHR_materials_transmission")
+    if tr is not null { material.transmission = float(tr.get("transmissionFactor") ?? 0.0) }
+    let ior = ext.get("KHR_materials_ior")
+    if ior is not null { material.ior = float(ior.get("ior") ?? 1.5) }
+    let strength = ext.get("KHR_materials_emissive_strength")
+    if strength is not null {
+        let k = float(strength.get("emissiveStrength") ?? 1.0)
+        material.emissive = [material.emissive[0] * k, material.emissive[1] * k, material.emissive[2] * k]
     }
     return material
+}
+
+fn _texture(doc: _Doc, ref: dict[str, any]?) -> bytes? {
+    if ref is null { return null }
+    let textures = doc.list_of("textures")
+    let index: int = ref.get("index") ?? -1
+    if index < 0 or index >= textures.len() { return null }
+    let source = textures[index].get("source")
+    if source is null { return null }
+    return _image(doc, source)
 }
 
 fn _image(doc: _Doc, index: int) -> bytes? {

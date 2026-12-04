@@ -1,6 +1,7 @@
 #: The compiled robot model: bodies, joints, geoms, meshes and actuators in flat arrays the typed tier reads,
 #: and `Builder`, which loaders fill in body order and which derives dof tables, inertia from geoms and defaults.
 import std.math as math
+from .appearance import MaterialSpec, TextureSpec
 
 pub const JNT_FREE: int = 0
 pub const JNT_BALL: int = 1
@@ -405,12 +406,21 @@ pub class MeshSpec {
     pub var vert: list[float]
     pub var face: list[int]
     pub var file: str
+    pub var scale: list[float]
 
-    pub fn init(self, name: str, vert: list[float], face: list[int], file: str = "") {
+    pub fn init(
+        self,
+        name: str,
+        vert: list[float],
+        face: list[int],
+        file: str = "",
+        scale: list[float] = [1.0, 1.0, 1.0]
+    ) {
         self.name = name
         self.vert = vert
         self.face = face
         self.file = file
+        self.scale = scale
     }
 }
 
@@ -474,6 +484,9 @@ pub class Builder {
     pub var eulerdamp: bool
     pub var filterparent: bool
     pub var plugins: list[dict[str, any]]
+    pub var materials: dict[str, MaterialSpec]
+    pub var textures: dict[str, TextureSpec]
+    pub var mesh_materials: bool
 
     pub fn init(self, name: str = "world") {
         self.name = name
@@ -495,6 +508,9 @@ pub class Builder {
         self.eulerdamp = true
         self.filterparent = true
         self.plugins = []
+        self.materials = {}
+        self.textures = {}
+        self.mesh_materials = false
     }
 
     #: Add a body under `parent` (which must already exist) with pose relative to it; returns its index.
@@ -522,9 +538,16 @@ pub class Builder {
         return g
     }
 
-    #: Add a mesh; returns its index for `GeomSpec.mesh`.
-    pub fn add_mesh(self, name: str, vert: list[float], face: list[int], file: str = "") -> int {
-        self.meshes.push(MeshSpec(name, vert, face, file))
+    #: Add a mesh (vertices already scaled by `scale` from `file`); returns its index for `GeomSpec.mesh`.
+    pub fn add_mesh(
+        self,
+        name: str,
+        vert: list[float],
+        face: list[int],
+        file: str = "",
+        scale: list[float] = [1.0, 1.0, 1.0]
+    ) -> int {
+        self.meshes.push(MeshSpec(name, vert, face, file, scale))
         return self.meshes.len() - 1
     }
 
@@ -533,6 +556,103 @@ pub class Builder {
         let a = ActuatorSpec(name, joint)
         self.actuators.push(a)
         return a
+    }
+
+    #: Move the bodies, joints, geoms, meshes, actuators, excludes, materials and textures of `other` into this
+    #: builder with every name prefixed by `prefix`; its top-level bodies and world geoms are placed by `pos` and
+    #: `quat`, its ground planes dropped unless `planes`. Keyframes and plugins of `other` are not carried over.
+    pub fn merge(
+        self,
+        other: Builder,
+        prefix: str,
+        pos: list[float] = [0.0, 0.0, 0.0],
+        quat: list[float] = [1.0, 0.0, 0.0, 0.0],
+        planes: bool = false
+    ) -> void {
+        let r = quat_to_mat(normalize(quat))
+        let q = normalize(quat)
+        fn place(p: list[float], o: list[float]) -> (list[float], list[float]) {
+            let at = [
+                pos[0] + r[0] * p[0] + r[1] * p[1] + r[2] * p[2],
+                pos[1] + r[3] * p[0] + r[4] * p[1] + r[5] * p[2],
+                pos[2] + r[6] * p[0] + r[7] * p[1] + r[8] * p[2],
+            ]
+            let turned = [
+                q[0] * o[0] - q[1] * o[1] - q[2] * o[2] - q[3] * o[3],
+                q[0] * o[1] + q[1] * o[0] + q[2] * o[3] - q[3] * o[2],
+                q[0] * o[2] - q[1] * o[3] + q[2] * o[0] + q[3] * o[1],
+                q[0] * o[3] + q[1] * o[2] - q[2] * o[1] + q[3] * o[0],
+            ]
+            return (at, normalize(turned))
+        }
+        let nb = self.bodies.len() - 1
+        let nj = self.joints.len()
+        let nm = self.meshes.len()
+        for m in other.meshes {
+            m.name = prefix + m.name
+            self.meshes.push(m)
+        }
+        for (name, t) in other.textures.items() {
+            t.name = prefix + name
+            self.textures[prefix + name] = t
+        }
+        for (name, mat) in other.materials.items() {
+            mat.name = prefix + name
+            if mat.texture != "" { mat.texture = prefix + mat.texture }
+            self.materials[prefix + name] = mat
+        }
+        for (i, b) in other.bodies.enumerate() {
+            if i == 0 { continue }
+            b.name = prefix + b.name
+            if b.parent == 0 {
+                let (p, o) = place(b.pos, b.quat)
+                b.pos = p
+                b.quat = o
+            } else {
+                b.parent += nb
+            }
+            b.joints = []
+            b.geoms = []
+            self.bodies.push(b)
+        }
+        for j in other.joints {
+            j.name = prefix + j.name
+            j.body += nb
+            self.joints.push(j)
+            self.bodies[j.body].joints.push(self.joints.len() - 1)
+        }
+        for g in other.geoms {
+            if g.body == 0 {
+                if g.kind == GEOM_PLANE and not planes { continue }
+                let (p, o) = place(g.pos, g.quat)
+                g.pos = p
+                g.quat = o
+            } else {
+                g.body += nb
+            }
+            g.name = prefix + g.name
+            if g.mesh >= 0 { g.mesh += nm }
+            if g.material != "" { g.material = prefix + g.material }
+            self.geoms.push(g)
+            self.bodies[g.body].geoms.push(self.geoms.len() - 1)
+        }
+        for a in other.actuators {
+            a.name = prefix + a.name
+            a.joint += nj
+            self.actuators.push(a)
+        }
+        for (b1, b2) in other.excludes {
+            self.excludes.push((if b1 == 0 {
+                0
+            } else {
+                b1 + nb
+            }, if b2 == 0 {
+                0
+            } else {
+                b2 + nb
+            }))
+        }
+        if other.mesh_materials { self.mesh_materials = true }
     }
 
     #: Exclude contacts between two bodies.
@@ -642,6 +762,10 @@ pub class Model {
     pub var actuator_names: list[str]
     pub var mesh_names: list[str]
     pub var mesh_files: list[str]
+    pub var mesh_scales: list[list[float]]
+    pub var materials: dict[str, MaterialSpec]
+    pub var textures: dict[str, TextureSpec]
+    pub var mesh_materials: bool
     pub var geom_materials: list[str]
     pub var body_parent: list[int]
     pub var body_rootid: list[int]
@@ -743,7 +867,11 @@ pub class Model {
         self.actuator_names = b.actuators.map(|x| x.name)
         self.mesh_names = b.meshes.map(|x| x.name)
         self.mesh_files = b.meshes.map(|x| x.file)
+        self.mesh_scales = b.meshes.map(|x| x.scale)
         self.geom_materials = b.geoms.map(|x| x.material)
+        self.materials = b.materials
+        self.textures = b.textures
+        self.mesh_materials = b.mesh_materials
         self.plugins = b.plugins
         self._bodies(b)
         self._joints(b)

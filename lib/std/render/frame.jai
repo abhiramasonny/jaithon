@@ -9,6 +9,107 @@ from std.render.scene import Scene
 from std.render.video import VideoWriter
 import std.time.precise as precise
 
+#: `Renderer` modes: the sensor-grade forward renderer (MSAA, gradient sky, ACES), the photoreal hybrid
+#: raster pipeline, and the progressive path tracer.
+pub const BASIC: int = 0
+#: See `BASIC`.
+pub const RASTER: int = 1
+#: See `BASIC`.
+pub const PATHTRACE: int = 2
+
+#: Display transforms for `RenderSettings.tonemap`.
+pub const TONEMAP_ACES: int = 0
+#: See `TONEMAP_ACES`.
+pub const TONEMAP_AGX: int = 1
+#: See `TONEMAP_ACES`.
+pub const TONEMAP_AGX_PUNCHY: int = 2
+
+#: Quality switches of the photoreal modes. `accumulate` turns temporal AA and motion blur off and
+#: averages every frame since `Renderer.reset` instead (offline stills and shutter-blurred video).
+pub class RenderSettings {
+    pub var taa: bool
+    pub var bloom: bool
+    pub var bloom_strength: float
+    pub var motion_blur: bool
+    pub var motion_blur_scale: float
+    pub var ao: bool
+    pub var ao_radius: float
+    pub var ao_strength: float
+    pub var rt_shadows: bool
+    pub var rt_reflections: bool
+    pub var auto_exposure: bool
+    pub var exposure_compensation: float
+    pub var tonemap: int
+    pub var vignette: float
+    pub var grain: float
+    pub var sharpen: float
+    pub var accumulate: bool
+    pub var denoise: bool
+    pub var max_bounces: int
+    pub var samples_per_frame: int
+    pub var clamp_radiance: float
+    pub var aperture: float
+    pub var focus_distance: float
+
+    #: Every effect on: the real-time photoreal look.
+    pub fn init(self) {
+        self.taa = true
+        self.bloom = true
+        self.bloom_strength = 0.035
+        self.motion_blur = true
+        self.motion_blur_scale = 0.5
+        self.ao = true
+        self.ao_radius = 0.6
+        self.ao_strength = 1.0
+        self.rt_shadows = true
+        self.rt_reflections = true
+        self.auto_exposure = false
+        self.exposure_compensation = 0.0
+        self.tonemap = TONEMAP_AGX_PUNCHY
+        self.vignette = 0.15
+        self.grain = 0.0
+        self.sharpen = 0.15
+        self.accumulate = false
+        self.denoise = true
+        self.max_bounces = 6
+        self.samples_per_frame = 1
+        self.clamp_radiance = 20.0
+        self.aperture = 0.0
+        self.focus_distance = 5.0
+    }
+
+    #: The 24 floats the render primitives take, for `mode`.
+    pub fn record(self, mode: int) -> list[float] {
+        let b = |x| if x { 1.0 } else { 0.0 }
+        return [
+            float(mode),
+            b(self.taa),
+            b(self.bloom),
+            b(self.motion_blur),
+            b(self.ao),
+            b(self.rt_shadows),
+            b(self.rt_reflections),
+            b(self.auto_exposure),
+            b(self.accumulate),
+            b(self.denoise),
+            float(self.max_bounces),
+            float(self.samples_per_frame),
+            float(self.tonemap),
+            self.bloom_strength,
+            self.motion_blur_scale,
+            self.ao_radius,
+            self.ao_strength,
+            self.exposure_compensation,
+            self.vignette,
+            self.grain,
+            self.clamp_radiance,
+            self.aperture,
+            self.focus_distance,
+            self.sharpen,
+        ]
+    }
+}
+
 #: Where frames go: a window's Metal layer or an offscreen sRGB texture.
 pub class Target {
     pub let handle: int
@@ -185,22 +286,79 @@ pub class FrameGraph {
     }
 }
 
-#: Draws scenes into a `Target` through a `FrameGraph`.
+#: Draws scenes into a `Target` through a `FrameGraph`, in one of the modes `BASIC`, `RASTER` (photoreal
+#: hybrid raster with ray-traced AO, shadows and reflections) or `PATHTRACE` (progressive path tracing:
+#: each `render` adds `settings.samples_per_frame` samples until the camera or scene changes).
+#:
+#: ```
+#: let r = Renderer(Target.offscreen_target(1920, 1080), mode: PATHTRACE)
+#: r.render_still(scene, camera, 256)
+#: ```
 pub class Renderer {
     pub let target: Target
     pub var graph: FrameGraph
     pub var gpu_ms: float
+    pub var mode: int
+    pub var settings: RenderSettings
 
     #: A renderer for `target` with the standard graph.
-    pub fn init(self, target: Target) {
+    pub fn init(self, target: Target, mode: int = BASIC, settings: RenderSettings? = null) {
         self.target = target
         self.graph = FrameGraph.standard()
         self.gpu_ms = 0.0
+        self.mode = mode
+        self.settings = settings ?? RenderSettings()
+    }
+
+    #: Restart accumulation (path tracing, or raster with `settings.accumulate`).
+    pub fn reset(self) -> void { __prim__.render_target_reset(self.target.handle) }
+
+    #: Frames or samples accumulated since the last reset.
+    pub fn samples(self) -> int { return __prim__.render_target_samples(self.target.handle) }
+
+    #: Render a converged still of `scene`: `samples` path-traced samples per pixel, or in `RASTER` mode
+    #: that many jittered frames averaged (supersampled anti-aliasing, soft shadow and AO noise averaged).
+    pub fn render_still(self, scene: Scene, camera: Camera, samples: int = 64) -> void {
+        let keep = self.settings.accumulate
+        self.settings.accumulate = true
+        try {
+            self.reset()
+            let per = max(1, self.settings.samples_per_frame)
+            let frames = if self.mode == PATHTRACE { max(1, (samples + per - 1) // per) } else { max(1, samples) }
+            for i in 0..frames { self.render(scene, camera, wait: i == frames - 1 or i % 8 == 7) }
+        } finally {
+            self.settings.accumulate = keep
+        }
+    }
+
+    #: Render the frame at time `t` with a shutter open for `shutter` seconds: `samples` sub-frames, each
+    #: posed by `camera_at(time)` (which may also move nodes), averaged into true motion blur.
+    pub fn render_motion(
+        self,
+        scene: Scene,
+        camera_at: fn(float) -> Camera,
+        t: float,
+        shutter: float,
+        samples: int = 8
+    ) -> void {
+        let keep = self.settings.accumulate
+        self.settings.accumulate = true
+        try {
+            self.reset()
+            let n = max(1, samples)
+            for k in 0..n {
+                let tk = t + shutter * (k + 0.5) / n
+                self.render(scene, camera_at(tk), wait: k == n - 1)
+            }
+        } finally {
+            self.settings.accumulate = keep
+        }
     }
 
     #: Draw one frame of `scene` from `camera`; `wait` blocks until the GPU finishes it. Returns
     #: false when the window had no drawable (minimized).
     pub fn render(self, scene: Scene, camera: Camera, wait: bool = false) -> bool {
+        __prim__.render_target_settings(self.target.handle, self.settings.record(self.mode))
         if not __prim__.render_frame_begin(self.target.handle) { return false }
         try {
             self.graph.execute(Frame(self.target, scene, camera))
@@ -212,7 +370,9 @@ pub class Renderer {
 }
 
 #: Render `frames` frames of `scene` offscreen into a video at `path`. `camera_at(t)` gives the camera
-#: for time `t` in seconds (it may also move nodes of `scene`). Returns the frame count.
+#: for time `t` in seconds (it may also move nodes of `scene`). With `motion_samples` above 1 each frame
+#: averages that many sub-frames over `shutter` of the frame interval (true motion blur; spinning rotors).
+#: Returns the frame count.
 #:
 #: ```
 #: record_scene(scene, |t| orbit_around(t), "demo.mp4", frames: 120, width: 1280, height: 720)
@@ -227,16 +387,24 @@ pub fn record_scene(
     fps: float = 30.0,
     codec: str = "hevc",
     quality: float = 0.7,
-    samples: int = 4
+    samples: int = 4,
+    mode: int = BASIC,
+    settings: RenderSettings? = null,
+    motion_samples: int = 1,
+    shutter: float = 0.5
 ) -> int {
     let target = Target.offscreen_target(width, height, samples)
     defer { target.free() }
-    let renderer = Renderer(target)
+    let renderer = Renderer(target, mode, settings)
     let video = VideoWriter(path, width, height, fps, codec, quality)
     try {
         for i in 0..frames {
             let t = i / fps
-            renderer.render(scene, camera_at(t))
+            if motion_samples > 1 or (mode == PATHTRACE) {
+                renderer.render_motion(scene, camera_at, t, shutter / fps, max(1, motion_samples))
+            } else {
+                renderer.render(scene, camera_at(t))
+            }
             video.write(target)
         }
     } finally {

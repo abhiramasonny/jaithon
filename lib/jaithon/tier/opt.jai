@@ -398,36 +398,46 @@ pub fn simplify_cfg(f: Func) -> bool {
     while changed {
         changed = false
         f.compute_rpo()
+        var fwd: list[int] = [-1] * f.vals.len()
+        var merged = false
         for b in f.blocks {
-            if b.dead or b.kind != K_JMP { continue }
-            let s = b.succ[0]
-            if s == b.id or s == 0 { continue }
-            let t = f.blocks[s]
-            if t.preds.len() != 1 { continue }
-            var fwd: list[int] = [-1] * f.vals.len()
-            for (k, p) in t.params.enumerate() { fwd[p] = b.succ_args[0][k] }
-            for i in t.insts {
-                b.insts.push(i)
-                f.vals[i].block = b.id
+            while not b.dead and b.kind == K_JMP {
+                let s = b.succ[0]
+                if s == b.id or s == 0 { break }
+                let t = f.blocks[s]
+                if t.preds.len() != 1 { break }
+                for (k, p) in t.params.enumerate() { fwd[p] = b.succ_args[0][k] }
+                for i in t.insts {
+                    b.insts.push(i)
+                    f.vals[i].block = b.id
+                }
+                b.kind = t.kind
+                b.cond = t.cond
+                b.succ = t.succ
+                b.succ_args = t.succ_args
+                b.rets = t.rets
+                b.hint = t.hint
+                for n in b.succ {
+                    let nb = f.blocks[n]
+                    for (k, q) in nb.preds.enumerate() {
+                        if q == t.id { nb.preds[k] = b.id }
+                    }
+                }
+                t.dead = true
+                t.insts = []
+                t.params = []
+                t.succ = []
+                t.succ_args = []
+                t.preds = []
+                merged = true
             }
-            b.kind = t.kind
-            b.cond = t.cond
-            b.succ = t.succ
-            b.succ_args = t.succ_args
-            b.rets = t.rets
-            b.hint = t.hint
-            t.dead = true
-            t.insts = []
-            t.params = []
-            t.succ = []
-            t.succ_args = []
-            t.preds = []
-            if t.params.len() >= 0 { f.apply_fwd(fwd) }
+        }
+        if merged {
+            f.apply_fwd(fwd)
             changed = true
             any = true
-            break
+            continue
         }
-        if changed { continue }
         for b in f.blocks {
             if b.dead { continue }
             for (k, s) in b.succ.enumerate() {
