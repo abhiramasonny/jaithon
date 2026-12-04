@@ -22,7 +22,7 @@ fn main() {
     let bridge = Bridge(sim, INSTANCE)
     let proc = launch(out, INSTANCE)
     if not bridge.accept(60.0) {
-        px4.stop(proc, "jaizebo")
+        px4.stop(proc, "jaizebo", out)
         os.exit(1)
     }
     print(f"PX4 instance {INSTANCE} up; onboard link sends to UDP 127.0.0.1:{14540 + INSTANCE}")
@@ -34,6 +34,6 @@ fn main() {
         let ahead = (sim.time_us - s0) * 1000 - (monotonic_ns() - t0)
         if ahead > 1000000 { let _late = sleep_until_ns(monotonic_ns() + ahead) }
     }
-    px4.stop(proc, "jaizebo")
+    px4.stop(proc, "jaizebo", out)
     bridge.close()
 }
