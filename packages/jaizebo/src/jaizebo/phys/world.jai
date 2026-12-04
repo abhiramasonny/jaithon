@@ -2,7 +2,7 @@
 #: kinematics, collision, constraint rows, smooth dynamics (ABA when nothing is in contact, CRBA and LDL otherwise), Newton and the integrator.
 import std.math as math
 from .multibody import Model, Builder
-from .multibody import EQ_CONNECT, EQ_WELD, EQ_FLOATS
+from .multibody import EQ_CONNECT, EQ_WELD, EQ_FLOATS, TEN_FLOATS
 import .kernels as k
 from .collide import Collider
 
@@ -81,6 +81,11 @@ pub class World {
     pub var mv: list[float]
     pub var hc: list[float]
     pub var rk: list[float]
+    pub var site_xpos: list[float]
+    pub var site_xmat: list[float]
+    pub var site_xquat: list[float]
+    #: Tendon lengths, velocities and Jacobian rows (see `kernels.tendon_kin`).
+    pub var ten_state: list[float]
     pub var efc_quad: list[float]
     pub var hfirst: list[int]
     pub var solver_iters: int
@@ -126,6 +131,10 @@ pub class World {
         self.Dinv = [0.0] * max(1, nv)
         self.zero_nv = [0.0] * max(1, nv)
         self.extra = [0.0] * max(1, nv)
+        self.site_xpos = [0.0] * (3 * model.nsite)
+        self.site_xmat = [0.0] * (9 * model.nsite)
+        self.site_xquat = [0.0] * (4 * model.nsite)
+        self.ten_state = [0.0] * (model.ntendon * (2 + nv))
         self.qfrc_bias = [0.0] * max(1, nv)
         self.qfrc_passive = [0.0] * max(1, nv)
         self.qfrc_actuator = [0.0] * max(1, nv)
@@ -323,24 +332,27 @@ pub class World {
         let nv = m.nv
         let nt = m.ntendon
         for t in 0..nt {
-            let w0 = m.ten_int[2 * t]
-            let n = m.ten_int[2 * t + 1]
+            let o = TEN_FLOATS * t
+            m.ten_float[o] = self.ten_state[t]
+            if m.ten_float[o + 9] == -1.0 and m.ten_float[o + 10] == -1.0 {
+                m.ten_float[o + 9] = self.ten_state[t]
+                m.ten_float[o + 10] = self.ten_state[t]
+            }
+            let jr = 2 * nt + t * nv
             var s = 0.0
-            for a in w0..w0 + n {
-                for c in w0..w0 + n {
-                    let da = m.jnt_dofadr[m.ten_int[a]]
-                    let dc = m.jnt_dofadr[m.ten_int[c]]
-                    s += m.ten_float[a] * minv[da * nv + dc] * m.ten_float[c]
+            for a in 0..nv {
+                for c in 0..nv {
+                    s += self.ten_state[jr + a] * minv[a * nv + c] * self.ten_state[jr + c]
                 }
             }
-            m.ten_float[2 * t + 1] = s
+            m.ten_float[o + 1] = s
         }
         for e in 0..m.neq {
-            let kind = m.eq_int[4 * e]
-            if kind != EQ_CONNECT and kind != EQ_WELD { continue }
+            let kind = m.eq_int[5 * e]
+            if kind != EQ_CONNECT and kind != EQ_WELD or m.eq_int[5 * e + 4] == 1 { continue }
             let o = EQ_FLOATS * e
-            let b1 = m.eq_int[4 * e + 1]
-            let b2 = m.eq_int[4 * e + 2]
+            let b1 = m.eq_int[5 * e + 1]
+            let b2 = m.eq_int[5 * e + 2]
             let (src, dst) = if kind == EQ_CONNECT { (b1, b2) } else { (b2, b1) }
             if kind == EQ_WELD and not m.eq_relpose_auto[e] { continue }
             let ms = self.xmat[9 * src:9 * src + 9]
@@ -446,6 +458,37 @@ pub class World {
             self.cinert,
             self.cdof
         )
+        k.site_frames(
+            m.nsite,
+            m.site_bodyid,
+            m.site_pos,
+            m.site_quat,
+            self.xpos,
+            self.xmat,
+            self.xquat,
+            self.site_xpos,
+            self.site_xmat,
+            self.site_xquat
+        )
+        if m.ntendon > 0 {
+            k.tendon_kin(
+                m.nv,
+                m.ten_int,
+                m.ten_float,
+                m.jnt_qposadr,
+                m.jnt_dofadr,
+                m.site_bodyid,
+                self.site_xpos,
+                self.qpos,
+                self.qvel,
+                m.body_rootid,
+                m.body_lastdof,
+                m.dof_parentid,
+                self.subtree_com,
+                self.cdof,
+                self.ten_state
+            )
+        }
         k.geom_frames(
             m.ngeom,
             m.geom_bodyid,
@@ -516,7 +559,11 @@ pub class World {
                 m.eq_int,
                 m.eq_float,
                 m.ten_int,
-                m.ten_float
+                m.ten_float,
+                self.ten_state,
+                m.site_bodyid,
+                self.site_xpos,
+                self.site_xquat
             )
             if self.nefc >= 0 { break }
             self._alloc_contacts(2 * self.con_cap)
@@ -579,6 +626,7 @@ pub class World {
             m.actuator_bias,
             m.ten_int,
             m.ten_float,
+            self.ten_state,
             self.qpos,
             self.qvel,
             self.ctrl,
@@ -614,7 +662,10 @@ pub class World {
             self.cvel,
             self.qvel,
             self.efc_aref,
-            self.hc
+            self.hc,
+            m.site_bodyid,
+            m.site_quat,
+            self.site_xpos
         )
     }
 
@@ -927,6 +978,13 @@ pub class World {
                 m.ten_int,
                 m.ten_float,
                 self.efc_quad,
+                m.site_bodyid,
+                m.site_pos,
+                m.site_quat,
+                self.site_xpos,
+                self.site_xmat,
+                self.site_xquat,
+                self.ten_state,
                 self.rk,
                 left
             )
