@@ -558,6 +558,103 @@ pub class Builder {
         return a
     }
 
+    #: Move the bodies, joints, geoms, meshes, actuators, excludes, materials and textures of `other` into this
+    #: builder with every name prefixed by `prefix`; its top-level bodies and world geoms are placed by `pos` and
+    #: `quat`, its ground planes dropped unless `planes`. Keyframes and plugins of `other` are not carried over.
+    pub fn merge(
+        self,
+        other: Builder,
+        prefix: str,
+        pos: list[float] = [0.0, 0.0, 0.0],
+        quat: list[float] = [1.0, 0.0, 0.0, 0.0],
+        planes: bool = false
+    ) -> void {
+        let r = quat_to_mat(normalize(quat))
+        let q = normalize(quat)
+        fn place(p: list[float], o: list[float]) -> (list[float], list[float]) {
+            let at = [
+                pos[0] + r[0] * p[0] + r[1] * p[1] + r[2] * p[2],
+                pos[1] + r[3] * p[0] + r[4] * p[1] + r[5] * p[2],
+                pos[2] + r[6] * p[0] + r[7] * p[1] + r[8] * p[2],
+            ]
+            let turned = [
+                q[0] * o[0] - q[1] * o[1] - q[2] * o[2] - q[3] * o[3],
+                q[0] * o[1] + q[1] * o[0] + q[2] * o[3] - q[3] * o[2],
+                q[0] * o[2] - q[1] * o[3] + q[2] * o[0] + q[3] * o[1],
+                q[0] * o[3] + q[1] * o[2] - q[2] * o[1] + q[3] * o[0],
+            ]
+            return (at, normalize(turned))
+        }
+        let nb = self.bodies.len() - 1
+        let nj = self.joints.len()
+        let nm = self.meshes.len()
+        for m in other.meshes {
+            m.name = prefix + m.name
+            self.meshes.push(m)
+        }
+        for (name, t) in other.textures.items() {
+            t.name = prefix + name
+            self.textures[prefix + name] = t
+        }
+        for (name, mat) in other.materials.items() {
+            mat.name = prefix + name
+            if mat.texture != "" { mat.texture = prefix + mat.texture }
+            self.materials[prefix + name] = mat
+        }
+        for (i, b) in other.bodies.enumerate() {
+            if i == 0 { continue }
+            b.name = prefix + b.name
+            if b.parent == 0 {
+                let (p, o) = place(b.pos, b.quat)
+                b.pos = p
+                b.quat = o
+            } else {
+                b.parent += nb
+            }
+            b.joints = []
+            b.geoms = []
+            self.bodies.push(b)
+        }
+        for j in other.joints {
+            j.name = prefix + j.name
+            j.body += nb
+            self.joints.push(j)
+            self.bodies[j.body].joints.push(self.joints.len() - 1)
+        }
+        for g in other.geoms {
+            if g.body == 0 {
+                if g.kind == GEOM_PLANE and not planes { continue }
+                let (p, o) = place(g.pos, g.quat)
+                g.pos = p
+                g.quat = o
+            } else {
+                g.body += nb
+            }
+            g.name = prefix + g.name
+            if g.mesh >= 0 { g.mesh += nm }
+            if g.material != "" { g.material = prefix + g.material }
+            self.geoms.push(g)
+            self.bodies[g.body].geoms.push(self.geoms.len() - 1)
+        }
+        for a in other.actuators {
+            a.name = prefix + a.name
+            a.joint += nj
+            self.actuators.push(a)
+        }
+        for (b1, b2) in other.excludes {
+            self.excludes.push((if b1 == 0 {
+                0
+            } else {
+                b1 + nb
+            }, if b2 == 0 {
+                0
+            } else {
+                b2 + nb
+            }))
+        }
+        if other.mesh_materials { self.mesh_materials = true }
+    }
+
     #: Exclude contacts between two bodies.
     pub fn exclude(self, b1: int, b2: int) -> void { self.excludes.push((b1, b2)) }
 
