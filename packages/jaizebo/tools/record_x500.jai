@@ -34,7 +34,7 @@ let clip_at = float(_flag("--clip", "-1"))
 let clip_len = float(_flag("--length", "4"))
 let settings = demo_settings()
 settings.motion_blur = motion <= 1
-settings.aperture = float(_flag("--aperture", "0.006"))
+settings.aperture = float(_flag("--aperture", "0.018"))
 settings.samples_per_frame = 1
 let sized = args.len() > k + 5 and not args[k + 3].starts_with("--")
 let width = if sized { int(args[k + 3]) } else { 1920 }
@@ -180,6 +180,8 @@ fn camera_at(tv: float) -> Camera {
     let first = blend(launch_cam, chase_cam, (t - t_takeoff - 5.0) / 2.5)
     let cam = blend(first, landing_cam, (t - t_land + 8.0) / 2.5)
     settings.focus_distance = (cam.pose.p - pos).length()
+    let e = env
+    if e is not null { e.update(cam.pose.p) }
     return cam
 }
 

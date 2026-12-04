@@ -4,9 +4,9 @@ import std.math as math
 import std.os as os
 from std.io import Path, read_bytes
 from std.linalg import quat, transform, vec3
-from std.render import Material, Mesh, Node, Scene, Texture, box, cone, cylinder, merged, plane, sphere, transformed
+from std.render import Material, Mesh, Node, Scene, Texture, box, cone, cylinder, merged, plane, transformed
 from std.render import EnvironmentMap, SKY_PHYSICAL, SURFACE_ASPHALT, SURFACE_CONCRETE, SURFACE_GRASS
-from std.render import Terrain, grass, procedural_material, texture_set, translation16
+from std.render import GrassField, GrassPreset, Terrain, procedural_material, rim, texture_set, translation16
 from std.render.data import MeshData, ModelData
 from .looks import TextureCache, pad_png, surface_png, terrain
 from .scene_sync import visual_model
@@ -18,6 +18,7 @@ pub class Environment {
     pub var nodes: list[Node]
     pub var assets: str
     pub var terrain: Terrain?
+    pub var grass: GrassField?
     var _cache: TextureCache
 
     #: Add a `kind` world ("airfield": asphalt apron in grass with a pad; "lab": concrete hall floor) to `scene`.
@@ -37,6 +38,7 @@ pub class Environment {
         self.assets = (assets ?? os.env("JAIZEBO_ASSETS")) ?? f"{os.home_dir()}/Developer/datasets/polyhaven"
         self._cache = TextureCache()
         self.terrain = null
+        self.grass = null
         self._sky(kind)
         if kind == "lab" {
             self._ground("concrete", 3.0, 0.0, 0.0)
@@ -50,6 +52,12 @@ pub class Environment {
             }
         }
         if pad { self.add_pad(vec3(0.0, 0.0, 0.0), 2.4) }
+    }
+
+    #: Keep the camera-following parts (the grass field) around `eye`; call once per rendered frame.
+    pub fn update(self, eye: vec3) -> void {
+        let g = self.grass
+        if g is not null { let _built = g.update(eye) }
     }
 
     fn _sky(self, kind: str) -> void {
@@ -87,11 +95,7 @@ pub class Environment {
         tint: list[float] = [1.0, 1.0, 1.0, 1.0]
     ) -> Material {
         let set = texture_set(f"{self.assets}/textures/{name}", tile)
-        let mat = if set is not null {
-            set ?? procedural_material(fallback, tile)
-        } else {
-            procedural_material(fallback, tile)
-        }
+        let mat = if set is not null { set } else { procedural_material(fallback, tile) }
         mat.base_color = tint
         return mat
     }
@@ -138,7 +142,7 @@ pub class Environment {
         if model is null { return [] }
         let half = yaw / 2.0
         let pose = transform(quat(0.0, 0.0, math.sin(half), math.cos(half)), vec3(x, y, 0.0))
-        let added = self.scene.add_model(model ?? ModelData(), pose, scale)
+        let added = self.scene.add_model(model, pose, scale)
         for n in added {
             n.set_ids(0, 0)
             self.nodes.push(n)
@@ -299,29 +303,13 @@ pub class Environment {
         cover.ground = self.terrain
         let t = self.terrain
         if t is not null {
-            var holes: list[float] = []
-            var gx = -10.5
-            while gx < 21.0 {
-                var gy = -10.5
-                while gy < 21.0 {
-                    holes.extend([gx, gy, 6.6])
-                    gy += 9.0
-                }
-                gx += 9.0
-            }
-            holes.extend([32.0, -26.0, 15.5, -30.0, 30.0, 11.5])
-            let g = grass(
-                self.scene,
-                t ?? Terrain(),
-                radius: 70.0,
-                near_radius: 25.0,
-                exclude: holes,
-                center: vec3(5.0, 5.0, 0.0),
-                patchiness: 0.6
-            )
-            g.material.base_color = BLADE_TINT
-            g.set_material(g.material)
-            self.nodes.push(g)
+            let holes = [5.0, 5.0, 18.3, 18.3, 32.0, -26.0, 15.5, 0.0, -30.0, 30.0, 11.5, 0.0]
+            let preset = GrassPreset.airfield()
+            preset.dryness = 0.12
+            let field = GrassField(self.scene, t, preset, exclude: holes)
+            for m in [field.material, field.far_material] { m.base_color = BLADE_TINT }
+            self.grass = field
+            self.nodes.push(rim(self.scene, t, vec3(5.0, 5.0, 0.0), 18.0, 18.0, 0.6))
         }
         let bark = [0.2, 0.15, 0.1]
         let trunk = transformed(cylinder(0.05, 0.5, 10), translation16(0.0, 0.0, 0.25))
@@ -331,51 +319,21 @@ pub class Environment {
         let pine_full = self.asset_model("pine_tree_01")
         let fir_full = self.asset_model("fir_tree_01")
         let pine_model: ModelData? = if pine_full is not null {
-            decimate_model(pine_full ?? ModelData(), 0.05)
+            decimate_model(pine_full, 0.05)
         } else {
             null
         }
         let fir_model: ModelData? = if fir_full is not null {
-            decimate_model(fir_full ?? ModelData(), 0.05)
+            decimate_model(fir_full, 0.05)
         } else {
             null
         }
         var real = false
         if pine_model is not null and fir_model is not null {
             real = true
-            let _a = cover.add_model(
-                pine_model ?? ModelData(),
-                14,
-                45.0,
-                110.0,
-                0.9,
-                1.3,
-                31,
-                0.0,
-                false
-            )
-            let _b = cover.add_model(
-                fir_model ?? ModelData(),
-                14,
-                45.0,
-                120.0,
-                0.9,
-                1.4,
-                33,
-                0.0,
-                false
-            )
-            let _c = cover.add_model(
-                fir_model ?? ModelData(),
-                22,
-                120.0,
-                220.0,
-                1.0,
-                1.5,
-                35,
-                0.0,
-                false
-            )
+            let _a = cover.add_model(pine_model, 14, 45.0, 110.0, 0.9, 1.3, 31, 0.0, false)
+            let _b = cover.add_model(fir_model, 14, 45.0, 120.0, 0.9, 1.4, 33, 0.0, false)
+            let _c = cover.add_model(fir_model, 22, 120.0, 220.0, 1.0, 1.5, 35, 0.0, false)
         }
         if real {
             let far_fir = decimate_model(fir_full ?? ModelData(), 0.14)

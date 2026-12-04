@@ -231,6 +231,8 @@ if sim_only { os.exit(0) }
 
 let sync = SceneSync(w, planes: false)
 let env = Environment(sync.scene, "airfield", pad: false)
+let look = demo_settings()
+look.aperture = 0.016
 let has_desk = env.add_asset("metal_office_desk", 0.3, 0.0)
 if not has_desk { print("metal_office_desk asset missing: the table is invisible") }
 let orbit = OrbitRig(vec3(0.4, 0.0, 1.0), 2.3, 0.75, 0.07, -0.9, 0.62)
@@ -257,7 +259,10 @@ fn camera_at(t: float) -> Camera {
     let close_cam = close.update(vec3(p[0], p[1], p[2] + 0.02), dtf)
     let wide = orbit.at(t, vec3(0.4, 0.0, 1.05))
     let mix = 0.5 - 0.5 * math.cos(2.0 * math.PI * t / 14.0)
-    return blend(wide, close_cam, (mix - 0.35) / 0.3)
+    let cam = blend(wide, close_cam, (mix - 0.35) / 0.3)
+    env.update(cam.pose.p)
+    look.focus_distance = (cam.pose.p - vec3(p[0], p[1], p[2])).length()
+    return cam
 }
 
 let start = monotonic_ns()
@@ -272,6 +277,6 @@ record_scene(
     codec: "h264",
     quality: 24000000.0,
     mode: RASTER,
-    settings: demo_settings()
+    settings: look
 )
 print(f"panda: {frames} frames rendered in {(monotonic_ns() - start) / 1e9:.1f} s -> {out}")

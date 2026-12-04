@@ -179,6 +179,8 @@ if sim_only { os.exit(0) }
 
 let sync = SceneSync(w, planes: false)
 let env = Environment(sync.scene, "airfield", pad: false)
+let look = demo_settings()
+look.aperture = 0.014
 let orbit = OrbitRig(vec3(0.3, 0.3, 0.3), 9.0, 2.6, 0.08, -1.6, 0.72)
 let chase = ChaseCam(1.0, 0.4, 1.6, fov_y: 0.6, rate: 2.0)
 chase.thirds = 1.0 / 3.0
@@ -206,7 +208,10 @@ fn camera_at(t: float) -> Camera {
     let yaw = 2.0 * math.atan2(s[go2 + 6], s[go2 + 3])
     let chase_cam = chase.update(pos, yaw, vel, dtf)
     let wide = orbit.at(t)
-    return blend(blend(wide, chase_cam, (t - 7.0) / 1.5), wide, (t - 12.5) / 1.5)
+    let cam = blend(blend(wide, chase_cam, (t - 7.0) / 1.5), wide, (t - 12.5) / 1.5)
+    env.update(cam.pose.p)
+    look.focus_distance = (cam.pose.p - pos).length()
+    return cam
 }
 
 let start = monotonic_ns()
@@ -221,6 +226,6 @@ record_scene(
     codec: "h264",
     quality: 24000000.0,
     mode: RASTER,
-    settings: demo_settings()
+    settings: look
 )
 print(f"lineup: {frames} frames rendered in {(monotonic_ns() - start) / 1e9:.1f} s -> {out}")
