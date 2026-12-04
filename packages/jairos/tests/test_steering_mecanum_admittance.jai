@@ -305,3 +305,49 @@ fn test_mecanum_speed_limiter_ramps_the_reference() -> void {
     assert_near(rig.command("fl/velocity"), 1.0)
     rig.close()
 }
+
+fn _adm_rig(extra: dict[str, any]) -> ControlRig {
+    let rig = ControlRig(ft_arm_urdf())
+    var params: dict[str, any] = {
+        "joints": ["joint1", "joint2"],
+        "command_interfaces": ["position"],
+        "state_interfaces": ["position", "velocity"],
+        "kinematics.base": "base_link",
+        "kinematics.tip": "tool",
+        "ft_sensor.name": "ft",
+        "ft_sensor.filter_coefficient": 1.0,
+        "admittance.mass": [1.0, 1.0, 1.0, 1.0, 1.0, 1.0],
+        "admittance.damping_ratio": [1.0, 1.0, 1.0, 1.0, 1.0, 1.0],
+        "admittance.stiffness": [100.0, 100.0, 100.0, 100.0, 100.0, 100.0],
+        "admittance.selected_axes": [true, true, false, false, false, false],
+    }
+    for (k, v) in extra.items() { params[k] = v }
+    rig.load("adm", "admittance_controller/AdmittanceController", params)
+    assert_true(rig.cm.switch_controller(["adm"], [], STRICT)[0])
+    return rig
+}
+
+fn test_admittance_gravity_compensation_and_control_frame() -> void {
+    let rig = _adm_rig(
+        {
+            "fixed_world_frame.frame.id": "base_link",
+            "gravity_compensation.frame.id": "tool",
+            "gravity_compensation.CoG.pos": [0.1, 0.0, 0.0],
+            "gravity_compensation.CoG.force": 10.0,
+        }
+    )
+    let c: any = rig.cm.controllers["adm"].controller
+    let rm = rig.cm.resource_manager
+    rm.values[rm.state_slots["ft/force.z"]] = -10.0
+    rm.values[rm.state_slots["ft/torque.y"]] = 1.0
+    rig.run(50)
+    for i in 0..6 { assert_near(c.wrench_base[i], 0.0, 1e-9) }
+    assert_near(rig.state("joint1/position"), 0.0, 1e-9)
+    rig.close()
+    let stiff = _adm_rig({"admittance.selected_axes": [true, false, false, false, false, false]})
+    let srm = stiff.cm.resource_manager
+    srm.values[srm.state_slots["ft/force.y"]] = 2.0
+    stiff.run(100)
+    assert_near(stiff.state("joint1/position"), 0.0, 1e-9)
+    stiff.close()
+}
