@@ -1,0 +1,14 @@
+<root BTCPP_format="4" main_tree_to_execute="Main" ticks="3">
+  <BehaviorTree ID="Main">
+    <Sequence>
+      <Script code="val := 5"/>
+      <SubTree ID="Add" x="{val}" out="{result}" const="7"/>
+      <CheckInt value="{result}" expected="12"/>
+    </Sequence>
+  </BehaviorTree>
+  <BehaviorTree ID="Add">
+    <Sequence>
+      <AddInts a="{x}" b="{const}" sum="{out}"/>
+    </Sequence>
+  </BehaviorTree>
+</root>

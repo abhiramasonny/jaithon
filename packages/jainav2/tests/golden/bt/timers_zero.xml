@@ -1,0 +1,8 @@
+<root BTCPP_format="4" main_tree_to_execute="Main" ticks="3">
+  <BehaviorTree ID="Main">
+    <Sequence>
+      <Sleep name="nap" msec="0"/>
+      <Timeout name="unbounded" msec="0"><Plan name="p" plan="R,S"/></Timeout>
+    </Sequence>
+  </BehaviorTree>
+</root>

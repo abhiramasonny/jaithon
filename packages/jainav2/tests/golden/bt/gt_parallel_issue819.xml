@@ -1,0 +1,27 @@
+<root BTCPP_format="4" ticks="6" exactly="true">
+  <!-- gtest_parallel.cpp Parallel.Issue819_SequenceVsReactiveSequence (Sleep replaced by a Plan) -->
+  <BehaviorTree ID="TestTree">
+    <Sequence>
+      <Parallel success_count="2" failure_count="1">
+        <Sequence>
+          <Cond name="cond1" plan="S"/>
+          <Plan plan="R,R,R,S"/>
+        </Sequence>
+        <Sequence>
+          <Cond name="cond2" plan="S"/>
+          <Plan plan="R,R,R,S"/>
+        </Sequence>
+      </Parallel>
+      <Parallel success_count="2" failure_count="1">
+        <ReactiveSequence>
+          <Cond name="rcond1" plan="S,S,F"/>
+          <Plan plan="R,R,R,S"/>
+        </ReactiveSequence>
+        <ReactiveSequence>
+          <Cond name="rcond2" plan="S"/>
+          <Plan plan="R,R,R,S"/>
+        </ReactiveSequence>
+      </Parallel>
+    </Sequence>
+  </BehaviorTree>
+</root>

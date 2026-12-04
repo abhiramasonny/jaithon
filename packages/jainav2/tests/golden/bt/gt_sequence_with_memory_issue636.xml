@@ -1,0 +1,12 @@
+<root BTCPP_format="4" main_tree_to_execute="MainTree" ticks="7">
+  <!-- gtest_sequence.cpp SequenceWithMemoryTest.Issue_636 -->
+  <BehaviorTree ID="MainTree">
+    <SequenceWithMemory>
+      <Script code=" var := 0 "/>
+      <Step name="TestA"/>
+      <ScriptCondition code="var+=1; var &gt;= 5"/>
+      <Step name="TestB"/>
+      <Step name="TestC"/>
+    </SequenceWithMemory>
+  </BehaviorTree>
+</root>

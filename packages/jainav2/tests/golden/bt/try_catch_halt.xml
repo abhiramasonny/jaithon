@@ -1,0 +1,11 @@
+<root BTCPP_format="4" main_tree_to_execute="Main" ticks="4" halt_after="2">
+  <BehaviorTree ID="Main">
+    <Sequence>
+      <TryCatch name="tc" catch_on_halt="true">
+        <Plan name="try" plan="R,R,R"/>
+        <Step name="catch" plan="S"/>
+      </TryCatch>
+      <Step name="after" plan="S"/>
+    </Sequence>
+  </BehaviorTree>
+</root>

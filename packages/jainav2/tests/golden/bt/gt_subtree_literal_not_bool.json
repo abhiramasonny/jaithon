@@ -1,0 +1,1 @@
+{"ticks":[],"blackboards":{"<root>":{},"CheckValue::1":{"value":{"t":"str","v":"1not_bool"}}},"error":"Exception in node 'CheckValue::1/ScriptCondition::2' [ScriptCondition]: Error in script [!value]\nInvalid operator for std::string"}

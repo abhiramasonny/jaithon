@@ -1,0 +1,8 @@
+<root BTCPP_format="4" ticks="2" init="flag := true">
+  <!-- gtest_skipping.cpp SkippingLogic.ReactiveSingleChild -->
+  <BehaviorTree ID="Untitled">
+    <ReactiveSequence>
+      <AlwaysSuccess _skipIf="flag"/>
+    </ReactiveSequence>
+  </BehaviorTree>
+</root>

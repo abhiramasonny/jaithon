@@ -1,0 +1,12 @@
+<root BTCPP_format="4" main_tree_to_execute="Main" ticks="3">
+  <BehaviorTree ID="Main">
+    <Fallback>
+      <Sequence>
+        <Script code="k := 3"/>
+        <ScriptCondition code="k == 3"/>
+        <ScriptCondition code="k &gt; 5"/>
+      </Sequence>
+      <ScriptCondition code="k != 3 || k &lt; 4"/>
+    </Fallback>
+  </BehaviorTree>
+</root>

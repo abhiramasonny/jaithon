@@ -1,0 +1,15 @@
+<root BTCPP_format="4" main_tree_to_execute="Main" ticks="8">
+  <BehaviorTree ID="Main">
+    <Sequence>
+      <IfThenElse name="ite3">
+        <Cond name="c1" plan="S,F"/>
+        <Plan name="then1" plan="R,S"/>
+        <Plan name="else1" plan="F"/>
+      </IfThenElse>
+      <IfThenElse name="ite2">
+        <Cond name="c2" plan="F"/>
+        <Step name="then2" plan="S"/>
+      </IfThenElse>
+    </Sequence>
+  </BehaviorTree>
+</root>

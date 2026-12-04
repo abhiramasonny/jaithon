@@ -1,0 +1,8 @@
+<root BTCPP_format="4" ticks="2" init="A := 0" halt_after="1" pre_2="A = 1">
+  <!-- gtest_preconditions.cpp PreconditionsDecorator.ChecksConditionAfterHalt -->
+  <BehaviorTree ID="MainTree">
+    <Precondition if="A==0" else="FAILURE">
+      <Hold/>
+    </Precondition>
+  </BehaviorTree>
+</root>

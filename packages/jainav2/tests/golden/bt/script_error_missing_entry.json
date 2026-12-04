@@ -1,0 +1,1 @@
+{"ticks":[],"blackboards":{"<root>":{}},"error":"Exception in node 'Script::1' [Script]: Error in script [x = 5]\nThe blackboard entry [x] doesn't exist, yet.\nIf you want to create a new one, use the operator [:=] instead of [=]"}

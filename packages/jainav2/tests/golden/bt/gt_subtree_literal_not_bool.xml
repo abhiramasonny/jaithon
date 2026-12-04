@@ -1,0 +1,9 @@
+<root BTCPP_format="4" main_tree_to_execute="MainTree" ticks="1">
+  <!-- gtest_subtree.cpp SubTree.LiteralNonBooleanPortsRejectLogicalNot -->
+  <BehaviorTree ID="MainTree">
+    <SubTree ID="CheckValue" value="1not_bool"/>
+  </BehaviorTree>
+  <BehaviorTree ID="CheckValue">
+    <ScriptCondition code="!value"/>
+  </BehaviorTree>
+</root>

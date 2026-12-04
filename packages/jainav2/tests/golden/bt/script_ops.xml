@@ -1,0 +1,13 @@
+<root BTCPP_format="4" main_tree_to_execute="Main" ticks="2">
+  <BehaviorTree ID="Main">
+    <Sequence>
+      <Script code="a := 5; b := a * 2 + 1; c := b > 10 ? 100 : 200; d := 7 / 2"/>
+      <Script code="s := 'x' .. 'y'; t := 3 .. 'z'; u := 'ab' + 'cd'; q := 'abc' == 'abc'"/>
+      <Script code="e := !(a == 5); f := (a >= 5) &amp;&amp; (b &lt;= 11); g := -a; h := ~5; i := 6 &amp; 3; j := 6 | 3; k := 6 ^ 3"/>
+      <Script code="col := GREEN; isgreen := col == GREEN; n := 0x10; r := 1.5e2; chain := 1 &lt; 2 &lt; 3; chain2 := 1 &lt; 3 &lt; 2"/>
+      <Script code="x := 3.5; x += 1; a *= 3; a -= 1; s += 'z'; w := true; v := false"/>
+      <Script code="p := 2 + 3 * 4 - 6 / 3; o := (2 + 3) * 4; m := 1 == 1.0; l := 'GREEN' == GREEN"/>
+      <ScriptCondition code="a == 14 &amp;&amp; s == 'xyz'"/>
+    </Sequence>
+  </BehaviorTree>
+</root>

@@ -1,0 +1,23 @@
+<root BTCPP_format="4" main_tree_to_execute="Main" ticks="4">
+  <BehaviorTree ID="Main">
+    <Sequence>
+      <Script code="v := 2; color := 'GREEN'"/>
+      <Switch3 name="sw" variable="{v}" case_1="1" case_2="2" case_3="3">
+        <Step name="one" plan="F"/>
+        <Plan name="two" plan="R,S"/>
+        <Step name="three" plan="F"/>
+        <Step name="default" plan="F"/>
+      </Switch3>
+      <Switch2 name="enumsw" variable="{color}" case_1="RED" case_2="GREEN">
+        <Step name="red" plan="F"/>
+        <Step name="green" plan="S"/>
+        <Step name="other" plan="F"/>
+      </Switch2>
+      <Switch2 name="fallthrough" variable="9" case_1="1" case_2="2">
+        <Step name="x1" plan="F"/>
+        <Step name="x2" plan="F"/>
+        <Step name="dflt" plan="S"/>
+      </Switch2>
+    </Sequence>
+  </BehaviorTree>
+</root>

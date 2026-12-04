@@ -1,0 +1,16 @@
+<root BTCPP_format="4" ticks="2">
+  <!-- gtest_subtree.cpp SubTree.PrivateAutoRemapping: the private key is not shared, so the last Say fails -->
+  <BehaviorTree ID="Subtree">
+    <Sequence>
+      <SetBlackboard output_key="public_value" value="hello"/>
+      <SetBlackboard output_key="_private_value" value="world"/>
+    </Sequence>
+  </BehaviorTree>
+  <BehaviorTree ID="MainTree">
+    <Sequence>
+      <SubTree ID="Subtree" _autoremap="true"/>
+      <Say message="{public_value}"/>
+      <Say message="{_private_value}"/>
+    </Sequence>
+  </BehaviorTree>
+</root>

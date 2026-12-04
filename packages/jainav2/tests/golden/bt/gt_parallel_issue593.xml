@@ -1,0 +1,12 @@
+<root BTCPP_format="4" ticks="5">
+  <!-- gtest_parallel.cpp Parallel.Issue593 (Sleep replaced by a Plan) -->
+  <BehaviorTree ID="TestTree">
+    <Sequence>
+      <Script code="test := true"/>
+      <Parallel failure_count="1" success_count="-1">
+        <Step name="TestA" _skipIf="test == true"/>
+        <Plan plan="R,R,S"/>
+      </Parallel>
+    </Sequence>
+  </BehaviorTree>
+</root>

@@ -1,0 +1,1 @@
+{"ticks":[],"blackboards":{},"error":"a port with name [colour] is found in the XML (<Step>, line 3) but not in the providedPorts() of its registered node type."}

@@ -1,0 +1,21 @@
+<root BTCPP_format="4" ticks="6" halt_after="2">
+  <!-- gtest_if_then_else.cpp ConditionSkipped and HaltBehavior, gtest_while_do_else.cpp ConditionSkipped -->
+  <BehaviorTree ID="Main">
+    <Fallback>
+      <IfThenElse>
+        <Cond plan="K"/>
+        <Step plan="S"/>
+        <Step plan="S"/>
+      </IfThenElse>
+      <WhileDoElse>
+        <Cond plan="K"/>
+        <Step plan="S"/>
+      </WhileDoElse>
+      <IfThenElse>
+        <Cond plan="S"/>
+        <Plan plan="R,R,R,S"/>
+        <Step plan="F"/>
+      </IfThenElse>
+    </Fallback>
+  </BehaviorTree>
+</root>
