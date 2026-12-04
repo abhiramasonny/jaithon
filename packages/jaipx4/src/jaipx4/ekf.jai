@@ -102,6 +102,15 @@ fn _sgn(x: f32) -> f32 {
     return 0.0
 }
 
+fn _rsqrtf(x: f32) -> f32 {
+    if x != x or x < 0.0 { return _nan() }
+    if x == 0.0 { return _inf() }
+    let dx: float = x
+    let one: float = 1.0
+    let r: f32 = one / sqrt(dx)
+    return r
+}
+
 const PI_F: f32 = 3.14159274101257324
 const HALF_PI_F: f32 = 1.57079637050628662
 const DEG2RAD_F: f32 = 0.0174532923847436905
@@ -256,8 +265,13 @@ pub const P_ARSP_THR: int = 1320
 pub const P_GRAV_NOISE: int = 1321
 pub const P_BARO_BIAS_NSD: int = 1322
 pub const P_GPS_HGT_BIAS_NSD: int = 1323
+pub const P_ASP_DELAY: int = 1324
+pub const P_TAS_GATE: int = 1325
+pub const P_EAS_NOISE: int = 1326
+pub const P_BETA_GATE: int = 1327
+pub const P_BETA_NOISE: int = 1328
 
-const F_AID: int = 1340
+const F_AID: int = 2520
 const AF: int = 18
 const AF_OBSV: int = 0
 const AF_INNOV: int = 3
@@ -273,6 +287,9 @@ const A_MAG: int = 4
 const A_FPOS: int = 5
 const A_FHGT: int = 6
 const A_GRAV: int = 7
+#: Aid source indices of airspeed and synthetic sideslip (`ekf_aid_report`).
+pub const A_ASPD: int = 8
+pub const A_BETA: int = 9
 
 const F_OP: int = 1490
 const OP_NEW: int = 0
@@ -318,8 +335,11 @@ const F_BAROS: int = 2315
 pub const F_GSF: int = 2320
 #: Input slots in `f` for `ekf_set_gps`: altitude, velocity NED, hacc, vacc, sacc, pdop, antenna position.
 pub const F_IN: int = 2470
+const F_ASPB: int = 2700
+const F_ASPS: int = 2740
+const F_WSCR: int = 2742
 #: Size of the float32 buffer `f`.
-pub const F_SIZE: int = 2520
+pub const F_SIZE: int = 2760
 
 #: Float64 buffer `d`: global position (lat, lon in radians), the local origin, buffers and the WMM tables.
 pub const D_GPOS: int = 0
@@ -329,13 +349,13 @@ const D_ERLAT: int = 8
 const D_OPREF: int = 9
 const D_GPSB: int = 11
 const D_GPSS: int = 51
-const D_AID: int = 53
+const D_AID: int = 2220
 #: Input slots in `d` for `ekf_set_gps`: latitude and longitude in degrees.
 pub const D_IN: int = 80
 #: The WMM tables (`wmm_tables()`) are copied to `d` here.
 pub const D_WMM: int = 100
 #: Size of the float64 buffer `d`.
-pub const D_SIZE: int = 2220
+pub const D_SIZE: int = 2250
 
 #: Integer buffer `n`: times (microseconds), counters, integer parameters, buffer indices.
 pub const N_TDELAYED: int = 0
@@ -394,6 +414,7 @@ pub const PN_NOAID_TOUT: int = 70
 pub const PN_RNG_CTRL: int = 71
 pub const PN_DRAG_CTRL: int = 72
 pub const PN_GNSS_YAW_WAIT: int = 73
+pub const PN_FUSE_BETA: int = 74
 const N_AID: int = 80
 const N_DS: int = 100
 const N_IMUB: int = 104
@@ -408,8 +429,10 @@ const N_OP_TNEW: int = 294
 const N_OP_TC: int = 295
 #: Input slots in `n` for `ekf_set_gps`: fix type, satellites, receiver selection count.
 pub const N_IN: int = 320
+const N_ASPB: int = 360
+const N_ASPS: int = 383
 #: Size of the integer buffer `n`.
-pub const N_SIZE: int = 360
+pub const N_SIZE: int = 390
 
 #: Flag buffer `b`: control status bits (PX4's filter_control_status_u bit numbers), their previous values,
 #: fault status bits, information event bits, then internal flags.
@@ -453,7 +476,7 @@ const B_YE_WAS_ACTIVE: int = 177
 const B_YE_RESTARTED: int = 178
 const B_BE_BARO_ACT: int = 179
 const B_BE_GPS_ACT: int = 180
-const B_AID: int = 181
+const B_AID: int = 400
 const B_DS_CLIP: int = 197
 const B_IMUB: int = 200
 const B_MAGB: int = 261
@@ -464,8 +487,12 @@ const B_OPB_FW: int = 388
 const B_OPVB_FW: int = 389
 #: Input slots in `b` for `ekf_set_gps`: spoofed, jammed, usable, speed accuracy passes the strict check.
 pub const B_IN: int = 390
+const B_ASPB: int = 420
+const B_BUF_ASPD: int = 441
+#: Set when airspeed samples are synthetic (`ekf_set_synthetic_airspeed`).
+pub const B_SYNTH_ASPD: int = 442
 #: Size of the flag buffer `b`.
-pub const B_SIZE: int = 400
+pub const B_SIZE: int = 450
 
 const CS_TILT: int = 0
 const CS_YAW: int = 1
@@ -514,8 +541,11 @@ const CS_GNSS_HGT_FAULT: int = 47
 const CS_HDG_OBS: int = 49
 const CS_RNGBCN: int = 50
 const CS_ARMED: int = 51
+const CS_IN_TRANSITION: int = 48
 const FS_BAD_MAG_X: int = 0
 const FS_BAD_MAG_DECL: int = 4
+const FS_BAD_ASPD: int = 5
+const FS_BAD_BETA: int = 6
 const FS_BAD_OF_X: int = 7
 const FS_BAD_ACC_V: int = 10
 const FS_BAD_ACC_CLIP: int = 11
@@ -2672,6 +2702,24 @@ fn _set_gps(f: list[float], d: list[float], n: list[int], b: list[bool], t: int)
     }
 }
 
+fn _set_airspeed(
+    f: list[float],
+    n: list[int],
+    b: list[bool],
+    t: int,
+    tas: f32,
+    eas2tas: f32
+) -> void {
+    if not b[B_INIT] { return }
+    _obs_alloc(f, n, b, N_ASPB, B_ASPB, B_BUF_ASPD, F_ASPB, 2, B_ASPB + 1)
+    let tt = _obs_time(f, t, _f(f, P_ASP_DELAY))
+    if _obs_accept(n, N_ASPB, tt) {
+        let i = _rb_push(n, b, N_ASPB, B_ASPB, tt)
+        f[F_ASPB + 2 * i] = tas
+        f[F_ASPB + 2 * i + 1] = eas2tas
+    }
+}
+
 fn _gps_pop(f: list[float], d: list[float], n: list[int], b: list[bool], t: int) -> bool {
     let i = _rb_pop(n, b, N_GPSB, B_GPSB, t, N_GPSS)
     if i < 0 { return false }
@@ -4600,6 +4648,232 @@ fn _control_fake_hgt(f: list[float], d: list[float], n: list[int], b: list[bool]
     }
 }
 
+fn _reset_wind_cov(f: list[float]) -> void { _uncorr2(f, 21, 1.0, 1.0) }
+
+fn _aspd_var(f: list[float]) -> f32 {
+    let s: f32 = _constrain(_f(f, P_EAS_NOISE), 0.5, 5.0) * _constrain(_f(f, F_ASPS + 1), 0.9, 10.0)
+    return _sq(s)
+}
+
+fn _stop_airspeed(f: list[float], b: list[bool]) -> void {
+    if _cs(b, CS_FUSE_ASPD) {
+        b[B_CS + CS_FUSE_ASPD] = false
+        gsf_set_true_airspeed(f, F_GSF, _nan())
+    }
+}
+
+fn _reset_wind_using_airspeed(f: list[float], n: list[int], b: list[bool]) -> void {
+    let r15: f32 = 15.0 * DEG2RAD_F
+    let sideslip_var: f32 = r15 * r15
+    let yaw: f32 = _euler_yaw(f, F_R)
+    let aspd_var: f32 = _aspd_var(f)
+    for i in 0..3 { f[F_WSCR + i] = f[F_P + NS * (3 + i) + 3 + i] }
+    sym_compute_wind_init_and_cov_from_airspeed(
+        f,
+        S_VEL,
+        yaw,
+        _f(f, F_ASPS),
+        F_WSCR,
+        _pp(f, 2, 2),
+        sideslip_var,
+        aspd_var,
+        S_WIND,
+        F_WSCR + 3
+    )
+    _uncorr2(f, 21, 0.0, 0.0)
+    f[F_P + NS * 21 + 21] = f[F_WSCR + 3]
+    f[F_P + NS * 21 + 22] = f[F_WSCR + 4]
+    f[F_P + NS * 22 + 21] = f[F_WSCR + 5]
+    f[F_P + NS * 22 + 22] = f[F_WSCR + 6]
+    _aid_reset_zero(f, n, b, A_ASPD, 1)
+}
+
+fn _reset_vel_using_airspeed(f: list[float], n: list[int]) -> void {
+    let yaw: f32 = _euler_yaw(f, F_R)
+    let tas: f32 = f[F_ASPS]
+    let vx: f32 = _f(f, S_WIND) + tas * _cosf(yaw)
+    let vy: f32 = _f(f, S_WIND + 1) + tas * _sinf(yaw)
+    _reset_hvel_to(f, n, vx, vy, _nan(), _nan())
+    _aid_set_tlf(n, A_ASPD, n[N_TDELAYED])
+}
+
+fn _update_airspeed(f: list[float], d: list[float], n: list[int], b: list[bool]) -> void {
+    let r: f32 = _aspd_var(f)
+    let tas: f32 = f[F_ASPS]
+    sym_compute_airspeed_innov_and_innov_var(f, F_ST, F_P, tas, r, FLT_EPS, F_WSCR, F_WSCR + 1)
+    let innov: f32 = f[F_WSCR]
+    let iv: f32 = f[F_WSCR + 1]
+    _aid_update1(f, d, n, b, A_ASPD, n[N_ASPS], tas, r, innov, iv, _max(_f(f, P_TAS_GATE), 1.0))
+}
+
+fn _keep_wind_gain(f: list[float]) -> void {
+    for i in 0..21 { f[F_K + i] = 0.0 }
+    f[F_K + 23] = 0.0
+}
+
+fn _fuse_airspeed(f: list[float], d: list[float], n: list[int], b: list[bool]) -> void {
+    let a = A_ASPD
+    if _aid_rejected(b, a) { return }
+    let wind_only = not _cs(b, CS_WIND_DR)
+    let iv: f32 = _aid_ivar(f, a, 0)
+    if _lt(iv, _aid_obsv(f, a, 0)) or _lt(iv, FLT_EPS) {
+        if wind_only {
+            _reset_wind_using_airspeed(f, n, b)
+        } else {
+            _initialise_covariance(f, b)
+            f[S_WIND] = 0.0
+            f[S_WIND + 1] = 0.0
+        }
+        b[B_FS + FS_BAD_ASPD] = true
+        return
+    }
+    b[B_FS + FS_BAD_ASPD] = false
+    sym_compute_airspeed_h(f, F_ST, FLT_EPS, F_H)
+    _kalman_gain(f, n, F_H, iv, F_K)
+    if wind_only { _keep_wind_gain(f) }
+    if b[B_SYNTH_ASPD] {
+        f[F_K + 21] = 0.0
+        f[F_K + 22] = 0.0
+    }
+    _measurement_update(f, d, n, b, F_K, F_H, _aid_obsv(f, a, 0), _aid_innov(f, a, 0))
+    b[B_AID + 2 * a + 1] = true
+    _aid_set_tlf(n, a, n[N_TDELAYED])
+    if not wind_only { n[N_T_HVEL_FUSE] = n[N_TDELAYED] }
+}
+
+fn _control_air_data(f: list[float], d: list[float], n: list[int], b: list[bool], ti: int) -> void {
+    let aspd_out = _is_timed_out(n, _aid_tlf(n, A_ASPD), 10000000)
+    let beta_out = _is_timed_out(n, _aid_tlf(n, A_BETA), 10000000)
+    if _cs(b, CS_FAKE_POS) or aspd_out and beta_out and n[PN_DRAG_CTRL] == 0 {
+        b[B_CS + CS_WIND] = false
+    }
+    if _cs(b, CS_WIND) and b[B_EXT_WIND] { b[B_EXT_WIND] = false }
+    if _cs(b, CS_FIXED_WING) {
+        if _cs(b, CS_IN_AIR) and not _cs(b, CS_AT_REST) {
+            if not _cs(b, CS_FUSE_ASPD) { gsf_set_true_airspeed(f, F_GSF, _f(f, P_GSF_TAS)) }
+        } else {
+            gsf_set_true_airspeed(f, F_GSF, 0.0)
+        }
+    }
+    b[B_FC_AV + FC_ASPD] = _gt(_f(f, P_ARSP_THR), 0.0)
+    if not (b[B_FC_EN + FC_ASPD] and b[B_FC_AV + FC_ASPD]) {
+        _stop_airspeed(f, b)
+        return
+    }
+    let t = n[N_IMUB + 3 + ti]
+    var popped = false
+    if b[B_BUF_ASPD] {
+        let i = _rb_pop(n, b, N_ASPB, B_ASPB, t, N_ASPS)
+        if i >= 0 {
+            f[F_ASPS] = f[F_ASPB + 2 * i]
+            f[F_ASPS + 1] = f[F_ASPB + 2 * i + 1]
+            popped = true
+        }
+    }
+    if popped {
+        _update_airspeed(f, d, n, b)
+        let tas: f32 = f[F_ASPS]
+        let cont = _cs(b, CS_IN_AIR) and
+            (_cs(b, CS_FIXED_WING) or _cs(b, CS_IN_TRANSITION)) and
+            not _cs(b, CS_FAKE_POS)
+        let significant = _gt(tas, _f(f, P_ARSP_THR))
+        let tr: f32 = _aid_tr(f, A_ASPD, 0)
+        let consistent = _gt(tr, 0.0) and _lt(tr, 1.0)
+        let start = cont and
+            significant and
+            (consistent or not _cs(b, CS_WIND) or _cs(b, CS_INERTIAL_DR))
+        if _cs(b, CS_FUSE_ASPD) {
+            if cont {
+                if significant { _fuse_airspeed(f, d, n, b) }
+                gsf_set_true_airspeed(f, F_GSF, tas)
+                if _is_timed_out(n, _aid_tlf(n, A_ASPD), 10000000) { _stop_airspeed(f, b) }
+            } else {
+                _stop_airspeed(f, b)
+            }
+        } elif start {
+            let vel_reset = b[B_HDR_EXC] or _cs(b, CS_INERTIAL_DR) and not consistent
+            let wvar: f32 = _pp(f, 21, 21) + _pp(f, 22, 22)
+            let wind_reset = (not _cs(b, CS_WIND) or _gt(wvar, 1.0)) and not b[B_EXT_WIND]
+            if vel_reset {
+                if wind_reset {
+                    _reset_wind_cov(f)
+                    f[S_WIND] = 0.0
+                    f[S_WIND + 1] = 0.0
+                }
+                _reset_vel_using_airspeed(f, n)
+            } elif wind_reset {
+                _reset_wind_using_airspeed(f, n, b)
+                _aid_set_tlf(n, A_ASPD, n[N_TDELAYED])
+            } else {
+                _fuse_airspeed(f, d, n, b)
+            }
+            if vel_reset or wind_reset or b[B_AID + 2 * A_ASPD + 1] {
+                b[B_CS + CS_WIND] = true
+                b[B_CS + CS_FUSE_ASPD] = true
+            }
+        }
+    } elif _cs(b, CS_FUSE_ASPD) and not _is_recent(n, n[N_ASPS], 1000000) {
+        _stop_airspeed(f, b)
+    }
+}
+
+fn _fuse_sideslip(f: list[float], d: list[float], n: list[int], b: list[bool]) -> bool {
+    let a = A_BETA
+    if _aid_rejected(b, a) { return false }
+    let wind_only = not _cs(b, CS_WIND_DR)
+    let iv: f32 = _aid_ivar(f, a, 0)
+    if _lt(iv, _aid_obsv(f, a, 0)) or _lt(iv, FLT_EPS) {
+        b[B_FS + FS_BAD_BETA] = true
+        if wind_only {
+            _reset_wind_cov(f)
+        } else {
+            _initialise_covariance(f, b)
+            f[S_WIND] = 0.0
+            f[S_WIND + 1] = 0.0
+        }
+        return false
+    }
+    b[B_FS + FS_BAD_BETA] = false
+    sym_compute_sideslip_h(f, F_ST, 1e-3, F_H)
+    _kalman_gain(f, n, F_H, iv, F_K)
+    if wind_only { _keep_wind_gain(f) }
+    _measurement_update(f, d, n, b, F_K, F_H, _aid_obsv(f, a, 0), _aid_innov(f, a, 0))
+    b[B_AID + 2 * a + 1] = true
+    _aid_set_tlf(n, a, n[N_TDELAYED])
+    return true
+}
+
+fn _control_beta(f: list[float], d: list[float], n: list[int], b: list[bool]) -> void {
+    let on = n[PN_FUSE_BETA] != 0 and
+        (_cs(b, CS_FIXED_WING) or _cs(b, CS_FUSE_ASPD)) and
+        _cs(b, CS_IN_AIR) and
+        not _cs(b, CS_FAKE_POS)
+    b[B_CS + CS_FUSE_BETA] = on
+    if not on or not _is_timed_out(n, _aid_tlf(n, A_BETA), 150000) { return }
+    let r: f32 = _max(_sq(_f(f, P_BETA_NOISE)), _sq(0.01))
+    sym_compute_sideslip_innov_and_innov_var(f, F_ST, F_P, r, 1e-3, F_WSCR, F_WSCR + 1)
+    let innov: f32 = f[F_WSCR]
+    let iv: f32 = f[F_WSCR + 1]
+    _aid_update1(
+        f,
+        d,
+        n,
+        b,
+        A_BETA,
+        n[N_TDELAYED],
+        0.0,
+        r,
+        innov,
+        iv,
+        _max(_f(f, P_BETA_GATE), 1.0)
+    )
+    if _fuse_sideslip(f, d, n, b) {
+        b[B_CS + CS_WIND] = true
+    } elif not b[B_EXT_WIND] and not _cs(b, CS_WIND) {
+        _reset_wind_cov(f)
+    }
+}
+
 fn _dead_reckoning(f: list[float], n: list[int], b: list[bool]) -> void {
     var idr = true
     if (_cs(b, CS_GNSS_VEL) or _cs(b, CS_EV_VEL)) and _is_recent(n, n[N_T_HVEL_FUSE], 1000000) {
@@ -4609,7 +4883,28 @@ fn _dead_reckoning(f: list[float], n: list[int], b: list[bool]) -> void {
         _is_recent(n, n[N_T_HPOS_FUSE], 1000000) {
         idr = false
     }
-    b[B_CS + CS_WIND_DR] = false
+    var expected = false
+    if _cs(b, CS_FUSE_ASPD) and
+        _is_recent(n, _aid_tlf(n, A_ASPD), 1000000) and
+        _cs(b, CS_FUSE_BETA) and
+        _is_recent(n, _aid_tlf(n, A_BETA), 1000000) {
+        b[B_CS + CS_WIND_DR] = idr
+        idr = false
+    } else {
+        b[B_CS + CS_WIND_DR] = false
+        if not _cs(b, CS_IN_AIR) and
+            _cs(b, CS_FIXED_WING) and
+            n[PN_FUSE_BETA] == 1 and
+            b[B_FC_EN + FC_ASPD] and
+            b[B_FC_AV + FC_ASPD] and
+            _is_recent(n, n[N_AID + 2 * A_ASPD], 1000000) {
+            expected = true
+        }
+    }
+    if _is_recent(n, n[N_ZVU_T], 1000000) and expected { idr = false }
+    if _cs(b, CS_VALID_FAKE_POS) and _is_recent(n, _aid_tlf(n, A_FPOS), 1000000) and expected {
+        idr = false
+    }
     if idr {
         if _is_timed_out(n, n[N_T_HOR_AID], n[PN_NOAID_TOUT]) { b[B_HDR_EXC] = true }
     } else {
@@ -4650,9 +4945,8 @@ fn _control_fusion_modes(
     b[B_FS + FS_BAD_OF_X] = false
     b[B_FS + FS_BAD_OF_X + 1] = false
     _control_gps(f, d, n, b, ti)
-    if _cs(b, CS_FAKE_POS) or n[PN_DRAG_CTRL] == 0 { b[B_CS + CS_WIND] = false }
-    if _cs(b, CS_WIND) and b[B_EXT_WIND] { b[B_EXT_WIND] = false }
-    b[B_CS + CS_FUSE_BETA] = false
+    _control_air_data(f, d, n, b, ti)
+    _control_beta(f, d, n, b)
     _control_height(f, d, n, b, ti)
     _control_gravity(f, d, n, b, ti)
     _control_terrain(f, n, b)
@@ -4822,6 +5116,49 @@ pub fn ekf_set_baro(f: list[float], d: list[float], n: list[int], b: list[bool])
 @compile
 pub fn ekf_set_gps(f: list[float], d: list[float], n: list[int], b: list[bool]) -> void {
     _set_gps(f, d, n, b, n[N_IN + 6])
+}
+
+#: Feed one airspeed sample (Ekf::setAirspeedData): time `n[N_IN + 6]`, true airspeed (m/s) in `f[F_IN + 16]` and the
+#: EAS to TAS factor in `f[F_IN + 17]`.
+@compile
+pub fn ekf_set_airspeed(f: list[float], d: list[float], n: list[int], b: list[bool]) -> void {
+    _set_airspeed(f, n, b, n[N_IN + 6], _f(f, F_IN + 16), _f(f, F_IN + 17))
+}
+
+#: Set whether the vehicle flies as a fixed wing (Ekf::set_is_fixed_wing).
+@compile
+pub fn ekf_set_fixed_wing(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    fixed_wing: bool
+) -> void {
+    b[B_CS + CS_FIXED_WING] = fixed_wing
+}
+
+#: Set whether a VTOL is in transition (Ekf::set_in_transition).
+@compile
+pub fn ekf_set_in_transition(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    in_transition: bool
+) -> void {
+    b[B_CS + CS_IN_TRANSITION] = in_transition
+}
+
+#: Mark airspeed samples as synthetic, so their fusion leaves the wind alone (Ekf::setSyntheticAirspeed).
+@compile
+pub fn ekf_set_synthetic_airspeed(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    synthetic: bool
+) -> void {
+    b[B_SYNTH_ASPD] = synthetic
 }
 
 #: Set the landed state (Ekf::set_in_air_status).
@@ -5037,8 +5374,116 @@ pub fn ekf_report(
     r[R_HDG_VAR] = _f(f, F_P + 2 * NS + 2)
 }
 
+pub const ST_HDG: int = 0
+pub const ST_VEL_XY: int = 1
+pub const ST_VEL_Z: int = 2
+pub const ST_POS_XY: int = 3
+pub const ST_HGT: int = 4
+pub const ST_GB_VAR: int = 5
+pub const ST_AB_VAR: int = 8
+pub const ST_TAS: int = 11
+pub const ST_BETA: int = 12
+pub const ST_SIZE: int = 13
+
+fn _ratio_out(tr: f32) -> f32 {
+    if _finite(tr) and tr >= 0.0 { return _sqrt(tr) }
+    return _nan()
+}
+
+fn _trf(f: list[float], a: int, i: int) -> f32 { return _fabsf(_f(f, F_AID + AF * a + AF_TRF + i)) }
+
+#: What EKF2.cpp `PublishStatus` and `PublishSensorBias` read for the commander checks, into `out` (`ST_*` slots):
+#: the innovation test ratios of `Ekf::getHeadingInnovationTestRatio`, horizontal and vertical velocity, horizontal
+#: position and vertical position (NaN without a fused source), the gyro and accel bias variances, then the airspeed
+#: and synthetic sideslip test ratios (`getAirspeedInnovationTestRatio`, NaN unless that fusion is active).
+@compile
+pub fn ekf_status_report(f: list[float], b: list[bool], out: list[float]) -> void {
+    var hdg: f32 = -1.0
+    if _cs(b, CS_MAG_HDG) or _cs(b, CS_MAG_3D) {
+        for i in 0..3 { hdg = _max(hdg, _trf(f, A_MAG, i)) }
+    }
+    out[ST_HDG] = _ratio_out(hdg)
+    var vxy: f32 = -1.0
+    var vz: f32 = -1.0
+    if _cs(b, CS_GNSS_VEL) {
+        for i in 0..2 { vxy = _max(vxy, _trf(f, A_GVEL, i)) }
+        vz = _max(vz, _trf(f, A_GVEL, 2))
+    }
+    out[ST_VEL_XY] = _ratio_out(vxy)
+    out[ST_VEL_Z] = _ratio_out(vz)
+    var pxy: f32 = -1.0
+    if _cs(b, CS_GNSS_POS) {
+        for i in 0..2 { pxy = _max(pxy, _trf(f, A_GPOS, i)) }
+    }
+    out[ST_POS_XY] = _ratio_out(pxy)
+    var hsum: f32 = 0.0
+    var hn = 0
+    if _cs(b, CS_BARO_HGT) {
+        hsum += _sqrt(_trf(f, A_BARO, 0))
+        hn += 1
+    }
+    if _cs(b, CS_GPS_HGT) {
+        hsum += _sqrt(_trf(f, A_GHGT, 0))
+        hn += 1
+    }
+    if hn > 0 {
+        let flt_min: f32 = 1.1754943508222875e-38
+        let cnt: f32 = float(hn)
+        out[ST_HGT] = _max(hsum / cnt, flt_min)
+    } else {
+        out[ST_HGT] = _nan()
+    }
+    for k in 0..3 {
+        out[ST_GB_VAR + k] = f[F_P + (9 + k) * (NS + 1)]
+        out[ST_AB_VAR + k] = f[F_P + (12 + k) * (NS + 1)]
+    }
+    out[ST_TAS] = if _cs(b, CS_FUSE_ASPD) { _sqrt(_trf(f, A_ASPD, 0)) } else { _nan() }
+    out[ST_BETA] = if _cs(b, CS_FUSE_BETA) { _sqrt(_trf(f, A_BETA, 0)) } else { _nan() }
+}
+
+#: Slots of the `ekf_aid_report` buffer: an `estimator_aid_source1d` message (timestamps in microseconds, flags 0 or 1).
+pub const AR_TS: int = 0
+pub const AR_OBS: int = 1
+pub const AR_OBS_VAR: int = 2
+pub const AR_INNOV: int = 3
+pub const AR_INNOV_F: int = 4
+pub const AR_IVAR: int = 5
+pub const AR_TR: int = 6
+pub const AR_TR_F: int = 7
+pub const AR_REJECTED: int = 8
+pub const AR_FUSED: int = 9
+pub const AR_TLF: int = 10
+pub const AR_SIZE: int = 11
+
+#: The status of one-dimensional aid source `a` (`A_ASPD`, `A_BETA`) as EKF2.cpp publishes it, into `out`.
+@compile
+pub fn ekf_aid_report(
+    f: list[float],
+    d: list[float],
+    n: list[int],
+    b: list[bool],
+    a: int,
+    out: list[float]
+) -> void {
+    let o = F_AID + AF * a
+    let ts: float = n[N_AID + 2 * a]
+    let tlf: float = n[N_AID + 2 * a + 1]
+    out[AR_TS] = ts
+    out[AR_OBS] = d[D_AID + 3 * a]
+    out[AR_OBS_VAR] = f[o + AF_OBSV]
+    out[AR_INNOV] = f[o + AF_INNOV]
+    out[AR_INNOV_F] = f[o + AF_INNOVF]
+    out[AR_IVAR] = f[o + AF_IVAR]
+    out[AR_TR] = f[o + AF_TR]
+    out[AR_TR_F] = f[o + AF_TRF]
+    out[AR_REJECTED] = _b2f(b[B_AID + 2 * a])
+    out[AR_FUSED] = _b2f(b[B_AID + 2 * a + 1])
+    out[AR_TLF] = tlf
+}
+
 #: Recorded input calls stored after the state in `d` (14 values per record from `D_SIZE`) and `n` (10 per record
-#: from `N_SIZE`): kind (1 IMU, 2 mag, 3 baro, 4 GNSS, 5 in air, 6 at rest, 7 update), time, three ints, four flags.
+#: from `N_SIZE`): kind (1 IMU, 2 mag, 3 baro, 4 GNSS, 5 in air, 6 at rest, 7 update, 8 airspeed, 9 fixed wing,
+#: 10 in transition), time, three ints, four flags.
 pub const TAPE_D: int = 14
 pub const TAPE_N: int = 10
 
@@ -5094,6 +5539,12 @@ pub fn ekf_run_tape(
             b[B_CS + CS_IN_AIR] = n[ni + 5] != 0
         } elif kind == 6 {
             b[B_CS + CS_AT_REST] = n[ni + 5] != 0
+        } elif kind == 8 {
+            _set_airspeed(f, n, b, t, _f(d, di), _f(d, di + 1))
+        } elif kind == 9 {
+            b[B_CS + CS_FIXED_WING] = n[ni + 5] != 0
+        } elif kind == 10 {
+            b[B_CS + CS_IN_TRANSITION] = n[ni + 5] != 0
         } elif kind == 7 {
             if _update(f, d, n, b) { ran += 1 }
         }
@@ -7461,4 +7912,315 @@ fn sym_compute_yaw_innov_var_and_h(
     f[o_innov_var] = innov_var_v
     for k in 0..24 { f[o_H + k] = 0.0 }
     f[o_H + 2] = 1.0
+}
+
+fn sym_compute_airspeed_h(f: list[float], state: int, epsilon: f32, o_res: int) -> void {
+    let state_4: f32 = f[state + 4]
+    let state_5: f32 = f[state + 5]
+    let state_6: f32 = f[state + 6]
+    let state_22: f32 = f[state + 22]
+    let state_23: f32 = f[state + 23]
+    let t0: f32 = -state_23 + state_5
+    let t1: f32 = -state_22 + state_4
+    let t2: f32 = _rsqrtf(_sq(t0) + _sq(t1) + epsilon + _sq(state_6))
+    let t3: f32 = t1 * t2
+    let t4: f32 = t0 * t2
+    for k in 0..24 { f[o_res + k] = 0.0 }
+    f[o_res + 3] = t3
+    f[o_res + 4] = t4
+    f[o_res + 5] = t2 * state_6
+    f[o_res + 21] = -t3
+    f[o_res + 22] = -t4
+}
+
+fn sym_compute_airspeed_innov_and_innov_var(
+    f: list[float],
+    state: int,
+    p: int,
+    airspeed: f32,
+    R: f32,
+    epsilon: f32,
+    o_innov: int,
+    o_innov_var: int
+) -> void {
+    let p_3_3: f32 = f[p + 75]
+    let p_3_4: f32 = f[p + 76]
+    let p_3_5: f32 = f[p + 77]
+    let p_3_21: f32 = f[p + 93]
+    let p_3_22: f32 = f[p + 94]
+    let p_4_3: f32 = f[p + 99]
+    let p_4_4: f32 = f[p + 100]
+    let p_4_5: f32 = f[p + 101]
+    let p_4_21: f32 = f[p + 117]
+    let p_4_22: f32 = f[p + 118]
+    let p_5_3: f32 = f[p + 123]
+    let p_5_4: f32 = f[p + 124]
+    let p_5_5: f32 = f[p + 125]
+    let p_5_21: f32 = f[p + 141]
+    let p_5_22: f32 = f[p + 142]
+    let p_21_3: f32 = f[p + 507]
+    let p_21_4: f32 = f[p + 508]
+    let p_21_5: f32 = f[p + 509]
+    let p_21_21: f32 = f[p + 525]
+    let p_21_22: f32 = f[p + 526]
+    let p_22_3: f32 = f[p + 531]
+    let p_22_4: f32 = f[p + 532]
+    let p_22_5: f32 = f[p + 533]
+    let p_22_21: f32 = f[p + 549]
+    let p_22_22: f32 = f[p + 550]
+    let state_4: f32 = f[state + 4]
+    let state_5: f32 = f[state + 5]
+    let state_6: f32 = f[state + 6]
+    let state_22: f32 = f[state + 22]
+    let state_23: f32 = f[state + 23]
+    let t0: f32 = -state_23 + state_5
+    let t1: f32 = -state_22 + state_4
+    let t2: f32 = _sqrt(_sq(t0) + _sq(t1) + epsilon + _sq(state_6))
+    let t3: f32 = _div(1.0, t2)
+    let t4: f32 = t3 * state_6
+    let t5: f32 = t1 * t3
+    let t6: f32 = t0 * t3
+    let innov_v: f32 = t2 - airspeed
+    f[o_innov] = innov_v
+    let innov_var_v: f32 = R +
+        t4 * (-p_21_5 * t5 - p_22_5 * t6 + p_3_5 * t5 + p_4_5 * t6 + p_5_5 * t4) - t5 * (-p_21_21 * t5 - p_22_21 * t6 + p_3_21 * t5 + p_4_21 * t6 + p_5_21 * t4) +
+        t5 * (-p_21_3 * t5 - p_22_3 * t6 + p_3_3 * t5 + p_4_3 * t6 + p_5_3 * t4) - t6 * (-p_21_22 * t5 - p_22_22 * t6 + p_3_22 * t5 + p_4_22 * t6 + p_5_22 * t4) +
+        t6 * (-p_21_4 * t5 - p_22_4 * t6 + p_3_4 * t5 + p_4_4 * t6 + p_5_4 * t4)
+    f[o_innov_var] = innov_var_v
+}
+
+fn sym_compute_wind_init_and_cov_from_airspeed(
+    f: list[float],
+    v_local: int,
+    heading: f32,
+    airspeed: f32,
+    v_var: int,
+    heading_var: f32,
+    sideslip_var: f32,
+    airspeed_var: f32,
+    o_wind: int,
+    o_P_wind: int
+) -> void {
+    let v_local_0: f32 = f[v_local + 0]
+    let v_local_1: f32 = f[v_local + 1]
+    let v_var_0: f32 = f[v_var + 0]
+    let v_var_1: f32 = f[v_var + 1]
+    let t0: f32 = _cosf(heading)
+    let t1: f32 = _sinf(heading)
+    let t2: f32 = _sq(t1)
+    let t3: f32 = _sq(airspeed)
+    let t4: f32 = t3 * sideslip_var
+    let t5: f32 = t3 * heading_var
+    let t6: f32 = _sq(t0)
+    let t7: f32 = t0 * t1
+    let t8: f32 = -t4 * t7 - t5 * t7 + t7 * airspeed_var
+    f[o_wind + 0] = -t0 * airspeed + v_local_0
+    f[o_wind + 1] = -t1 * airspeed + v_local_1
+    f[o_P_wind + 0] = t2 * t4 + t2 * t5 + t6 * airspeed_var + v_var_0
+    f[o_P_wind + 2] = t8
+    f[o_P_wind + 1] = t8
+    f[o_P_wind + 3] = t2 * airspeed_var + t4 * t6 + t5 * t6 + v_var_1
+}
+
+fn sym_compute_sideslip_innov_and_innov_var(
+    f: list[float],
+    state: int,
+    p: int,
+    R: f32,
+    epsilon: f32,
+    o_innov: int,
+    o_innov_var: int
+) -> void {
+    let p_0_0: f32 = f[p + 0]
+    let p_0_1: f32 = f[p + 1]
+    let p_0_2: f32 = f[p + 2]
+    let p_0_3: f32 = f[p + 3]
+    let p_0_4: f32 = f[p + 4]
+    let p_0_5: f32 = f[p + 5]
+    let p_0_21: f32 = f[p + 21]
+    let p_0_22: f32 = f[p + 22]
+    let p_1_0: f32 = f[p + 24]
+    let p_1_1: f32 = f[p + 25]
+    let p_1_2: f32 = f[p + 26]
+    let p_1_3: f32 = f[p + 27]
+    let p_1_4: f32 = f[p + 28]
+    let p_1_5: f32 = f[p + 29]
+    let p_1_21: f32 = f[p + 45]
+    let p_1_22: f32 = f[p + 46]
+    let p_2_0: f32 = f[p + 48]
+    let p_2_1: f32 = f[p + 49]
+    let p_2_2: f32 = f[p + 50]
+    let p_2_3: f32 = f[p + 51]
+    let p_2_4: f32 = f[p + 52]
+    let p_2_5: f32 = f[p + 53]
+    let p_2_21: f32 = f[p + 69]
+    let p_2_22: f32 = f[p + 70]
+    let p_3_0: f32 = f[p + 72]
+    let p_3_1: f32 = f[p + 73]
+    let p_3_2: f32 = f[p + 74]
+    let p_3_3: f32 = f[p + 75]
+    let p_3_4: f32 = f[p + 76]
+    let p_3_5: f32 = f[p + 77]
+    let p_3_21: f32 = f[p + 93]
+    let p_3_22: f32 = f[p + 94]
+    let p_4_0: f32 = f[p + 96]
+    let p_4_1: f32 = f[p + 97]
+    let p_4_2: f32 = f[p + 98]
+    let p_4_3: f32 = f[p + 99]
+    let p_4_4: f32 = f[p + 100]
+    let p_4_5: f32 = f[p + 101]
+    let p_4_21: f32 = f[p + 117]
+    let p_4_22: f32 = f[p + 118]
+    let p_5_0: f32 = f[p + 120]
+    let p_5_1: f32 = f[p + 121]
+    let p_5_2: f32 = f[p + 122]
+    let p_5_3: f32 = f[p + 123]
+    let p_5_4: f32 = f[p + 124]
+    let p_5_5: f32 = f[p + 125]
+    let p_5_21: f32 = f[p + 141]
+    let p_5_22: f32 = f[p + 142]
+    let p_21_0: f32 = f[p + 504]
+    let p_21_1: f32 = f[p + 505]
+    let p_21_2: f32 = f[p + 506]
+    let p_21_3: f32 = f[p + 507]
+    let p_21_4: f32 = f[p + 508]
+    let p_21_5: f32 = f[p + 509]
+    let p_21_21: f32 = f[p + 525]
+    let p_21_22: f32 = f[p + 526]
+    let p_22_0: f32 = f[p + 528]
+    let p_22_1: f32 = f[p + 529]
+    let p_22_2: f32 = f[p + 530]
+    let p_22_3: f32 = f[p + 531]
+    let p_22_4: f32 = f[p + 532]
+    let p_22_5: f32 = f[p + 533]
+    let p_22_21: f32 = f[p + 549]
+    let p_22_22: f32 = f[p + 550]
+    let state_0: f32 = f[state + 0]
+    let state_1: f32 = f[state + 1]
+    let state_2: f32 = f[state + 2]
+    let state_3: f32 = f[state + 3]
+    let state_4: f32 = f[state + 4]
+    let state_5: f32 = f[state + 5]
+    let state_6: f32 = f[state + 6]
+    let state_22: f32 = f[state + 22]
+    let state_23: f32 = f[state + 23]
+    let t0: f32 = 1.0 - 2.0 * _sq(state_3)
+    let t1: f32 = t0 - 2.0 * _sq(state_1)
+    let t2: f32 = -state_23 + state_5
+    let t3: f32 = 2.0 * state_3
+    let t4: f32 = t3 * state_0
+    let t5: f32 = 2.0 * state_1
+    let t6: f32 = t5 * state_2
+    let t7: f32 = -t4 + t6
+    let t8: f32 = -state_22 + state_4
+    let t9: f32 = 2.0 * state_2
+    let t10: f32 = t5 * state_0 + t9 * state_3
+    let t11: f32 = t1 * t2 + t10 * state_6 + t7 * t8
+    let t12: f32 = t0 - 2.0 * _sq(state_2)
+    let t13: f32 = t4 + t6
+    let t14: f32 = t5 * state_3 - t9 * state_0
+    let t15: f32 = t12 * t8 + t13 * t2 + t14 * state_6
+    let t16: f32 = t15 + epsilon * (_sgn(t15) + 0.5)
+    let t17: f32 = _div(1.0, t16)
+    let t18: f32 = t1 * t17
+    let t19: f32 = _sq(t16)
+    let t20: f32 = _div(t11, t19)
+    let t21: f32 = t13 * t20
+    let t22: f32 = _div(t19, _sq(t11) + t19)
+    let t23: f32 = t22 * (-t18 + t21)
+    let t24: f32 = t12 * t20
+    let t25: f32 = t17 * t7
+    let t26: f32 = t22 * (-t24 + t25)
+    let t27: f32 = t22 * (t10 * t17 - t14 * t20)
+    let t28: f32 = t3 * state_6
+    let t29: f32 = 4.0 * t8
+    let t30: f32 = 2.0 * state_0
+    let t31: f32 = t30 * state_6
+    let t32: f32 = t17 * (t28 + t5 * t8) - t20 * (t2 * t5 - t29 * state_2 - t31)
+    let t33: f32 = 0.5 * t22
+    let t34: f32 = t33 * state_1
+    let t35: f32 = t5 * state_6
+    let t36: f32 = t9 * state_6
+    let t37: f32 = t17 * (-t3 * t8 + t35) - t20 * (t2 * t3 - t36)
+    let t38: f32 = t33 * state_3
+    let t39: f32 = 4.0 * t2
+    let t40: f32 = t17 * (t31 - t39 * state_1 + t8 * t9) - t20 * (t2 * t9 + t28)
+    let t41: f32 = t33 * state_2
+    let t42: f32 = t17 * (-t30 * t8 + t36 - t39 * state_3) - t20 * (t2 * t30 - t29 * state_3 + t35)
+    let t43: f32 = t33 * state_0
+    let t44: f32 = t32 * t34 - t37 * t38 - t40 * t41 + t42 * t43
+    let t45: f32 = -t32 * t38 - t34 * t37 + t40 * t43 + t41 * t42
+    let t46: f32 = t32 * t43 - t34 * t42 - t37 * t41 + t38 * t40
+    let t47: f32 = t22 * (t24 - t25)
+    let t48: f32 = t22 * (t18 - t21)
+    let innov_v: f32 = _atan2f(t11, t16)
+    f[o_innov] = innov_v
+    let innov_var_v: f32 = R +
+        t23 * (p_0_22 * t45 + p_1_22 * t46 + p_2_22 * t44 + p_21_22 * t47 + p_22_22 * t23 + p_3_22 * t26 + p_4_22 * t48 + p_5_22 * t27) +
+        t26 * (p_0_3 * t45 + p_1_3 * t46 + p_2_3 * t44 + p_21_3 * t47 + p_22_3 * t23 + p_3_3 * t26 + p_4_3 * t48 + p_5_3 * t27) +
+        t27 * (p_0_5 * t45 + p_1_5 * t46 + p_2_5 * t44 + p_21_5 * t47 + p_22_5 * t23 + p_3_5 * t26 + p_4_5 * t48 + p_5_5 * t27) +
+        t44 * (p_0_2 * t45 + p_1_2 * t46 + p_2_2 * t44 + p_21_2 * t47 + p_22_2 * t23 + p_3_2 * t26 + p_4_2 * t48 + p_5_2 * t27) +
+        t45 * (p_0_0 * t45 + p_1_0 * t46 + p_2_0 * t44 + p_21_0 * t47 + p_22_0 * t23 + p_3_0 * t26 + p_4_0 * t48 + p_5_0 * t27) +
+        t46 * (p_0_1 * t45 + p_1_1 * t46 + p_2_1 * t44 + p_21_1 * t47 + p_22_1 * t23 + p_3_1 * t26 + p_4_1 * t48 + p_5_1 * t27) +
+        t47 * (p_0_21 * t45 + p_1_21 * t46 + p_2_21 * t44 + p_21_21 * t47 + p_22_21 * t23 + p_3_21 * t26 + p_4_21 * t48 + p_5_21 * t27) +
+        t48 * (p_0_4 * t45 + p_1_4 * t46 + p_2_4 * t44 + p_21_4 * t47 + p_22_4 * t23 + p_3_4 * t26 + p_4_4 * t48 + p_5_4 * t27)
+    f[o_innov_var] = innov_var_v
+}
+
+fn sym_compute_sideslip_h(f: list[float], state: int, epsilon: f32, o_res: int) -> void {
+    let state_0: f32 = f[state + 0]
+    let state_1: f32 = f[state + 1]
+    let state_2: f32 = f[state + 2]
+    let state_3: f32 = f[state + 3]
+    let state_4: f32 = f[state + 4]
+    let state_5: f32 = f[state + 5]
+    let state_6: f32 = f[state + 6]
+    let state_22: f32 = f[state + 22]
+    let state_23: f32 = f[state + 23]
+    let t0: f32 = -state_22 + state_4
+    let t1: f32 = 2.0 * state_1
+    let t2: f32 = 2.0 * state_6
+    let t3: f32 = t2 * state_3
+    let t4: f32 = 1.0 - 2.0 * _sq(state_3)
+    let t5: f32 = t4 - 2.0 * _sq(state_2)
+    let t6: f32 = 2.0 * state_0
+    let t7: f32 = t6 * state_3
+    let t8: f32 = 2.0 * state_2
+    let t9: f32 = t8 * state_1
+    let t10: f32 = t7 + t9
+    let t11: f32 = -state_23 + state_5
+    let t12: f32 = t1 * state_3 - t8 * state_0
+    let t13: f32 = t0 * t5 + t10 * t11 + t12 * state_6
+    let t14: f32 = t13 + epsilon * (_sgn(t13) + 0.5)
+    let t15: f32 = _div(1.0, t14)
+    let t16: f32 = t2 * state_0
+    let t17: f32 = _sq(t14)
+    let t18: f32 = t4 - 2.0 * _sq(state_1)
+    let t19: f32 = -t7 + t9
+    let t20: f32 = t6 * state_1 + t8 * state_3
+    let t21: f32 = t0 * t19 + t11 * t18 + t20 * state_6
+    let t22: f32 = _div(t21, t17)
+    let t23: f32 = _div(t17, t17 + _sq(t21))
+    let t24: f32 = 0.5 * t23
+    let t25: f32 = t24 * (t15 * (t0 * t1 + t3) - t22 * (-4.0 * t0 * state_2 + t1 * t11 - t16))
+    let t26: f32 = 2.0 * state_3
+    let t27: f32 = t2 * state_1
+    let t28: f32 = t2 * state_2
+    let t29: f32 = t24 * (t15 * (-t0 * t26 + t27) - t22 * (t11 * t26 - t28))
+    let t30: f32 = t24 * (t15 * (t0 * t8 - 4.0 * t11 * state_1 + t16) - t22 * (t11 * t8 + t3))
+    let t31: f32 = 4.0 * state_3
+    let t32: f32 = t24 * (t15 * (-t0 * t6 - t11 * t31 + t28) - t22 * (-t0 * t31 + t11 * t6 + t27))
+    let t33: f32 = t22 * t5
+    let t34: f32 = t15 * t19
+    let t35: f32 = t15 * t18
+    let t36: f32 = t10 * t22
+    for k in 0..24 { f[o_res + k] = 0.0 }
+    f[o_res + 0] = -t25 * state_3 - t29 * state_1 + t30 * state_0 + t32 * state_2
+    f[o_res + 1] = t25 * state_0 - t29 * state_2 + t30 * state_3 - t32 * state_1
+    f[o_res + 2] = t25 * state_1 - t29 * state_3 - t30 * state_2 + t32 * state_0
+    f[o_res + 3] = t23 * (-t33 + t34)
+    f[o_res + 4] = t23 * (t35 - t36)
+    f[o_res + 5] = t23 * (-t12 * t22 + t15 * t20)
+    f[o_res + 21] = t23 * (t33 - t34)
+    f[o_res + 22] = t23 * (-t35 + t36)
 }

@@ -5,6 +5,9 @@ import std.math as math
 from std.time import monotonic_ns
 from .gcs import Gcs, square_mission, qgc_plan, MAV_CMD_RTL, MAV_CMD_ARM, MAV_CMD_TAKEOFF, MAV_CMD_LAND, MAV_CMD_SET_MODE, AUTO_LOITER, OFFBOARD
 
+#: The failsafe scenarios `Scenario.failsafe` flies.
+pub let FAILSAFES: list[str] = ["dll", "geofence", "battery"]
+
 #: Runs a scenario, advancing the simulation through `pump` and recording phase times (vehicle milliseconds).
 pub class Scenario {
     pub var gcs: Gcs
@@ -128,6 +131,26 @@ pub class Scenario {
         return true
     }
 
+    #: Takeoff and hover, then MAV_CMD_INJECT_FAILURE GPS off (instance 1) until the position-loss failsafe has
+    #: landed and disarmed, then GPS back on.
+    pub fn posloss(self) -> bool {
+        let g = self.gcs
+        if not self._ready() { return false }
+        self._mark("ready")
+        if not self._takeoff() { return false }
+        self._wait(10.0)
+        if not self._command(420, [4.0, 1.0, 1.0], "gps off", 3) { return false }
+        self._mark("gps_off")
+        if not self._until(|| not g.armed, 180.0, "the failsafe landing") { return false }
+        self._mark("landed")
+        self._wait(2.0)
+        if not self._command(420, [4.0, 0.0, 1.0], "gps on", 3) { return false }
+        self._mark("gps_on")
+        self._wait(20.0)
+        self.ok = true
+        return true
+    }
+
     fn _hold_offboard(self, seconds: float, sp: fn() -> void) -> void {
         let g = self.gcs
         let until = g.time_ms + int(seconds * 1000.0)
@@ -183,6 +206,63 @@ pub class Scenario {
     pub fn prime(self, params: list[tuple[str, float, bool]]) -> bool {
         let g = self.gcs
         if not self._until(|| g.heard and g.logging, 300.0, "the autopilot") { return false }
+        return self._set_params(params)
+    }
+
+    #: Takeoff and a 10 s hover with `params` set, then the failsafe `kind` is provoked (`dll`: the ground station
+    #: goes silent; `geofence`: an offboard 2 m/s flight north through an 8 m fence; `battery`: a fast simulated
+    #: drain) and the scenario runs until the failsafe action has landed and disarmed the vehicle.
+    pub fn failsafe(self, kind: str) -> bool {
+        let g = self.gcs
+        if not self._ready() { return false }
+        let params: list[tuple[str, float, bool]] = if kind == "dll" {
+            [("NAV_DLL_ACT", 2.0, true)]
+        } elif kind == "geofence" {
+            [("GF_MAX_HOR_DIST", 8.0, false), ("GF_ACTION", 3.0, true)]
+        } else {
+            [("SIM_BAT_DRAIN", 80.0, false), ("SIM_BAT_MIN_PCT", 0.0, false)]
+        }
+        if not self._set_params(params) { return false }
+        self._mark("ready")
+        if not self._takeoff() { return false }
+        self._wait(10.0)
+        self._mark("trigger")
+        if kind == "dll" {
+            g.silent = true
+        } elif kind == "geofence" {
+            let x0 = g.position[0]
+            let y0 = g.position[1]
+            let z0 = g.position[2]
+            let yaw0 = g.attitude[2]
+            self._hold_offboard(1.0, || g.offboard_position(x0, y0, z0, yaw0))
+            if not self._command(MAV_CMD_SET_MODE, [1.0, 6.0, 0.0], "offboard", 3) { return false }
+            self._mark("offboard")
+            let until = g.time_ms + 20000
+            let next: list[int] = [0]
+            let entered: list[bool] = [false]
+            let flying = fn() -> bool {
+                if g.time_ms >= next[0] {
+                    g.offboard_velocity(2.0, 0.0, 0.0, yaw0)
+                    next[0] = g.time_ms + 50
+                }
+                if g.custom_mode == OFFBOARD {
+                    entered[0] = true
+                }
+                return entered[0] and g.custom_mode != OFFBOARD or g.time_ms >= until
+            }
+            if not self._until(flying, 25.0, "the geofence breach") { return false }
+            self._mark("breach")
+        }
+        if not self._until(|| not g.armed, 400.0, "the failsafe landing") { return false }
+        self._mark("landed")
+        g.silent = false
+        self._wait(2.0)
+        self.ok = true
+        return true
+    }
+
+    fn _set_params(self, params: list[tuple[str, float, bool]]) -> bool {
+        let g = self.gcs
         for (name, value, integer) in params {
             var done = false
             for _k in 0..10 {

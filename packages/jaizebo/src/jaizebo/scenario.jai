@@ -44,6 +44,8 @@ pub class Gcs {
     pub var track: list[list[float]]
     pub var mission_requested: int
     pub var mission_acked: int
+    #: The mission item PX4 is flying (`MISSION_CURRENT.seq`), -1 until heard.
+    pub var mission_current: int
     pub var heard: bool
     pub var logging: bool
     pub var params: dict[str, float]
@@ -82,6 +84,7 @@ pub class Gcs {
         self.mission = []
         self.mission_requested = -1
         self.mission_acked = -1
+        self.mission_current = -1
         self.heard = false
         self.logging = false
         self.params = {}
@@ -117,23 +120,24 @@ pub class Gcs {
     fn _send_item(self, seq: int) -> void {
         if seq < 0 or seq >= self.mission.len() { return }
         let it = self.mission[seq]
-        let values: list[any] = [
-            0.0,
-            ACCEPTANCE_RADIUS,
-            0.0,
-            math.NAN,
-            it[1],
-            it[2],
-            it[3],
-            seq,
-            it[0],
-            1,
-            1,
-            6,
-            0,
-            1,
-            0,
-        ]
+        let given = it.len() >= 8
+        let values: list[any] = [if given {
+            it[4]
+        } else {
+            0.0
+        }, if given {
+            it[5]
+        } else {
+            ACCEPTANCE_RADIUS
+        }, if given {
+            it[6]
+        } else {
+            0.0
+        }, if given {
+            it[7]
+        } else {
+            math.NAN
+        }, it[1], it[2], it[3], seq, it[0], 1, 1, 6, 0, 1, 0]
         self.send(mav.MISSION_ITEM_INT, values)
     }
 
@@ -197,6 +201,8 @@ pub class Gcs {
             let as_int: list[any] = __prim__.bytes_unpack("i", m.payload, 0, 0)
             let value: float = if kind == 6 { float(as_int[0]) } else { v["param_value"] }
             self.params[name] = value
+        } elif m.msgid == mav.MISSION_CURRENT {
+            self.mission_current = v["seq"]
         } elif m.msgid == mav.MISSION_ACK {
             self.mission_acked = v["type"]
             self._note(f"mission ack {self.mission_acked}")
@@ -342,7 +348,8 @@ pub class Gcs {
         let _n = self.sock.send_to(frame, self.peer_host, self.peer_port)
     }
 
-    #: Start uploading `items` (`[command, lat_e7, lon_e7, rel_alt]`); PX4 then requests each one.
+    #: Start uploading `items` (`[command, lat_e7, lon_e7, rel_alt]`, optionally followed by param1 to param4,
+    #: else 0, `ACCEPTANCE_RADIUS`, 0, NaN); PX4 then requests each one.
     pub fn upload(self, items: list[list[any]]) -> void {
         self.mission = items
         self.mission_requested = -1

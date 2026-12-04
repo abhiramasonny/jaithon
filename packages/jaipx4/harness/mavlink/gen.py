@@ -74,12 +74,12 @@ def spec(mid, name, fields):
     base = [f for f in fields if not f[3]]
     exts = [f for f in fields if f[3]]
     ordered = sorted(base, key=lambda f: -SIZES[f[0]]) + exts
-    text = name + " "
+    text = (name + " ").encode()
     for t, n, arr, _ in sorted(base, key=lambda f: -SIZES[f[0]]):
-        text += t + " " + n + " "
+        text += (t + " " + n + " ").encode()
         if arr:
-            text += chr(arr)
-    crc = x25(text.encode())
+            text += bytes([arr])
+    crc = x25(text)
     extra = (crc & 0xFF) ^ (crc >> 8)
     fmt = "".join((str(arr) if arr else "") + CODES[t] for t, _, arr, _ in ordered)
     names = [n for _, n, _, _ in ordered]

@@ -32,8 +32,14 @@ fn _inputs(t: int) -> CommanderInputs {
     g.eph = 0.5
     i.att.timestamp = t
     i.rates_time = t
-    i.ekf_tilt_align = true
-    i.ekf_yaw_align = true
+    let h = i.health
+    h.accel_device_id = 1310988
+    h.gyro_device_id = 1310988
+    h.mag_device_id = 197388
+    h.baro_device_id = 6620172
+    h.est_mag_id = 197388
+    h.cs_yaw_align = true
+    h.cs_gnss_pos = true
     i.land.timestamp = 1
     i.land.landed = true
     i.mission.valid = true
@@ -41,7 +47,14 @@ fn _inputs(t: int) -> CommanderInputs {
     return i
 }
 
-fn _run(c: Commander, i: CommanderInputs, t0: int, t1: int, cmds: list[VehicleCommand]) -> int {
+fn _run(
+    c: Commander,
+    i: CommanderInputs,
+    t0: int,
+    t1: int,
+    cmds: list[VehicleCommand],
+    heartbeat: bool = true
+) -> int {
     var t = t0
     var first = true
     while t < t1 {
@@ -49,6 +62,13 @@ fn _run(c: Commander, i: CommanderInputs, t0: int, t1: int, cmds: list[VehicleCo
         i.gpos.timestamp = t
         i.att.timestamp = t
         i.rates_time = t
+        let h = i.health
+        h.accel_timestamp = t
+        h.gyro_timestamp = t
+        h.mag_timestamp = t
+        h.baro_timestamp = t
+        h.est_time = t
+        if heartbeat { i.gcs_heartbeat_time = t }
         let _p = c.run(t, i, if first { cmds } else { [] })
         first = false
         t += 10000
@@ -93,17 +113,22 @@ fn test_control_modes() -> void {
 fn test_arming_needs_an_aligned_estimator_and_valid_position() -> void {
     let c = Commander(ParamStore())
     let i = _inputs(1000000)
-    i.ekf_yaw_align = false
+    i.health.cs_yaw_align = false
     let t = _run(c, i, 1000000, 3000000, [_cmd(400, [1.0])])
     assert_false(c.armed())
     let acks = c.take_acks()
     assert_eq(acks[0].result, RESULT_TEMPORARILY_REJECTED)
     var denied = false
+    var reason = false
     for (sev, text) in c.take_messages() {
-        if text.starts_with("Arming denied") { denied = true }
+        if text == "Arming denied: Resolve system health failures first\t" { denied = true }
+        if text == "Preflight Fail: no heading reference" { reason = true }
     }
     assert_true(denied)
-    i.ekf_yaw_align = true
+    assert_true(reason)
+    assert_eq(c.arming_failures(NAV_AUTO_LOITER), ["No heading reference"])
+    assert_false(c.status.pre_flight_checks_pass)
+    i.health.cs_yaw_align = true
     let t2 = _run(c, i, t, t + 2000000, [_cmd(400, [1.0])])
     assert_true(c.armed())
     assert_eq(c.take_acks()[0].result, RESULT_ACCEPTED)
@@ -164,9 +189,9 @@ fn test_gcs_loss_is_detected_after_com_dl_loss_t() -> void {
     let c = Commander(ParamStore())
     let i = _inputs(1000000)
     i.gcs_heartbeat_time = 1000000
-    let t = _run(c, i, 1000000, 10900000, [])
+    let t = _run(c, i, 1000000, 10900000, [], false)
     assert_false(c.status.gcs_connection_lost)
-    let _t2 = _run(c, i, t, t + 300000, [])
+    let _t2 = _run(c, i, t, t + 300000, [], false)
     assert_true(c.status.gcs_connection_lost)
     assert_eq(c.status.gcs_connection_lost_counter, 1)
 }
@@ -191,4 +216,75 @@ fn test_unknown_commands_get_unsupported_and_others_are_left_alone() -> void {
     assert_eq(acks.len(), 1)
     assert_eq(acks[0].command, 31337)
     assert_eq(acks[0].result, 3)
+}
+
+fn test_ulog_height_innovation_dip_refuses_arming_once() -> void {
+    let samples: list[tuple[int, float]] = [
+        (10512000, 0.003),
+        (10560000, 1.001),
+        (10608000, 0.955),
+        (10672000, 0.91),
+        (10712000, 0.868),
+        (10760000, 0.827),
+        (10808000, 0.789),
+        (10872000, 0.752),
+        (10912000, 0.717),
+        (10960000, 0.684),
+        (11008000, 0.652),
+        (11072000, 0.622),
+        (11112000, 0.593),
+        (11160000, 0.566),
+        (11208000, 0.54),
+        (11272000, 0.515),
+        (11312000, 0.491),
+        (11360000, 0.468),
+    ]
+    let c = Commander(ParamStore())
+    let i = _inputs(1000000)
+    i.health.ratio_hgt = 0.003
+    var t = _run(c, i, 1000000, 10500000, [])
+    let _m = c.take_messages()
+    assert_true(c.status.pre_flight_checks_pass)
+    var failed_at = 0
+    var passed_at = 0
+    while t < 12000000 {
+        for (ts, ratio) in samples {
+            if ts <= t { i.health.ratio_hgt = ratio }
+        }
+        let was = c.status.pre_flight_checks_pass
+        t = _run(c, i, t, t + 10000, [])
+        if was and not c.status.pre_flight_checks_pass { failed_at = t }
+        if not was and c.status.pre_flight_checks_pass { passed_at = t }
+    }
+    assert_true(failed_at > 10560000 and failed_at <= 10670000)
+    assert_true(passed_at > 11312000 and passed_at <= 11420000)
+    var said = 0
+    for (sev, text) in c.take_messages() {
+        if text == "Preflight Fail: height estimate not stable" { said += 1 }
+    }
+    assert_eq(said, 1)
+}
+
+fn test_offboard_needs_a_signal_to_arm_and_switch() -> void {
+    let c = Commander(ParamStore())
+    let i = _inputs(1000000)
+    var t = _run(c, i, 1000000, 3000000, [_cmd(176, [1.0, 6.0, 0.0])])
+    assert_eq(c.status.nav_state, NAV_OFFBOARD)
+    assert_true(c.flags.offboard_control_signal_lost)
+    assert_eq(c.arming_failures(NAV_OFFBOARD), ["No offboard signal"])
+    t = _run(c, i, t, t + 100000, [_cmd(400, [1.0])])
+    assert_false(c.armed())
+    i.offboard = [true, false, false, false, false]
+    i.offboard_time = t
+    t = _run(c, i, t, t + 100000, [])
+    assert_false(c.flags.offboard_control_signal_lost)
+    assert_true(c.checks.report.can_run_in(NAV_OFFBOARD))
+    t = _run(c, i, t, t + 100000, [_cmd(400, [1.0])])
+    assert_true(c.armed())
+    t = _run(c, i, t, t + 1200000, [])
+    assert_true(c.flags.offboard_control_signal_lost)
+    assert_false(c.checks.report.can_run_in(NAV_OFFBOARD))
+    let _a = c.take_acks()
+    t = _run(c, i, t, t + 100000, [_cmd(401, [])])
+    assert_eq(c.take_acks().pop().result, RESULT_ACCEPTED)
 }

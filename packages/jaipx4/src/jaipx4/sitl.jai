@@ -7,13 +7,26 @@ from std.time import monotonic_ns, sleep_until_ns
 from jaizebo.sim import Sim
 import jaizebo.mavlink as zmav
 import jaizebo.sensors as zsensors
+import .hil_frames as hil
 import .mavlink as mav
 from .mavlink import Message
 from .mavlink_link import MavlinkLink, Vehicle, MODE_NORMAL, MODE_ONBOARD, FIRMWARE_VERSION
 from .paramstore import ParamStore
 from .stack import FlightStack
 from .flightlog import FlightLog
+from .metadata import install
+from std.datetime import datetime
 from .commander import custom_mode
+#: The parts of `Sitl.step` that `profile` times.
+pub let PROFILE_PARTS: list[str] = [
+    "sensors",
+    "rate_loop",
+    "estimate_and_control",
+    "sim",
+    "mavlink",
+    "log",
+]
+
 from .topics import VehicleCommand, MissionItem, TrajectorySetpoint, NAV_AUTO_TAKEOFF, NAV_AUTO_LAND, NAV_DESCEND, NAV_AUTO_RTL
 
 fn _euler(q: list[float]) -> list[float] {
@@ -34,10 +47,13 @@ fn _nz(x: float) -> float { return if x == x { x } else { 0.0 } }
 pub class StackVehicle extends Vehicle {
     pub var stack: FlightStack
     pub var ping_seq: int
+    #: Advertise MAV_PROTOCOL_CAPABILITY_FTP (set when the links serve files).
+    pub var ftp: bool
 
     pub fn init(self, stack: FlightStack) {
         self.stack = stack
         self.ping_seq = 0
+        self.ftp = false
     }
 
     pub fn now(self) -> int { return self.stack.now }
@@ -402,12 +418,11 @@ pub class StackVehicle extends Vehicle {
             }
         }
         if name == "AUTOPILOT_VERSION" {
-            return {
-                "capabilities": 2 | 4 | 8 | 16 | 64 | 128 | 2048 | 8192 | 16384 | 32768,
-                "flight_sw_version": FIRMWARE_VERSION,
-                "middleware_sw_version": FIRMWARE_VERSION,
-                "uid": 1,
-            }
+            return {"capabilities": 2 | 4 | 8 | 16 | 64 | 128 | 2048 | 8192 | 16384 | 32768 | (if self.ftp {
+                32
+            } else {
+                0
+            }), "flight_sw_version": FIRMWARE_VERSION, "middleware_sw_version": FIRMWARE_VERSION, "uid": 1}
         }
         if name == "PROTOCOL_VERSION" {
             return {"version": 200, "min_version": 100, "max_version": 200}
@@ -428,11 +443,19 @@ pub class Sitl {
     pub var steps: int
     #: MAVLink receive every this many steps (a socket poll costs more than a step on a loaded machine).
     pub var io_every: int
+    pub var root: str
+    #: Wall nanoseconds per part of `step` (PROFILE_PARTS) when `profile` is set.
+    pub var profile: bool
+    pub var profile_ns: list[int]
     var parser: zmav.Parser
+    #: Whole frames from the simulator are decoded directly until one is not a single unsigned v2 frame.
+    var direct: bool
     var vehicle: StackVehicle
 
     #: `sim` settled on the ground, `params` for the stack, the GCS link (`gcs_local` to `gcs_remote`) and the
     #: onboard link (`onboard_local` to `onboard_remote`; 0 disables it), and the log path (empty disables logging).
+    #: With a `root` (PX4's SITL working directory) the links serve it over MAVLink FTP with component metadata and
+    #: the log protocol, and an empty log path logs to `root/fs/log/<date>/<time>.ulg` as PX4 does.
     pub fn init(
         self,
         sim: Sim,
@@ -441,7 +464,8 @@ pub class Sitl {
         gcs_remote: int = 14550,
         onboard_local: int = 14580,
         onboard_remote: int = 14540,
-        log_path: str = ""
+        log_path: str = "",
+        root: str = ""
     ) {
         self.sim = sim
         self.stack = FlightStack(params)
@@ -450,19 +474,71 @@ pub class Sitl {
         if onboard_local >= 0 and onboard_remote > 0 {
             self.links.push(MavlinkLink(self.vehicle, onboard_local, onboard_remote, MODE_ONBOARD))
         }
+        self.root = root
+        if root != "" {
+            let meta = install(root)
+            for link in self.links { link.enable_files(root, meta) }
+            self.vehicle.ftp = true
+        }
         self.parser = zmav.Parser()
+        self.direct = true
         self.log = null
         self.log_path = log_path
         self.logger_at = 5100000
         self.logging = false
         self.steps = 0
         self.io_every = 5
+        self.profile = false
+        self.profile_ns = [0] * PROFILE_PARTS.len()
+    }
+
+    fn _lap(self, part: int, t: int) -> int {
+        let u = monotonic_ns()
+        self.profile_ns[part] += u - t
+        return u
     }
 
     fn _sensors(self) -> void {
         let s = self.stack.sensors
         s.clear()
         for f in self.sim.messages(false) {
+            if self.direct {
+                let id = hil.frame_id(f)
+                if id == zmav.HIL_SENSOR {
+                    let v = hil.unpack(id, f)
+                    let k = hil.SENSOR_FIELDS
+                    s.hil_sensor(
+                        v[k[0]],
+                        [v[k[1]], v[k[2]], v[k[3]]],
+                        [v[k[4]], v[k[5]], v[k[6]]],
+                        [v[k[7]], v[k[8]], v[k[9]]],
+                        v[k[10]],
+                        v[k[11]],
+                        v[k[12]]
+                    )
+                    continue
+                } elif id == zmav.HIL_GPS {
+                    let v = hil.unpack(id, f)
+                    let k = hil.GPS_FIELDS
+                    s.hil_gps(
+                        self.sim.time_us,
+                        v[k[0]],
+                        v[k[1]],
+                        v[k[2]],
+                        v[k[3]],
+                        v[k[4]],
+                        v[k[5]],
+                        v[k[6]],
+                        v[k[7]],
+                        v[k[8]],
+                        v[k[9]]
+                    )
+                    continue
+                } elif id >= 0 {
+                    continue
+                }
+                self.direct = false
+            }
             for msg in self.parser.feed(f) {
                 let v = msg.values
                 if msg.msgid == zmav.HIL_SENSOR {
@@ -506,16 +582,29 @@ pub class Sitl {
     #: One 4 ms step: sensors, rate loop, motors, estimator and control, physics, MAVLink, log.
     pub fn step(self) -> void {
         let now = self.sim.time_us
+        let prof = self.profile
+        var t = if prof { monotonic_ns() } else { 0 }
         self._sensors()
+        if prof { t = self._lap(0, t) }
         let st = self.stack
         st.rate_loop()
+        if prof { t = self._lap(1, t) }
+        st.sensors.update_failure_config()
         self.sim.set_controls(st.motors, st.armed())
         st.estimate_and_control(now)
+        if prof { t = self._lap(2, t) }
         self.sim.step()
+        if prof { t = self._lap(3, t) }
         self.steps += 1
         if not self.logging and now >= self.logger_at {
             self.logging = true
             var text = "[logger] (logging disabled)"
+            if self.log_path == "" and self.root != "" {
+                let t = datetime.now()
+                let dir = f"{self.root}/fs/log/{t.strftime("%Y-%m-%d")}"
+                __prim__.io_mkdir(dir, true)
+                self.log_path = f"{dir}/{t.strftime("%H_%M_%S")}.ulg"
+            }
             if self.log_path != "" {
                 self.log = FlightLog(self.log_path, st, now)
                 text = f"[logger] {self.log_path}"
@@ -532,11 +621,13 @@ pub class Sitl {
             for a in acks { link.ack(a.command, a.result, a.target_system, a.target_component) }
             link.update(now)
         }
+        if prof { t = self._lap(4, t) }
         let lg = self.log
         if lg is not null {
             for (sev, text) in msgs { lg.message(sev, text, now) }
             lg.step(st, self._truth())
         }
+        if prof { t = self._lap(5, t) }
     }
 
     #: Close the links and the log.

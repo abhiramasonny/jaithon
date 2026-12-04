@@ -3,6 +3,7 @@
 import std.os as os
 from std.io import write_file
 from std.os import Process
+import .vehicles as vehicles
 
 #: Parameters set for both simulators so a scenario runs without a ground station or RC.
 #: `SDLOG_PROFILE` 147 is PX4's 131 plus the high-rate set (attitude, rate setpoints and motors at full rate).
@@ -42,20 +43,28 @@ pub fn root() -> str {
 #: The SITL build directory holding `bin/px4` and `etc`.
 pub fn build_dir() -> str { return f"{root()}/build/px4_sitl_default" }
 
-#: Environment variables that select the simulator: `jaizebo` (TCP 127.0.0.1:4560) or `gz` on `world`.
-pub fn environment(simulator: str, world: str = "default") -> dict[str, str] {
-    let env: dict[str, str] = {"PX4_SYS_AUTOSTART": "4001"}
-    for (k, v) in COMMON_PARAMS.items() { env[f"PX4_PARAM_{k}"] = v }
+#: Environment variables that select the simulator: `jaizebo` (TCP 127.0.0.1:4560) or `gz` on `world`,
+#: for the PX4 gz vehicle `vehicle` (see `vehicles.jai`).
+pub fn environment(
+    simulator: str,
+    world: str = "default",
+    vehicle: str = "x500"
+) -> dict[str, str] {
+    let v = vehicles.get(vehicle)
+    let env: dict[str, str] = {"PX4_SYS_AUTOSTART": f"{v.autostart}"}
+    for (k, val) in COMMON_PARAMS.items() { env[f"PX4_PARAM_{k}"] = val }
+    for (k, val) in v.scenario_params.items() { env[f"PX4_PARAM_{k}"] = val }
     if simulator == "gz" {
         env["PX4_SIMULATOR"] = "gz"
-        env["PX4_SIM_MODEL"] = "gz_x500"
+        env["PX4_SIM_MODEL"] = f"gz_{v.model}"
         env["PX4_GZ_WORLD"] = world
         env["HEADLESS"] = "1"
         env["GZ_IP"] = "127.0.0.1"
     } else {
         env["PX4_SIMULATOR"] = "jaizebo"
         env["PX4_SIM_HOST_ADDR"] = "127.0.0.1"
-        for (k, v) in MAVLINK_PARAMS.items() { env[f"PX4_PARAM_{k}"] = v }
+        let params = if vehicle == "x500" { MAVLINK_PARAMS } else { v.mavlink_params() }
+        for (k, val) in params.items() { env[f"PX4_PARAM_{k}"] = val }
     }
     return env
 }
@@ -72,10 +81,15 @@ pub fn command_text(workdir: str) -> str {
 #: Start PX4 for `simulator` in the empty directory `workdir`, writing its console to `workdir/px4.log`.
 #: For gz the world file is copied into `workdir/worlds` so the Gazebo server's command line names
 #: this run alone (`stop` kills by it), and `GZ_PARTITION` keeps its transport apart from other runs.
-pub fn launch(simulator: str, workdir: str, world: str = "default") -> Process {
+pub fn launch(
+    simulator: str,
+    workdir: str,
+    world: str = "default",
+    vehicle: str = "x500"
+) -> Process {
     let _made = os.run_checked(["mkdir", "-p", f"{workdir}/worlds"])
     let env = os.environ()
-    for (k, v) in environment(simulator, world).items() { env[k] = v }
+    for (k, v) in environment(simulator, world, vehicle).items() { env[k] = v }
     if simulator == "gz" {
         let worlds = f"{workdir}/worlds"
         let _copied = os.run_checked(
