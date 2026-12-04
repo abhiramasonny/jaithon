@@ -27,6 +27,7 @@ pub class CameraSensor {
     pub var spp: int
     var _target: Target?
     var _renderer: Renderer?
+    var _staging: list[array[any]]
     let _rgb: array[any]?
     let _depth: array[any]?
     let _instances: array[any]?
@@ -57,6 +58,7 @@ pub class CameraSensor {
         self.spp = spp
         self._target = null
         self._renderer = null
+        self._staging = []
         let n = intrinsics.width * intrinsics.height
         self._rgb = if rgb { array(U32, n, device: GPU) } else { null }
         self._depth = if depth { array(F32, n, device: GPU) } else { null }
@@ -171,6 +173,40 @@ pub class CameraSensor {
             for a in self.outputs() { a.sync() }
         }
         return l
+    }
+
+    #: Render with a rolling shutter: rows are read top to bottom over `readout` seconds starting at `t`, in
+    #: `bands` strips; strip `k` is rendered at its own time from `pose_at(time)`, which may also move the
+    #: scene. Every output (color, depth, segmentation) gets the same row timing.
+    pub fn render_rolling(
+        self,
+        scene: Scene,
+        pose_at: fn(float) -> transform,
+        t: float,
+        readout: float,
+        bands: int = 16
+    ) -> void {
+        let outs = self.outputs()
+        let w = self.intrinsics.width
+        let h = self.intrinsics.height
+        if self._staging.len() != outs.len() {
+            self._staging = [array(a.elem, a.len(), device: GPU) for a in outs]
+        }
+        let n = max(1, min(bands, h))
+        for k in 0..n {
+            let tk = t + readout * (k + 0.5) / n
+            let _l = self.render(scene, pose_at(tk), wait: true)
+            let r0 = k * h // n
+            let r1 = (k + 1) * h // n
+            for (i, src) in outs.enumerate() {
+                let dst = self._staging[i]
+                adopt("rows", __prim__.render_copy_bytes(src._storage(), dst._storage(), r0 * w * 4, (r1 - r0) * w * 4), [dst]).wait()
+            }
+        }
+        for (i, dst) in outs.enumerate() {
+            let src = self._staging[i]
+            adopt("rows", __prim__.render_copy_bytes(src._storage(), dst._storage(), 0, w * h * 4), [dst]).wait()
+        }
     }
 
     #: Release the photoreal render target, if one was made.
@@ -296,6 +332,110 @@ pub class Lidar {
             ps
         )
         let l = adopt("lidar", slot, outs)
+        if wait { l.wait() }
+        return l
+    }
+}
+
+#: Cameras for many independent worlds in one GPU submission (vectorized simulation and RL). World `w` of
+#: `scene` is every node whose instance array (`Scene.add_instances`) holds at least `worlds` elements, drawn
+#: with element `w`, plus every non-instanced node, seen from element `w` of `poses` (an array of `transform`
+#: or `mat44`, body to world, X forward). Outputs are world-major: pixel `(u, v)` of world `w` is at
+#: `(w * height + v) * width + u` in `rgb()` (packed sRGB RGBA8), `depth()` (meters along the optical axis,
+#: +inf for nothing) and `instances()`. Shading is sensor grade: sun, sky ambient and base color textures,
+#: without shadows. Pose and instance arrays are read in place, so physics kernels can write them directly.
+#:
+#: ```
+#: let cams = BatchCamera(Intrinsics(64, 64, 50.0, 50.0, 31.5, 31.5), 4096, depth: true)
+#: cams.render(scene, poses)
+#: ```
+pub class BatchCamera {
+    pub let intrinsics: Intrinsics
+    pub let worlds: int
+    pub var near: float
+    pub var far: float
+    pub var exposure: float
+    let _rgb: array[any]?
+    let _depth: array[any]?
+    let _instances: array[any]?
+
+    #: Cameras of `intrinsics` for `worlds` worlds producing the outputs switched on.
+    pub fn init(
+        self,
+        intrinsics: Intrinsics,
+        worlds: int,
+        rgb: bool = true,
+        depth: bool = false,
+        segmentation: bool = false,
+        near: float = 0.05,
+        far: float = 100.0,
+        exposure: float = 1.0
+    ) {
+        self.intrinsics = intrinsics
+        self.worlds = worlds
+        self.near = near
+        self.far = far
+        self.exposure = exposure
+        let n = intrinsics.width * intrinsics.height * worlds
+        self._rgb = if rgb { array(U32, n, device: GPU) } else { null }
+        self._depth = if depth { array(F32, n, device: GPU) } else { null }
+        self._instances = if segmentation { array(U32, n, device: GPU) } else { null }
+    }
+
+    #: Every world's color image, packed RGBA8.
+    pub fn rgb(self) -> array[any] {
+        let a = self._rgb
+        if a is null { throw ValueError("these cameras were made without rgb") }
+        return a
+    }
+
+    #: Every world's depth image in meters.
+    pub fn depth(self) -> array[any] {
+        let a = self._depth
+        if a is null { throw ValueError("these cameras were made without depth") }
+        return a
+    }
+
+    #: Every world's instance ids.
+    pub fn instances(self) -> array[any] {
+        let a = self._instances
+        if a is null { throw ValueError("these cameras were made without segmentation") }
+        return a
+    }
+
+    #: Render every world from its pose in `poses`. With `wait` the call returns after the GPU is done.
+    pub fn render(self, scene: Scene, poses: array[any], wait: bool = true) -> Launch {
+        let name = poses.elem.name
+        let fmt = if name == "mat44" { 1 } elif name == "transform" { 2 } else { 0 }
+        if fmt == 0 { throw TypeError("poses must be an array of transform or mat44") }
+        if poses.len() < self.worlds {
+            throw ValueError(f"poses holds {poses.len()} of {self.worlds} worlds")
+        }
+        let rec = view_record(
+            transform(),
+            self.intrinsics,
+            self.near,
+            self.far,
+            self.exposure,
+            0.0,
+            1
+        )
+        let st = |a| if a is not null { a._storage() } else { null }
+        let slot = __prim__.render_batch(
+            scene.handle,
+            rec,
+            poses._storage(),
+            fmt,
+            self.worlds,
+            st(self._rgb),
+            st(self._depth),
+            st(self._instances)
+        )
+        var outs: list[array[any]] = []
+        for a in [self._rgb, self._depth, self._instances] {
+            if a is not null { outs.push(a) }
+        }
+        let l = adopt("batch", slot, outs)
         if wait { l.wait() }
         return l
     }

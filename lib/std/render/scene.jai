@@ -73,6 +73,8 @@ pub const SURFACE_DIRT: int = 3
 pub const SURFACE_CARBON: int = 4
 #: See `SURFACE_GRASS`: a 1 by 1 strip of grass blade colors (u picks one of 8 variants, v runs root to tip).
 pub const SURFACE_BLADE: int = 5
+#: See `SURFACE_GRASS`: bare worn dirt whose alpha fades across v, for soft rims around pads and paths.
+pub const SURFACE_RIM: int = 6
 
 #: A mipmapped GPU texture: sRGB color decoded from PNG or JPEG bytes, or linear data (normal,
 #: metallic-roughness, occlusion maps) when `srgb` is false.
@@ -141,7 +143,10 @@ pub fn procedural_textures(
 #: strength (`retro`) and point size in pixels. `uv_scale` and `uv_offset` transform texture coordinates.
 #: In the photoreal modes `detail` (a uv ratio such as 0.13) blends in a coarser copy of every map with
 #: distance and adds macro variation (kills tiling on large ground), `translucency` lets light through
-#: thin foliage, and `wind` sways vertices by their uv v (0 at the root, 1 at the tip).
+#: thin foliage, `wind` sways vertices by their uv v (0 at the root, 1 at the tip), and `fade` (meters)
+#: dissolves the surface between 70% of that distance from the camera and the full distance. `canopy` (start
+#: and end meters, grass seed, dryness; set by `GrassField.cover`) blends the surface with distance into the
+#: color field of a grass canopy, carrying a grass field on to the horizon.
 pub class Material {
     pub var base_color: list[float]
     pub var metallic: float
@@ -171,6 +176,8 @@ pub class Material {
     pub var detail: float
     pub var translucency: float
     pub var wind: float
+    pub var fade: float
+    pub var canopy: list[float]
 
     #: A material with linear RGBA `base_color`.
     pub fn init(
@@ -202,7 +209,9 @@ pub class Material {
         uv_offset: list[float] = [0.0, 0.0],
         detail: float = 0.0,
         translucency: float = 0.0,
-        wind: float = 0.0
+        wind: float = 0.0,
+        fade: float = 0.0,
+        canopy: list[float] = [0.0, 0.0, 0.0, 0.0]
     ) {
         self.base_color = if base_color.len() == 3 {
             [base_color[0], base_color[1], base_color[2], 1.0]
@@ -236,6 +245,8 @@ pub class Material {
         self.detail = detail
         self.translucency = translucency
         self.wind = wind
+        self.fade = fade
+        self.canopy = canopy
     }
 
     #: The material a loader produced, with its textures decoded (data maps as linear).
@@ -273,7 +284,7 @@ pub class Material {
         ]
     }
 
-    #: The 30 floats the render primitives take.
+    #: The 35 floats the render primitives take.
     pub fn record(self) -> list[float] {
         let c = self.base_color
         let e = self.emissive
@@ -308,6 +319,11 @@ pub class Material {
             self.detail,
             self.translucency,
             self.wind,
+            self.fade,
+            self.canopy[0],
+            self.canopy[1],
+            self.canopy[2],
+            self.canopy[3],
         ]
     }
 }

@@ -1,7 +1,8 @@
-// __prim__.render_terrain_* and render_grass_mesh: rolling-hill heightfields and dense grass blade fields generated in C
+// __prim__.render_terrain_* and render_grass_tile: rolling-hill heightfields and clumped grass, clover and weed tiles generated in C
 // and uploaded as std.render meshes; the height query is portable so scene code can place things on the ground anywhere.
 
 #include <math.h>
+#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -11,7 +12,7 @@
 #include "vm/gc.h"
 
 #define TERRAIN_FLOATS 9
-#define GRASS_FLOATS 10
+#define GRASS_FLOATS 17
 
 typedef struct {
     double size, height, scale, flatRadius, flatBlend, cx, cy;
@@ -20,7 +21,9 @@ typedef struct {
 } Terrain;
 
 typedef struct {
-    double radius, nearRadius, nearDensity, farDensity, bladeHeight, bladeWidth, cx, cy, patchiness;
+    double x0, y0, x1, y1, density, height, heightVar, width, clumping, clumpSize, weeds, clover, dryness, edge,
+        widthScale;
+    int segs;
     uint32_t seed;
 } Grass;
 
@@ -246,84 +249,355 @@ static bool blade(Builder *b, const Terrain *t, double x, double y, double h, do
     return true;
 }
 
-static bool excluded(const double *ex, int count, double x, double y) {
-    for (int i = 0; i < count; i++) {
-        double dx = x - ex[i * 3], dy = y - ex[i * 3 + 1];
-        if (dx * dx + dy * dy < ex[i * 3 + 2] * ex[i * 3 + 2]) return true;
-    }
-    return false;
+static void leaf(Builder *b, double x, double y, double z, double len, double w, double dir, double lift,
+                 double variant) {
+    double dx = cos(dir), dy = sin(dir), sx = -dy, sy = dx;
+    double nrm[3] = {-dx * lift * 0.6, -dy * lift * 0.6, 1.0};
+    double nl = sqrt(nrm[0] * nrm[0] + nrm[1] * nrm[1] + 1.0);
+    for (int k = 0; k < 3; k++) nrm[k] /= nl;
+    uint32_t base = (uint32_t)b->vcount;
+    double p0[3] = {x, y, z};
+    double mz = z + lift * len * 0.45;
+    double m[3] = {x + dx * len * 0.5, y + dy * len * 0.5, mz};
+    double l[3] = {m[0] - sx * w * 0.5, m[1] - sy * w * 0.5, mz}, r[3] = {m[0] + sx * w * 0.5, m[1] + sy * w * 0.5, mz};
+    double tip[3] = {x + dx * len, y + dy * len, z + lift * len * 0.6};
+    vertex(b, p0, nrm, variant, 0.15);
+    vertex(b, l, nrm, variant, 0.55);
+    vertex(b, r, nrm, variant, 0.55);
+    vertex(b, tip, nrm, variant, 0.95);
+    uint32_t *o = b->idx + b->icount;
+    o[0] = base;
+    o[1] = base + 2;
+    o[2] = base + 1;
+    o[3] = base + 1;
+    o[4] = base + 2;
+    o[5] = base + 3;
+    b->icount += 6;
 }
 
-static bool scatter(Builder *b, const Terrain *t, const Grass *g, const double *ex, int exCount, double rIn, double rOut,
-                    double density, double widthScale, uint32_t salt, int segs) {
-    double s = 1.0 / sqrt(density);
-    int64_t lo = (int64_t)floor(-rOut / s) - 1, hi = (int64_t)ceil(rOut / s) + 1;
-    for (int64_t j = lo; j <= hi; j++) {
-        for (int64_t i = lo; i <= hi; i++) {
-            uint32_t sd = g->seed * 7919u + salt;
-            double x = g->cx + (i + hash2(i, j, sd)) * s, y = g->cy + (j + hash2(i, j, sd + 1u)) * s;
-            double d = hypot(x - g->cx, y - g->cy);
-            if (d < rIn || d >= rOut || excluded(ex, exCount, x, y)) continue;
-            double patch = 0.65 * vnoise(x / 2.7, y / 2.7, g->seed + 3u) + 0.35 * vnoise(x / 0.6, y / 0.6, g->seed + 5u);
-            double keep = 1.0 - g->patchiness * (1.0 - smoothstep(0.2, 0.62, patch));
-            if (hash2(i, j, sd + 2u) > keep) continue;
-            double fade = 1.0 - smoothstep(0.72 * g->radius, g->radius, d);
-            double h = g->bladeHeight * (0.55 + 0.9 * hash2(i, j, sd + 3u)) * (0.7 + 0.6 * patch) * fade;
-            if (h < 0.01) continue;
-            double w = g->bladeWidth * widthScale * (0.7 + 0.6 * hash2(i, j, sd + 4u));
-            double hue = vnoise(x / 5.5, y / 5.5, g->seed + 9u) * 1.5 - 0.25 + (hash2(i, j, sd + 7u) - 0.5) * 0.45;
-            hue = hue < 0 ? 0 : hue > 0.999 ? 0.999 : hue;
-            if (!blade(b, t, x, y, h, w, hash2(i, j, sd + 5u) * 6.2831853, hash2(i, j, sd + 6u),
-                       (floor(hue * 8.0) + 0.5) / 8.0, segs))
-                return false;
+static double edgeDistance(const double *ex, int count, double x, double y) {
+    double best = 1e30;
+    for (int i = 0; i < count; i++) {
+        const double *e = ex + i * 4;
+        double d;
+        if (e[3] <= 0.0) {
+            d = hypot(x - e[0], y - e[1]) - e[2];
+        } else {
+            double qx = fabs(x - e[0]) - e[2], qy = fabs(y - e[1]) - e[3];
+            double ox = qx > 0 ? qx : 0, oy = qy > 0 ? qy : 0;
+            d = sqrt(ox * ox + oy * oy) + (qx > qy ? (qx < 0 ? qx : 0) : (qy < 0 ? qy : 0));
+        }
+        if (d < best) best = d;
+    }
+    return best;
+}
+
+static double clamp01(double v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+
+static bool tile(Builder *b, const Terrain *t, const Grass *g, const double *ex, int exCount) {
+    double cs = g->clumpSize > 0.02 ? g->clumpSize : 0.25;
+    int64_t i0 = (int64_t)floor(g->x0 / cs), i1 = (int64_t)floor(g->x1 / cs);
+    int64_t j0 = (int64_t)floor(g->y0 / cs), j1 = (int64_t)floor(g->y1 / cs);
+    double perClump = g->density * cs * cs;
+    double spread = cs * (1.0 - 0.75 * g->clumping) * 0.6;
+    uint32_t sd = g->seed * 7919u + 101u;
+    for (int64_t j = j0; j <= j1; j++) {
+        for (int64_t i = i0; i <= i1; i++) {
+            double cx = (i + hash2(i, j, sd)) * cs, cy = (j + hash2(i, j, sd + 1u)) * cs;
+            if (cx < g->x0 || cx >= g->x1 || cy < g->y0 || cy >= g->y1) continue;
+            double edge = exCount > 0 ? edgeDistance(ex, exCount, cx, cy) : 1e30;
+            if (edge < 0) continue;
+            double near = g->edge > 0 ? clamp01(edge / g->edge) : 1.0;
+            if (hash2(i, j, sd + 2u) > 0.25 + 0.75 * near * near) continue;
+            double patch = vnoise(cx / 3.1, cy / 3.1, g->seed + 3u);
+            double dense = 1.0 - 0.6 * g->clumping * (1.0 - smoothstep(0.25, 0.65, patch));
+            double ch = g->height * (1.0 + g->heightVar * (hash2(i, j, sd + 3u) * 2.0 - 1.0)) *
+                        (0.85 + 0.3 * patch) * (0.35 + 0.65 * smoothstep(0.0, 1.5, edge / (g->edge > 0 ? g->edge : 1.0)));
+            double worn = g->edge > 0 ? (1.0 - smoothstep(0.0, 2.0 * g->edge, edge)) : 0.0;
+            double hueBase = clamp01(vnoise(cx / 5.5, cy / 5.5, g->seed + 9u) * 1.2 - 0.2 + g->dryness + 0.6 * worn);
+            double kind = hash2(i, j, sd + 4u);
+            if (kind < g->clover) {
+                int n = 3 + (int)(hash2(i, j, sd + 5u) * 4.0);
+                for (int k = 0; k < n; k++) {
+                    double a = hash2(i, j, sd + 20u + (uint32_t)k) * 6.2831853;
+                    double r = hash2(i, j, sd + 40u + (uint32_t)k) * cs * 0.35;
+                    double x = cx + cos(a) * r, y = cy + sin(a) * r;
+                    double z = terrainHeight(t, x, y) + 0.02 + 0.03 * hash2(i, j, sd + 60u + (uint32_t)k);
+                    double len = 0.012 + 0.008 * hash2(i, j, sd + 80u + (uint32_t)k);
+                    if (!reserve(b, 12, 18)) return false;
+                    for (int f = 0; f < 3; f++) leaf(b, x, y, z, len, len * 0.9, a + f * 2.0943951, 0.15, 6.5 / 8.0);
+                }
+                continue;
+            }
+            if (kind < g->clover + g->weeds) {
+                int n = 5 + (int)(hash2(i, j, sd + 5u) * 3.0);
+                double z = terrainHeight(t, cx, cy) + 0.004;
+                double len = 0.05 + 0.06 * hash2(i, j, sd + 6u);
+                if (!reserve(b, (size_t)n * 4, (size_t)n * 6)) return false;
+                for (int k = 0; k < n; k++)
+                    leaf(b, cx, cy, z, len * (0.75 + 0.5 * hash2(i, j, sd + 20u + (uint32_t)k)), len * 0.35,
+                         k * 6.2831853 / n + hash2(i, j, sd + 7u), 0.35, 7.5 / 8.0);
+                continue;
+            }
+            int count = (int)(perClump * dense * (0.6 + 0.8 * hash2(i, j, sd + 8u)) + 0.5);
+            for (int k = 0; k < count; k++) {
+                uint32_t kk = (uint32_t)k * 13u;
+                double u1 = hash2(i, j, sd + 100u + kk), u2 = hash2(i, j, sd + 101u + kk);
+                double rr = sqrt(-2.0 * log(u1 > 1e-6 ? u1 : 1e-6)) * spread;
+                double x = cx + cos(6.2831853 * u2) * rr, y = cy + sin(6.2831853 * u2) * rr;
+                if (exCount > 0 && edgeDistance(ex, exCount, x, y) < 0) continue;
+                double h = ch * (1.0 + 0.5 * g->heightVar * (hash2(i, j, sd + 102u + kk) * 2.0 - 1.0));
+                if (h < 0.008) continue;
+                double w = g->width * g->widthScale * (0.7 + 0.6 * hash2(i, j, sd + 103u + kk));
+                double hue = clamp01(hueBase + (hash2(i, j, sd + 104u + kk) - 0.5) * 0.35);
+                double variant = (floor(hue * 5.999) + 0.5) / 8.0;
+                if (!blade(b, t, x, y, h, w, hash2(i, j, sd + 105u + kk) * 6.2831853, hash2(i, j, sd + 106u + kk),
+                           variant, g->segs))
+                    return false;
+            }
         }
     }
     return true;
 }
 
-static bool nRenderGrassMesh(int argc, Value *args, Value *out) {
-    (void)argc;
-    if (!jaiRenderAvailable())
-        return jaiThrow(vm.cRuntimeError, "render_grass_mesh(): rendering needs a Metal GPU, which this machine does not have");
+typedef struct {
     Terrain t;
-    if (!terrainArg(args[0], 1, "render_grass_mesh", &t)) return false;
+    Grass g;
+    double *ex;
+    int exCount;
+    int state;
+    bool cancelled, running;
+    void *mesh;
+    uint32_t tris;
+    int64_t id;
+} TileJob;
+
+static bool tileJobArgs(Value *args, const char *fnName, TileJob *job) {
+    memset(job, 0, sizeof *job);
+    if (!terrainArg(args[0], 1, fnName, &job->t)) return false;
     ObjList *gl, *el;
-    if (!jaiArgList(args[1], 2, "render_grass_mesh", &gl) || !jaiArgList(args[2], 3, "render_grass_mesh", &el))
-        return false;
-    if (gl->count != GRASS_FLOATS || el->count % 3 != 0)
-        return jaiThrow(vm.cValueError, "render_grass_mesh(): expected %d grass numbers and x, y, r exclusion triples",
+    if (!jaiArgList(args[1], 2, fnName, &gl) || !jaiArgList(args[2], 3, fnName, &el)) return false;
+    if (gl->count != GRASS_FLOATS || el->count % 4 != 0)
+        return jaiThrow(vm.cValueError, "%s(): expected %d grass numbers and x, y, hx, hy exclusions", fnName,
                         GRASS_FLOATS);
     double f[GRASS_FLOATS];
     for (int i = 0; i < GRASS_FLOATS; i++) {
         Value x = jaiListGet(gl, i);
         f[i] = IS_INT(x) ? (double)AS_INT(x) : IS_FLOAT(x) ? AS_FLOAT(x) : 0.0;
     }
-    Grass g = {f[0], f[1], f[2], f[3], f[4], f[5], f[7], f[8], f[9], (uint32_t)f[6]};
-    if (!(g.radius > 0) || !(g.nearDensity > 0) || !(g.farDensity > 0) || g.nearDensity * g.radius * g.radius > 4e7)
-        return jaiThrow(vm.cValueError, "render_grass_mesh(): radius and densities must be positive and the field under 40M blades");
-    double *ex = malloc(sizeof(double) * (size_t)(el->count ? el->count : 1));
-    if (ex == NULL) return jaiThrow(vm.cRuntimeError, "render_grass_mesh(): out of memory");
+    Grass g = {f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[10], f[11], f[12], f[13], f[14], f[15], f[16],
+               (int)f[8], (uint32_t)f[9]};
+    if (g.segs < 1) g.segs = 1;
+    if (g.segs > 3) g.segs = 3;
+    double area = (g.x1 - g.x0) * (g.y1 - g.y0);
+    if (!(area > 0) || !(g.density > 0) || g.density * area > 4e6 || !(g.height > 0))
+        return jaiThrow(vm.cValueError, "%s(): the tile, density and height must be positive and under 4M blades", fnName);
+    job->g = g;
+    job->ex = malloc(sizeof(double) * (size_t)(el->count ? el->count : 1));
+    if (job->ex == NULL) return jaiThrow(vm.cRuntimeError, "%s(): out of memory", fnName);
     for (int i = 0; i < el->count; i++) {
         Value x = jaiListGet(el, i);
-        ex[i] = IS_INT(x) ? (double)AS_INT(x) : IS_FLOAT(x) ? AS_FLOAT(x) : 0.0;
+        job->ex[i] = IS_INT(x) ? (double)AS_INT(x) : IS_FLOAT(x) ? AS_FLOAT(x) : 0.0;
     }
+    job->exCount = el->count / 4;
+    return true;
+}
+
+enum { JOB_QUEUED, JOB_DONE, JOB_EMPTY, JOB_FAILED };
+
+static void runJob(TileJob *job) {
     Builder b = {0};
-    double near = g.nearRadius < g.radius ? g.nearRadius : g.radius;
-    bool ok = scatter(&b, &t, &g, ex, el->count / 3, 0.0, near, g.nearDensity, 1.0, 11u, near > 3.0 ? 2 : 3) &&
-              scatter(&b, &t, &g, ex, el->count / 3, near, g.radius, g.farDensity,
-                      sqrt(g.nearDensity / g.farDensity) * 0.5, 23u, 2);
-    free(ex);
-    if (!ok || b.vcount == 0) {
+    bool ok = tile(&b, &job->t, &job->g, job->ex, job->exCount);
+    free(job->ex);
+    job->ex = NULL;
+    if (!ok) {
         free(b.v);
         free(b.idx);
-        if (!ok) return jaiThrow(vm.cRuntimeError, "render_grass_mesh(): out of memory");
-        return jaiThrow(vm.cValueError, "render_grass_mesh(): no blades were placed");
+        job->state = JOB_FAILED;
+        return;
     }
-    return meshResult(b.v, (uint32_t)b.vcount, b.idx, (uint32_t)b.icount, "render_grass_mesh", out);
+    if (b.vcount == 0) {
+        free(b.v);
+        free(b.idx);
+        job->state = JOB_EMPTY;
+        return;
+    }
+    job->mesh = jaiRenderMeshNew(b.v, (uint32_t)b.vcount, b.idx, (uint32_t)b.icount, 0);
+    job->tris = (uint32_t)(b.icount / 3);
+    free(b.v);
+    free(b.idx);
+    job->state = job->mesh != NULL ? JOB_DONE : JOB_FAILED;
+}
+
+static bool nRenderGrassTile(int argc, Value *args, Value *out) {
+    (void)argc;
+    if (!jaiRenderAvailable())
+        return jaiThrow(vm.cRuntimeError, "render_grass_tile(): rendering needs a Metal GPU, which this machine does not have");
+    TileJob job;
+    if (!tileJobArgs(args, "render_grass_tile", &job)) return false;
+    runJob(&job);
+    if (job.state == JOB_EMPTY) {
+        *out = NULL_VAL;
+        return true;
+    }
+    if (job.state != JOB_DONE) return jaiThrow(vm.cRuntimeError, "render_grass_tile(): %s", jaiRenderError());
+    Value pair[2] = {INT_VAL(jaiHandleAdd(HANDLE_RENDER_MESH, job.mesh)), INT_VAL((int64_t)job.tris)};
+    *out = OBJ_VAL(jaiTupleNew(pair, 2));
+    return true;
+}
+
+#define POOL_THREADS 4
+
+static pthread_mutex_t gJobLock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t gJobWake = PTHREAD_COND_INITIALIZER;
+static pthread_cond_t gJobDone = PTHREAD_COND_INITIALIZER;
+static TileJob **gJobs;
+static int gJobCount, gJobCap;
+static int64_t gNextJob = 1;
+static bool gPoolStarted;
+
+static int findJob(int64_t id) {
+    for (int i = 0; i < gJobCount; i++)
+        if (gJobs[i]->id == id) return i;
+    return -1;
+}
+
+static void dropJob(int at) {
+    free(gJobs[at]->ex);
+    free(gJobs[at]);
+    gJobs[at] = gJobs[--gJobCount];
+}
+
+static void *poolMain(void *arg) {
+    (void)arg;
+    for (;;) {
+        pthread_mutex_lock(&gJobLock);
+        TileJob *next = NULL;
+        for (;;) {
+            for (int i = 0; i < gJobCount && next == NULL; i++)
+                if (gJobs[i]->state == JOB_QUEUED && !gJobs[i]->running) next = gJobs[i];
+            if (next != NULL) break;
+            pthread_cond_wait(&gJobWake, &gJobLock);
+        }
+        next->running = true;
+        pthread_mutex_unlock(&gJobLock);
+        runJob(next);
+        pthread_mutex_lock(&gJobLock);
+        next->running = false;
+        if (next->cancelled) {
+            if (next->mesh != NULL) jaiRenderMeshFree(next->mesh);
+            int at = findJob(next->id);
+            if (at >= 0) dropJob(at);
+        }
+        pthread_cond_broadcast(&gJobDone);
+        pthread_mutex_unlock(&gJobLock);
+    }
+    return NULL;
+}
+
+static bool nRenderGrassTileAsync(int argc, Value *args, Value *out) {
+    (void)argc;
+    if (!jaiRenderAvailable())
+        return jaiThrow(vm.cRuntimeError, "render_grass_tile_async(): rendering needs a Metal GPU, which this machine does not have");
+    TileJob *job = malloc(sizeof *job);
+    if (job == NULL) return jaiThrow(vm.cRuntimeError, "render_grass_tile_async(): out of memory");
+    if (!tileJobArgs(args, "render_grass_tile_async", job)) {
+        free(job);
+        return false;
+    }
+    pthread_mutex_lock(&gJobLock);
+    if (!gPoolStarted) {
+        gPoolStarted = true;
+        for (int i = 0; i < POOL_THREADS; i++) {
+            pthread_t th;
+            if (pthread_create(&th, NULL, poolMain, NULL) == 0) pthread_detach(th);
+        }
+    }
+    if (gJobCount == gJobCap) {
+        int cap = gJobCap ? gJobCap * 2 : 64;
+        TileJob **grown = realloc(gJobs, sizeof *grown * (size_t)cap);
+        if (grown == NULL) {
+            pthread_mutex_unlock(&gJobLock);
+            free(job->ex);
+            free(job);
+            return jaiThrow(vm.cRuntimeError, "render_grass_tile_async(): out of memory");
+        }
+        gJobs = grown;
+        gJobCap = cap;
+    }
+    job->id = gNextJob++;
+    job->state = JOB_QUEUED;
+    gJobs[gJobCount++] = job;
+    pthread_cond_signal(&gJobWake);
+    pthread_mutex_unlock(&gJobLock);
+    *out = INT_VAL(job->id);
+    return true;
+}
+
+static bool nRenderGrassPoll(int argc, Value *args, Value *out) {
+    (void)argc;
+    int64_t id;
+    bool wait;
+    if (!jaiArgInt(args[0], 1, "render_grass_poll", &id) || !jaiArgBool(args[1], 2, "render_grass_poll", &wait))
+        return false;
+    pthread_mutex_lock(&gJobLock);
+    int at = findJob(id);
+    while (wait && at >= 0 && gJobs[at]->state == JOB_QUEUED) {
+        pthread_cond_wait(&gJobDone, &gJobLock);
+        at = findJob(id);
+    }
+    if (at < 0) {
+        pthread_mutex_unlock(&gJobLock);
+        return jaiThrow(vm.cValueError, "render_grass_poll(): no tile job %lld", (long long)id);
+    }
+    TileJob *job = gJobs[at];
+    if (job->state == JOB_QUEUED) {
+        pthread_mutex_unlock(&gJobLock);
+        *out = NULL_VAL;
+        return true;
+    }
+    int state = job->state;
+    void *mesh = job->mesh;
+    uint32_t tris = job->tris;
+    dropJob(at);
+    pthread_mutex_unlock(&gJobLock);
+    if (state == JOB_FAILED) return jaiThrow(vm.cRuntimeError, "render_grass_poll(): the tile did not build");
+    if (state == JOB_EMPTY) {
+        *out = BOOL_VAL(false);
+        return true;
+    }
+    Value pair[2] = {INT_VAL(jaiHandleAdd(HANDLE_RENDER_MESH, mesh)), INT_VAL((int64_t)tris)};
+    *out = OBJ_VAL(jaiTupleNew(pair, 2));
+    return true;
+}
+
+static bool nRenderGrassCancel(int argc, Value *args, Value *out) {
+    (void)argc;
+    int64_t id;
+    if (!jaiArgInt(args[0], 1, "render_grass_cancel", &id)) return false;
+    pthread_mutex_lock(&gJobLock);
+    int at = findJob(id);
+    if (at >= 0) {
+        TileJob *job = gJobs[at];
+        if (job->running) {
+            job->cancelled = true;
+        } else if (job->state == JOB_QUEUED) {
+            dropJob(at);
+        } else {
+            if (job->mesh != NULL) jaiRenderMeshFree(job->mesh);
+            dropJob(at);
+        }
+    }
+    pthread_mutex_unlock(&gJobLock);
+    *out = NULL_VAL;
+    return true;
 }
 
 void jaiRegisterRenderGroundPrimitives(void) {
     jaiDefineNative("__prim__.render_terrain_height", nRenderTerrainHeight, 3, 3);
     jaiDefineNative("__prim__.render_terrain_mesh", nRenderTerrainMesh, 1, 1);
-    jaiDefineNative("__prim__.render_grass_mesh", nRenderGrassMesh, 3, 3);
+    jaiDefineNative("__prim__.render_grass_tile", nRenderGrassTile, 3, 3);
+    jaiDefineNative("__prim__.render_grass_tile_async", nRenderGrassTileAsync, 3, 3);
+    jaiDefineNative("__prim__.render_grass_poll", nRenderGrassPoll, 2, 2);
+    jaiDefineNative("__prim__.render_grass_cancel", nRenderGrassCancel, 1, 1);
 }

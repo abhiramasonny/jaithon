@@ -859,6 +859,13 @@ void *jaiRenderMeshNew(const float *vertices, uint32_t vertexCount, const uint32
         m->vcount = vertexCount;
         m->icount = indexCount;
         m->prim = primitive;
+        simd_float3 lo = simd_make_float3(1e30f, 1e30f, 1e30f), hi = -lo;
+        for (uint32_t i = 0; i < vertexCount; i++) {
+            simd_float3 p = simd_make_float3(vertices[i * 8], vertices[i * 8 + 1], vertices[i * 8 + 2]);
+            lo = simd_min(lo, p);
+            hi = simd_max(hi, p);
+        }
+        m->center = vertexCount ? (lo + hi) * 0.5f : simd_make_float3(0, 0, 0);
         m->tb = meshTangents(vertices, vertexCount, indices, primitive == 0 ? indexCount : 0);
         if (m->tb == nil) {
             jrFail("could not allocate mesh tangents");
@@ -1442,6 +1449,23 @@ void jaiRenderSourceIntrinsics(const JaiRenderView *view, float *out) {
     out[3] = in.cy;
     out[4] = (float)in.w;
     out[5] = (float)in.h;
+}
+
+int jaiRenderCopyBytes(void *src, void *dst, size_t offset, size_t bytes) {
+    if (!jrEnsure()) return -1;
+    @autoreleasepool {
+        id<MTLBuffer> a = (__bridge id<MTLBuffer>)src, b = (__bridge id<MTLBuffer>)dst;
+        if (offset + bytes > [a length] || offset + bytes > [b length]) {
+            jrFail("the copy runs past the end of an array");
+            return -1;
+        }
+        id<MTLCommandBuffer> cmd = [gQueue commandBuffer];
+        id<MTLBlitCommandEncoder> e = [cmd blitCommandEncoder];
+        [e copyFromBuffer:a sourceOffset:offset toBuffer:b destinationOffset:offset size:bytes];
+        [e endEncoding];
+        [cmd commit];
+        return adoptCommands(cmd);
+    }
 }
 
 int jaiRenderTargetRemap(void *target, const JaiRenderView *view, void *rgb) {

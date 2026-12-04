@@ -98,6 +98,19 @@ pub fn open_payload(
     return gcm_open(key, nonce(seq), aad, payload)
 }
 
+fn _net_statement(
+    domain_id: int,
+    pid: int,
+    host: int,
+    ip: str,
+    port: int,
+    key: int,
+    x: str,
+    ciphers: str
+) -> str {
+    return f"jairos net|{domain_id}|{pid}|{host}|{ip}|{port}|{key}|{x}|{ciphers}"
+}
+
 fn _truthy(v: str?) -> bool { return v != null and v.lower() == "true" }
 
 #: The security state of one context.
@@ -113,6 +126,8 @@ pub class Security {
     var warned: dict[str, bool]
     var record_key: str
     var record: dict[str, any]
+    var nets: dict[str, bool]
+    var certs: dict[str, any]
 
     pub fn init(self, identity: Identity, keystore: str, strategy: Strategy) {
         self.identity = identity
@@ -125,6 +140,8 @@ pub class Security {
         self.warned = {}
         self.record_key = ""
         self.record = {}
+        self.nets = {}
+        self.certs = {}
     }
 
     #: The security of a context from the environment, like rcl: `ROS_SECURITY_ENABLE=true` turns
@@ -220,6 +237,129 @@ pub class Security {
         return self.record
     }
 
+    #: This process's Ed25519 signature of `text`, in hex.
+    pub fn sign_text(self, text: str) -> str { return ed25519_sign(self.identity.seed, text).hex() }
+
+    #: The fields that let others check this process's signatures (`signed_by`): enclave and
+    #: CA-signed certificate.
+    pub fn signer(self) -> dict[str, any] {
+        return {
+            "enclave": self.identity.enclave,
+            "cert": self.identity.cert,
+            "csig": self.identity.cert_sig.hex(),
+        }
+    }
+
+    fn cert_public(self, rec: dict[str, any]) -> bytes? {
+        let key = f"{rec.get("csig")}|{rec.get("enclave")}"
+        if self.certs.has(key) { return self.certs[key] }
+        var found: bytes? = null
+        try {
+            let doc = verify_cert(
+                self.identity.ca,
+                rec["cert"],
+                unhex(rec["csig"]),
+                __prim__.time_wall() // 1_000_000_000
+            )
+            if doc["enclave"] == rec["enclave"] { found = unhex(doc["public"]) }
+        } catch e: Error {
+            found = null
+        }
+        self.certs[key] = found
+        return found
+    }
+
+    #: Whether `sig` (hex) is the signature of `text` by the identity in record `rec` (an identity
+    #: record or `signer()`), whose certificate must verify against this keystore's CA. Results are
+    #: cached when `remember` (texts that recur, such as discovery records).
+    pub fn signed_by(
+        self,
+        rec: dict[str, any],
+        text: str,
+        sig: any,
+        remember: bool = true
+    ) -> bool {
+        if sig == null { return false }
+        let key = f"{rec.get("csig")}|{sig}|{text}"
+        if remember {
+            let known = self.nets.get(key)
+            if known != null { return known }
+        }
+        let public = self.cert_public(rec)
+        var ok = false
+        if public != null {
+            try {
+                ok = ed25519_verify(public, text, unhex(sig))
+            } catch e: Error {
+                ok = false
+            }
+        }
+        if remember { self.nets[key] = ok }
+        return ok
+    }
+
+    #: The signature that binds this process's network address (host id, ip, port, key) and the
+    #: ciphers it offers to its identity, carried in its gossiped `net` record.
+    pub fn sign_net(
+        self,
+        domain_id: int,
+        pid: int,
+        host: int,
+        ip: str,
+        port: int,
+        key: int,
+        ciphers: str
+    ) -> str {
+        return ed25519_sign(self.identity.seed, _net_statement(domain_id, pid, host, ip, port, key, self.x_public.hex(), ciphers)).hex()
+    }
+
+    #: Whether the identity in record `rec` of process `pid` on `host` signed that process's network
+    #: address and ciphers `addr` (`[ip, port, key, signature, ciphers]`), so a copied identity
+    #: record cannot be presented from another address and the cipher list cannot be downgraded.
+    pub fn net_verified(
+        self,
+        domain_id: int,
+        pid: int,
+        host: int,
+        addr: list[any],
+        rec: dict[str, any]
+    ) -> bool {
+        if addr.len() < 5 or addr[3] == null or addr[4] == null { return false }
+        let key = f"{host}|{pid}|{addr}|{rec.get("sig")}"
+        let known = self.nets.get(key)
+        if known != null { return known }
+        var ok = false
+        try {
+            let doc = verify_cert(
+                self.identity.ca,
+                rec["cert"],
+                unhex(rec["csig"]),
+                __prim__.time_wall() // 1_000_000_000
+            )
+            let statement = _net_statement(
+                domain_id,
+                pid,
+                host,
+                addr[0],
+                addr[1],
+                addr[2],
+                rec["x"],
+                addr[4]
+            )
+            ok = doc["enclave"] == rec["enclave"] and
+                ed25519_verify(unhex(doc["public"]), statement, unhex(addr[3]))
+        } catch e: Error {
+            ok = false
+        }
+        if not ok {
+            get_logger("jairos.security").warn(
+                f"process {pid} on host {host} presents an identity its network address does not prove"
+            )
+        }
+        self.nets[key] = ok
+        return ok
+    }
+
     #: The verified peer behind identity record `rec` of process `pid`, or null when it does not
     #: verify.
     pub fn peer_from(self, domain_id: int, pid: int, rec: dict[str, any]?) -> Peer? {
@@ -279,6 +419,21 @@ pub class Security {
             f"perm {rec["pid"]} {kind} {name}",
             f"refusing {who}: enclave {p.enclave} may not {kind} {name}"
         )
+    }
+
+    #: How network samples of wire topic `topic` are protected: the governance protection, and at
+    #: least SIGN when access to the topic is controlled, so datagrams of a checked topic are
+    #: authenticated too.
+    pub fn net_protection(self, topic: str) -> int {
+        let (_kind, name) = classify(topic, true)
+        let mode = self.identity.governance.protection(name)
+        if mode != PROTECT_NONE { return mode }
+        let rule = self.identity.governance.rule_for(name)
+        return if rule.read_access_control or rule.write_access_control {
+            PROTECT_SIGN
+        } else {
+            PROTECT_NONE
+        }
     }
 
     #: How the data of wire topic `topic` is protected (`PROTECT_*`).
