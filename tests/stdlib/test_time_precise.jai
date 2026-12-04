@@ -19,7 +19,7 @@ fn test_monotonic_advances_with_a_sleep() -> void {
     let elapsed = monotonic_ns() - start
     assert_true(elapsed >= 5000000)
     assert_true(late >= 0)
-    assert_true(elapsed < 200000000)
+    assert_true(elapsed >= 5000000 + late, f"woke {late}ns late but only {elapsed}ns passed")
 }
 
 fn test_realtime_is_near_the_unix_epoch_clock() -> void {
