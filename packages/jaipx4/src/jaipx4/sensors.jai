@@ -299,13 +299,6 @@ class Calibration {
         return false
     }
 
-    #: `Correct` of a vector (accel, gyro, magnetometer).
-    pub fn correct(self, v: list[float]) -> list[float] {
-        var out: list[f32] = zeros32(3)
-        k.cal_correct(self.cal, _vec32(v), out)
-        return _vec64(out)
-    }
-
     #: `Barometer::Correct`.
     pub fn correct1(self, x: float) -> float { return _r(_r(x - 0.0) - self.offset1) }
 }
