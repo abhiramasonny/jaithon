@@ -2,6 +2,7 @@
 // one shared entry stub that unboxes arguments by signature, calls the code, and boxes results or raises its error.
 #include <dlfcn.h>
 #include <math.h>
+#include <stddef.h>
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,8 +24,25 @@
 
 enum {
     S_OK = 0, S_FALLBACK, S_INDEX, S_OVERFLOW, S_IDIV0, S_FDIV0, S_SQRT, S_F2I, S_DIV0, S_SHIFT,
-    S_NANCMP, S_MATH = 40,
+    S_NANCMP, S_DEOPT, S_MATH = 40,
 };
+
+// Compiled code reads objects at these offsets (`lib/jaithon/tier/objects.jai` spells them out).
+_Static_assert(offsetof(Obj, type) == 0 && sizeof(ObjType) == 4, "tier: Obj.type");
+_Static_assert(offsetof(ObjInstance, klass) == 16, "tier: ObjInstance.klass");
+_Static_assert(offsetof(ObjInstance, fieldCount) == 24, "tier: ObjInstance.fieldCount");
+_Static_assert(offsetof(ObjInstance, fields) == 32, "tier: ObjInstance.fields");
+_Static_assert(offsetof(ObjClass, tierKey) == 44, "tier: ObjClass.tierKey");
+_Static_assert(sizeof(Value) == 16 && offsetof(Value, as) == 8, "tier: Value");
+_Static_assert(VAL_NULL == 0 && VAL_BOOL == 1 && VAL_INT == 2 && VAL_FLOAT == 3 && VAL_OBJ == 4,
+               "tier: value tags");
+_Static_assert(OBJ_INSTANCE == 14, "tier: OBJ_INSTANCE");
+_Static_assert(offsetof(ObjDict, table) == 16 && offsetof(JaiTable, entries) == 0 &&
+                   offsetof(JaiTable, count) == 20 && offsetof(JaiTable, capacity) == 28,
+               "tier: ObjDict");
+_Static_assert(sizeof(JaiEntry) == 48 && offsetof(JaiEntry, value) == 16 &&
+                   offsetof(JaiEntry, hash) == 32 && offsetof(JaiEntry, order) == 40,
+               "tier: JaiEntry");
 
 // C helpers tier code calls through literal slots the loader fills (ids match the tier's `H_*`).
 static void *helperAddr(int64_t id) {
@@ -156,7 +174,10 @@ static bool raiseStatus(int64_t status, const int64_t *out) {
             return jaiThrow(vm.cTypeError, "%s(): cannot compare float with float",
                             code == 100 ? "min" : "max");
         const char *sym = code == 10 ? ">=" : code == 11 ? "<" : code == 12 ? ">" : "<=";
-        return jaiThrow(vm.cTypeError, "'%s' is not supported between 'float' and 'float'", sym);
+        return jaiThrow(vm.cTypeError,
+                        "'%s' is not supported between 'float' and 'float' (one is NaN: test with is_nan, or "
+                        "mark the function @ieee)",
+                        sym);
     }
     case S_SQRT: {
         ObjString *text = jaiValueToStr(FLOAT_VAL(d0));
@@ -193,6 +214,7 @@ typedef struct {
     char        rets[8];
     char        written[TIER_MAX_PARAMS + 1];
     int         nparams;
+    bool        objects;
 } TierDesc;
 
 static bool listOk(Value v, char code) {
@@ -203,6 +225,7 @@ static bool listOk(Value v, char code) {
     if (code == 'g') return stg == LIST_STORE_F32;
     if (code == 'j') return stg == LIST_STORE_I32;
     if (code == 'y') return false;
+    if (code == 'O') return stg == LIST_STORE_BOXED;
     return stg == LIST_STORE_U8;
 }
 
@@ -217,6 +240,7 @@ static bool nTierEnter(int argc, Value *args, Value *out) {
     int n = argc - 1;
     Value *a = args + 1;
     if (n != d->nparams) return tierFallback(fallback, n, a, out);
+    if (d->objects && jaiGCMarking) return tierFallback(fallback, n, a, out);
     int64_t xs[TIER_MAX_PARAMS * 2 + 8];
     double ds[TIER_MAX_PARAMS + 8];
     int ni = 0, nf = 0;
@@ -234,6 +258,18 @@ static bool nTierEnter(int argc, Value *args, Value *out) {
         case 'F':
             if (!IS_FLOAT(v)) return tierFallback(fallback, n, a, out);
             ds[nf++] = AS_FLOAT(v);
+            break;
+        case 'o':
+            if (!IS_INSTANCE(v)) return tierFallback(fallback, n, a, out);
+            xs[ni++] = (int64_t)(intptr_t)AS_OBJ(v);
+            break;
+        case 'p':
+            if (!IS_INSTANCE(v) && !IS_NULL(v)) return tierFallback(fallback, n, a, out);
+            xs[ni++] = IS_NULL(v) ? 0 : (int64_t)(intptr_t)AS_OBJ(v);
+            break;
+        case 'd':
+            if (!IS_DICT(v)) return tierFallback(fallback, n, a, out);
+            xs[ni++] = (int64_t)(intptr_t)AS_OBJ(v);
             break;
         case 'y':
             if (!IS_BYTES(v)) return tierFallback(fallback, n, a, out);
@@ -256,6 +292,7 @@ static bool nTierEnter(int argc, Value *args, Value *out) {
         gSlowRuns++;
         status = d->slow(xs, ds, res);
     }
+    if (status == S_DEOPT) return tierFallback(fallback, n, a, out);
     for (int i = 0; i < n; i++) {
         if (d->written[i] == '1' && IS_LIST(a[i])) jaiListTouch(AS_LIST(a[i]));
     }
@@ -292,9 +329,10 @@ static bool makeEntry(TierEntryFn fn, ObjString *sig, ObjString *rets, ObjString
     int ni = 0;
     for (uint32_t i = 0; i < sig->length; i++) {
         char c = sig->chars[i];
-        if (strchr("IFBfibgjy", c) == NULL)
+        if (strchr("IFBfibgjyopdO", c) == NULL)
             return jaiThrow(vm.cValueError, "tier: bad signature '%s'", sig->chars);
-        ni += (c == 'f' || c == 'i' || c == 'b' || c == 'g' || c == 'j') ? 2 : (c == 'F' ? 0 : 1);
+        ni += (c == 'f' || c == 'i' || c == 'b' || c == 'g' || c == 'j' || c == 'O') ? 2 : (c == 'F' ? 0 : 1);
+        if (strchr("opdO", c) != NULL) desc.objects = true;
     }
     (void)ni;
     desc.fn = fn;
@@ -445,6 +483,47 @@ void jaiTierSetSlow(Value entry, int handle, int64_t offset) {
     if (handle < 0 || handle >= gCodeCount || !IS_BOUND(entry)) return;
     ObjTuple *self = AS_TUPLE(AS_BOUND(entry)->receiver);
     gDescs[AS_INT(self->items[0])]->slow = (TierEntryFn)(void *)(gCodes[handle] + offset * 4);
+}
+
+static bool specKindOk(char k, uint32_t typeId) {
+    switch (k) {
+    case 'I': return typeId == FIELD_KIND_INT;
+    case 'F': return typeId == FIELD_KIND_FLOAT;
+    case 'B': return typeId == FIELD_KIND_BOOL;
+    case 'O': return typeId == FIELD_KIND_INSTANCE || typeId == FIELD_KIND_DECLARED || typeId == FIELD_KIND_ANY;
+    case '-': return true;
+    default: return false;
+    }
+}
+
+bool jaiTierTagClass(ObjClass *klass, uint32_t key, const char *spec) {
+    klass->tierKey = 0;
+    if (key == 0 || klass->getters.count != 0 || klass->setters.count != 0) return false;
+    const char *at = spec;
+    uint16_t slot = 0;
+    while (*at != '\0') {
+        const char *colon = strchr(at, ':');
+        if (colon == NULL || slot >= klass->fieldCount) return false;
+        const FieldInfo *fi = &klass->fields[slot];
+        size_t len = (size_t)(colon - at);
+        if (fi->slot != slot || fi->name == NULL || fi->name->length != len ||
+            memcmp(fi->name->chars, at, len) != 0)
+            return false;
+        char kind = colon[1];
+        bool let = colon[1] != '\0' && colon[2] == '!';
+        if (!specKindOk(kind, fi->typeId) || (kind != '-' && let != fi->isLet)) {
+            if (getenv("JAITHON_TIER_REPORT") != NULL)
+                fprintf(stderr, "tier: field %s kind %c, the class has kind %u let %d\n", fi->name->chars, kind,
+                        fi->typeId, (int)fi->isLet);
+            return false;
+        }
+        at = colon + (let ? 3 : 2);
+        if (*at == ',') at++;
+        slot++;
+    }
+    if (slot != klass->fieldCount) return false;
+    klass->tierKey = key;
+    return true;
 }
 
 static bool cpuHasSme(void) {

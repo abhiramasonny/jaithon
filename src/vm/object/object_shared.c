@@ -200,6 +200,7 @@ bool jaiSharedClassBind(ObjClass *klass, ObjList *specs, ObjClass *atomicClass) 
     klass->fieldCount = at;
     klass->sharedSize = (uint32_t)((offset + 7) / 8 * 8);
     klass->shapeId = jaiFreshShapeId();
+    klass->tierKey = 0;
 
     jaiGCPushRoot(OBJ_VAL(klass));
     for (int i = 0; i < n; i++) {

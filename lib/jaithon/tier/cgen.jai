@@ -6,6 +6,7 @@ from .ir import O_ISHL, O_ISHR, O_INEG, O_IMIN, O_IMAX, O_IDIVF, O_IMODF, O_FADD
 from .ir import O_FMUL, O_FDIV, O_FNEG, O_FABS, O_FSQRT, O_FMIN, O_FMAX, O_FFLOOR, O_FCEIL
 from .ir import O_GEMM, O_FMA
 from .ir import O_FTRUNC, O_I2F, O_ICMP, O_FCMP, O_NOT, O_SEL, O_LOAD, O_STORE, O_CALL
+from .ir import O_OLOAD, O_OSTORE
 from .ir import O_ADDO, O_SUBO, O_MULO, O_NEGO, O_DIVO, O_MODO, O_INDEX, O_F2I, O_ABSO
 from .ir import O_UCHK, O_COPY, O_VLOAD, O_VSTORE, O_VADD, O_VSUB, O_VMUL, O_VDIV, O_VSPLAT
 from .ir import O_VPACK, O_VLANE, O_VMULL, O_VNEG, O_VSQRT, O_FRND, O_EXT, O_F2IS, O_ISHRU
@@ -233,8 +234,8 @@ fn _inst(f: Func, v: Val, prefix: str) -> str {
     }
     if op == O_FCMP { return f"v{id} = {r(0)} {_cop(v.imm)} {r(1)};" }
     if op == O_ICMP { return f"v{id} = {i(0)} {_cop(v.imm)} {i(1)};" }
-    if op == O_LOAD { return f"v{id} = (({_elem(v.ty, v.imm)} *){r(0)})[{r(1)}];" }
-    if op == O_STORE {
+    if op == O_LOAD or op == O_OLOAD { return f"v{id} = (({_elem(v.ty, v.imm)} *){r(0)})[{r(1)}];" }
+    if op == O_STORE or op == O_OSTORE {
         let ty = f.vals[a[2]].ty
         return f"(({_elem(ty, v.imm)} *){r(0)})[{r(1)}] = {r(2)};"
     }

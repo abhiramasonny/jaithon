@@ -9,7 +9,7 @@ from jaithon.compile.diag import DiagnosticBag
 from jaithon.compile.mod import read_text
 from .ir import Func, T_I64, T_F64, T_BOOL, O_CALL
 from .build import Builder, Unit, ClassInfo, kind_code, load_lib, LIB_LOADER, REWRITE, EDITS
-from .build import REWRITE_HOME, CALLEES, callee_key
+from .build import REWRITE_HOME, CALLEES, callee_key, CONST_LOADER
 from jaithon.compile.check.modsig.path import resolve_module_path
 from .opt import cleanup, gvn, licm, by_lane, contract
 from .range import check_elim
@@ -24,6 +24,8 @@ from .version import clone_func, has_fallback
 from .thread import thread
 from .f32 import native_f32
 from .ifconv import ifconv
+from .deopt import deopt_ok, forward_objects
+from .build import REF_CLASSES
 from std.os import run_checked, temp_dir, pid
 
 #: Parse and check `text`, then collect its functions, constants and math imports.
@@ -41,19 +43,27 @@ pub fn front(path: str, text: str) -> tuple[Unit, Node] {
     }
     let unit = Unit(ctx)
     unit.text = text
+    unit.path = path
     for stmt in program.child_list("stmts") {
         if stmt.kind == NodeKind.FnDecl {
             unit.add(stmt.text("name"), stmt)
         } elif stmt.kind == NodeKind.ClassDecl {
+            if stmt.text("name") in unit.classes { unit.twice.add(stmt.text("name")) }
             unit.classes[stmt.text("name")] = ClassInfo(stmt.text("name"), stmt, unit)
         } elif stmt.kind == NodeKind.VarDecl {
             let kind: DeclKind = stmt.get("varDeclKind")
             let pat = stmt.child("pattern")
             let init = stmt.child("init")
-            if kind == DeclKind.Const and pat is not null and init is not null {
+            if kind != DeclKind.Var and pat is not null and init is not null {
                 let p = pat ?? (throw ValueError("tier: pattern"))
                 if p.kind == NodeKind.PatBind {
-                    unit.consts[p.text("name")] = init ?? (throw ValueError("tier: init"))
+                    let cname = p.text("name")
+                    unit.consts[cname] = init ?? (throw ValueError("tier: init"))
+                    var cte = stmt.type_field("declaredType")
+                    if cte is null { cte = p.type_field("type") }
+                    if cte is not null {
+                        unit.const_types[cname] = cte ?? (throw ValueError("tier: type"))
+                    }
                 }
             }
         } elif stmt.kind == NodeKind.FromImport {
@@ -65,6 +75,23 @@ pub fn front(path: str, text: str) -> tuple[Unit, Node] {
                     let name: str = item["name"]
                     let alias: str? = item.get("alias", null)
                     if name in m.fns { unit.imported[alias ?? name] = (m, name) }
+                }
+            }
+            var wanted: list[str] = []
+            for item in stmt.records("items") {
+                let name: str = item["name"]
+                wanted.push(name)
+            }
+            let cu = mu ?? _const_unit(unit, path, source, wanted)
+            if cu is not null {
+                let c: Unit = cu ?? (throw ValueError("tier: unit"))
+                for item in stmt.records("items") {
+                    let name: str = item["name"]
+                    let alias: str? = item.get("alias", null)
+                    if name in c.consts {
+                        unit.consts[alias ?? name] = c.consts[name]
+                        unit.const_home[alias ?? name] = c
+                    }
                 }
             }
             if source == "std.math" or source == "std.bits" {
@@ -97,6 +124,18 @@ pub fn front(path: str, text: str) -> tuple[Unit, Node] {
             if mu is not null and stmt.has("alias") {
                 let alias: str? = stmt.get("alias")
                 if alias is not null { unit.user_mods[alias ?? ""] = mu }
+            }
+            var local = ""
+            if stmt.has("alias") {
+                let alias: str? = stmt.get("alias")
+                local = alias ?? ""
+            }
+            if local == "" {
+                let parts = source.split(".")
+                local = parts[parts.len() - 1]
+            }
+            if local != "" {
+                unit.const_mods[local] = source
             }
             if source == "std.math" or source == "std.bits" {
                 let alias: str? = if stmt.has("alias") { stmt.get("alias") } else { null }
@@ -162,6 +201,50 @@ fn _user_unit(unit: Unit, path: str, source: str) -> Unit? {
     return m
 }
 
+var _CONST_UNITS: dict[str, Unit?] = {}
+
+#: The unit of user module `source` for its constants, when it declares one of `names` (any, when
+#: `names` is empty) as a constant: modules without tier marks too. Recorded in `unit.deps`.
+fn _const_unit(unit: Unit, path: str, source: str, names: list[str]) -> Unit? {
+    if source.starts_with("std.") or source.starts_with("jaithon.") { return null }
+    var search: list[str] = []
+    for entry in __prim__.module_path() { search.push(entry) }
+    let found = resolve_module_path(source, _dir_of(path), search)
+    if found is null { return null }
+    let p = found ?? ""
+    if p in _LOADING { return null }
+    if p not in _CONST_UNITS {
+        let text = read_text(p)
+        var any = false
+        if names.len() == 0 {
+            any = "const " in text or "let " in text
+        } else {
+            for n in names {
+                if f"const {n}" in text or f"let {n}" in text { any = true }
+            }
+        }
+        if not any or not _is_ascii(text) { return null }
+        _LOADING.add(p)
+        var made: Unit? = null
+        try {
+            let (u, _prog) = front(p, text)
+            made = u
+        } catch _e {
+            made = null
+        }
+        _LOADING.remove(p)
+        _CONST_UNITS[p] = made
+    }
+    let m = _CONST_UNITS[p]
+    if m is null { return null }
+    let mu = m ?? (throw ValueError("tier: unit"))
+    if p not in unit.deps { unit.deps.push(p) }
+    for d in mu.deps {
+        if d not in unit.deps { unit.deps.push(d) }
+    }
+    return mu
+}
+
 let _GPU_INTRINSICS: list[str] = [
     "tid",
     "tid2",
@@ -183,6 +266,14 @@ fn _load_lib(name: str) -> Unit {
 }
 
 LIB_LOADER.push(_load_lib)
+
+fn _load_const(unit: Unit, source: str, name: str) -> Unit? {
+    let mu = _user_unit(unit, unit.path, source)
+    if mu is not null { return mu }
+    return _const_unit(unit, unit.path, source, [name])
+}
+
+CONST_LOADER.push(_load_const)
 
 fn _calls_of(node: Node, out: set[str]) -> void {
     if node.kind == NodeKind.Call {
@@ -234,6 +325,7 @@ pub fn optimize(f: Func, strict: bool = true) -> Func {
     }
     gvn(f)
     forward(f)
+    if forward_objects(f) { cleanup(f) }
     licm(f)
     if promote(f) {
         cleanup(f)
@@ -252,12 +344,23 @@ pub fn optimize(f: Func, strict: bool = true) -> Func {
     if ifconv(f) { cleanup(f) }
     by_lane(f)
     contract(f)
+    if not deopt_ok(f) {
+        throw ValueError(f"tier: {f.name}: an object check moved after a side effect")
+    }
     return f
 }
 
 fn _raw(unit: Unit, name: str) -> Func {
-    let f = Builder(unit, name).build(unit.fns[name].decl)
+    var f = Builder(unit, name).build(unit.fns[name].decl)
     cleanup(f)
+    if deopt_ok(f) { return f }
+    let b = Builder(unit, name)
+    b.dict_scan = true
+    f = b.build(unit.fns[name].decl)
+    cleanup(f)
+    if not deopt_ok(f) {
+        throw ValueError("tier: an object check after a side effect (a store or a call)")
+    }
     return f
 }
 
@@ -583,6 +686,7 @@ pub fn prepare(path: str, text: str) -> Prepared {
     }
     out.text = source
     if (__prim__.os_env("JAITHON_TIER") ?? "") == "0" { return out }
+    REF_CLASSES.clear()
     let (unit, program) = front(path, source)
     out.deps = unit.deps
     var roots: list[str] = []
@@ -647,6 +751,21 @@ pub fn prepare(path: str, text: str) -> Prepared {
         out.rets.push(ret_code(f))
         out.written.push(written_code(f))
         if with_c { out.handles.push(__prim__.tier_dlsym(lib, f"tier_fn_{k}")) }
+    }
+    for (key, ri) in REF_CLASSES.items() {
+        for (local, ci) in unit.classes.items() {
+            if ci.name != ri.ci.name or ci.decl.span.start != ri.ci.decl.span.start { continue }
+            let cu: Unit = ci.owner
+            let ru: Unit = ri.ci.owner
+            if cu.path != ru.path { continue }
+            out.names.push(f"#class:{local}")
+            out.offsets.push(key)
+            out.slow.push(-1)
+            out.sigs.push(ri.spec)
+            out.rets.push("")
+            out.written.push("")
+            if with_c { out.handles.push(-1) }
+        }
     }
     return out
 }

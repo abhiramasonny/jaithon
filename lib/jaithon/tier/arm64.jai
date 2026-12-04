@@ -9,6 +9,7 @@ from .ir import O_FADD, O_FSUB, O_FMUL, O_FDIV, O_FNEG, O_FABS, O_FSQRT, O_FMIN,
 from .ir import O_FFLOOR, O_FCEIL, O_FTRUNC, O_I2F, O_ICMP, O_FCMP, O_NOT, O_SEL
 from .ir import O_LOAD, O_STORE, O_CALL, O_ADDO, O_SUBO, O_MULO, O_NEGO, O_DIVO, O_MODO
 from .ir import O_INDEX, O_F2I, O_ABSO, O_UCHK, O_ADDR, O_LDX, O_STX, O_VLDX, O_VSTX, O_COPY
+from .ir import O_OLOAD, O_OSTORE
 from .ir import O_VLOAD, O_VSTORE, O_VADD, O_VSUB, O_VMUL, O_VDIV, O_VSPLAT, O_VPACK, O_VLANE
 from .ir import O_VMULL, O_VNEG, O_VSQRT, O_FRND, O_EXT, O_F2IS, O_ISHRU, O_GEMM, O_FMA
 from .ir import E_F32, E_I32, E_U32, E_B8, elem_width
@@ -108,6 +109,8 @@ fn _addressing(f: Func) -> void {
         var out: list[int] = []
         for i in blk.insts {
             let v = f.vals[i]
+            if v.op == O_OLOAD { v.op = O_LOAD }
+            if v.op == O_OSTORE { v.op = O_STORE }
             let op = v.op
             if op != O_LOAD and op != O_STORE and op != O_VLOAD and op != O_VSTORE {
                 out.push(i)
