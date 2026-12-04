@@ -1212,8 +1212,30 @@ pub fn load_mesh_file(path: str) -> (list[float], list[int]) {
             vert[3 * i + 2] = y
         }
     }
-    _MESH_CACHE[path] = (vert, face)
-    return (vert, face)
+    let shared = _dedup(vert, face)
+    _MESH_CACHE[path] = shared
+    return shared
+}
+
+#: Merge exactly equal vertices (STL stores three per face) and renumber the faces, as MuJoCo's mesh compiler does;
+#: convex collision scans every vertex, so this is what keeps a mesh's support cheap.
+fn _dedup(vert: list[float], face: list[int]) -> (list[float], list[int]) {
+    let index: dict[str, int] = {}
+    let remap: list[int] = [0] * (vert.len() // 3)
+    let out: list[float] = []
+    for i in 0..vert.len() // 3 {
+        let key = f"{vert[3 * i]},{vert[3 * i + 1]},{vert[3 * i + 2]}"
+        let hit = index.get(key)
+        if hit is not null {
+            remap[i] = hit ?? 0
+            continue
+        }
+        let id = out.len() // 3
+        index[key] = id
+        remap[i] = id
+        out.extend([vert[3 * i], vert[3 * i + 1], vert[3 * i + 2]])
+    }
+    return (out, face.map(|f| remap[f]))
 }
 
 #: Load the MJCF file at `path` (MuJoCo XML) into a `Builder`.
