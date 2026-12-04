@@ -31,6 +31,25 @@ pub fn panda_model() -> RobotModel {
     return model
 }
 
+#: The Panda URDF with a `mock_components/GenericSystem` ros2_control block for the seven arm joints and the
+#: finger joint, starting at the SRDF's `ready` pose (fingers open), for driving it with jaiROS controllers.
+pub fn panda_mock_urdf() -> str {
+    let share = Path(share_dir())
+    let urdf = read_file(
+        share.join("moveit_resources_panda_description", "urdf", "panda.urdf").to_str()
+    )
+    let ready = [0.0, -0.785, 0.0, -2.356, 0.0, 1.571, 0.785]
+    var block = "  <ros2_control name=\"PandaMock\" type=\"system\">\n    <hardware>\n      <plugin>mock_components/GenericSystem</plugin>\n      <param name=\"calculate_dynamics\">true</param>\n    </hardware>\n"
+    for i in 0..8 {
+        let name = if i < 7 { f"panda_joint{i + 1}" } else { "panda_finger_joint1" }
+        let init = if i < 7 { ready[i] } else { 0.035 }
+        block += f"    <joint name=\"{name}\">\n      <command_interface name=\"position\"/>\n      <state_interface name=\"position\">\n        <param name=\"initial_value\">{init}</param>\n      </state_interface>\n      <state_interface name=\"velocity\"/>\n    </joint>\n"
+    }
+    block += "  </ros2_control>\n"
+    let end = urdf.rfind("</robot>")
+    return urdf.slice(0, end) + block + "</robot>\n"
+}
+
 #: A config file of the Panda MoveIt config (`kinematics.yaml`, `ompl_planning.yaml`, ...) parsed.
 pub fn panda_config(name: str) -> any {
     return parse_yaml(
