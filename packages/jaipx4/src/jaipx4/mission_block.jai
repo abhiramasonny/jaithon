@@ -107,8 +107,8 @@ pub fn assign_setpoint(dst: PositionSetpoint, src: PositionSetpoint) -> void {
 
 #: `|loiter_radius|` when finite and non-zero, else NAV_LOITER_RAD.
 pub fn loiter_radius_abs(nav: any, item: NavItem) -> float {
-    if ie.finite(item.loiter_radius) and ie.gt(math.fabs(item.loiter_radius), FLT_EPSILON) {
-        return math.fabs(item.loiter_radius)
+    if ie.finite(item.loiter_radius) and ie.gt(geo.fabs(item.loiter_radius), FLT_EPSILON) {
+        return geo.fabs(item.loiter_radius)
     }
     return nav.get_default_loiter_rad()
 }
@@ -266,7 +266,7 @@ pub class MissionBlock extends NavigatorMode {
                 }
             } elif c == NAV_CMD_LOITER_TO_ALT {
                 let curr = nav.pos_sp_triplet.current
-                if ie.ge(math.fabs(curr.alt - alt_amsl), FLT_EPSILON) {
+                if ie.ge(geo.fabs(curr.alt - alt_amsl), FLT_EPSILON) {
                     let (d1, dxy1, dz1) = geo.get_distance_to_point_global_wgs84(
                         item.lat,
                         item.lon,
@@ -325,7 +325,7 @@ pub class MissionBlock extends NavigatorMode {
                 let yaw_timeout: float = nav.get_yaw_timeout()
                 let timed_out = ie.ge(yaw_timeout, 0.0) and
                     now > self.time_item_started + int(yaw_timeout * 1000000.0)
-                if ie.lt(math.fabs(yaw_err), nav.get_yaw_threshold()) or
+                if ie.lt(geo.fabs(yaw_err), nav.get_yaw_threshold()) or
                     status.is_vtol and not item.force_heading {
                     self.waypoint_yaw_reached = true
                 } elif timed_out {
@@ -362,7 +362,7 @@ pub class MissionBlock extends NavigatorMode {
                         next.lat,
                         next.lon
                     )
-                    let inner_angle = math.acos(ie.fmin(math.fabs(curr.loiter_radius / range), 1.0))
+                    let inner_angle = geo.acos(ie.fmin(geo.fabs(curr.loiter_radius / range), 1.0))
                     bearing = if curr.loiter_direction_counter_clockwise {
                         bearing + inner_angle
                     } else {
@@ -373,7 +373,7 @@ pub class MissionBlock extends NavigatorMode {
                         curr.lat,
                         curr.lon,
                         bearing,
-                        math.fabs(curr.loiter_radius)
+                        geo.fabs(curr.loiter_radius)
                     )
                     curr.lat = lat
                     curr.lon = lon
@@ -445,8 +445,8 @@ pub class MissionBlock extends NavigatorMode {
         sp.lon = item.lon
         sp.alt = self.abs_alt(item)
         sp.yaw = item.yaw
-        sp.loiter_radius = if ie.gt(math.fabs(item.loiter_radius), FLT_EPSILON) {
-            math.fabs(item.loiter_radius)
+        sp.loiter_radius = if ie.gt(geo.fabs(item.loiter_radius), FLT_EPSILON) {
+            geo.fabs(item.loiter_radius)
         } else {
             nav.get_default_loiter_rad()
         }

@@ -37,18 +37,18 @@ const IGNORE_JUMPS: int = 1
 pub fn position_setpoint_equal(p1: PositionSetpoint, p2: PositionSetpoint) -> bool {
     return p1.valid == p2.valid and
         p1.type_ == p2.type_ and
-        ie.lt(math.fabs(p1.vx - p2.vx), FLT_EPSILON) and
-        ie.lt(math.fabs(p1.vy - p2.vy), FLT_EPSILON) and
-        ie.lt(math.fabs(p1.vz - p2.vz), FLT_EPSILON) and
-        ie.lt(math.fabs(p1.lat - p2.lat), DBL_EPSILON) and
-        ie.lt(math.fabs(p1.lon - p2.lon), DBL_EPSILON) and
-        ie.lt(math.fabs(p1.alt - p2.alt), FLT_EPSILON) and
-        (ie.lt(math.fabs(p1.yaw - p2.yaw), FLT_EPSILON) or not ie.finite(p1.yaw) and not ie.finite(p2.yaw)) and
-        ie.lt(math.fabs(p1.loiter_radius - p2.loiter_radius), FLT_EPSILON) and
+        ie.lt(geo.fabs(p1.vx - p2.vx), FLT_EPSILON) and
+        ie.lt(geo.fabs(p1.vy - p2.vy), FLT_EPSILON) and
+        ie.lt(geo.fabs(p1.vz - p2.vz), FLT_EPSILON) and
+        ie.lt(geo.fabs(p1.lat - p2.lat), DBL_EPSILON) and
+        ie.lt(geo.fabs(p1.lon - p2.lon), DBL_EPSILON) and
+        ie.lt(geo.fabs(p1.alt - p2.alt), FLT_EPSILON) and
+        (ie.lt(geo.fabs(p1.yaw - p2.yaw), FLT_EPSILON) or not ie.finite(p1.yaw) and not ie.finite(p2.yaw)) and
+        ie.lt(geo.fabs(p1.loiter_radius - p2.loiter_radius), FLT_EPSILON) and
         p1.loiter_direction_counter_clockwise == p2.loiter_direction_counter_clockwise and
-        ie.lt(math.fabs(p1.acceptance_radius - p2.acceptance_radius), FLT_EPSILON) and
-        ie.lt(math.fabs(p1.cruising_speed - p2.cruising_speed), FLT_EPSILON) and
-        (ie.lt(math.fabs(p1.cruising_throttle - p2.cruising_throttle), FLT_EPSILON) or not ie.finite(p1.cruising_throttle) and not ie.finite(p2.cruising_throttle))
+        ie.lt(geo.fabs(p1.acceptance_radius - p2.acceptance_radius), FLT_EPSILON) and
+        ie.lt(geo.fabs(p1.cruising_speed - p2.cruising_speed), FLT_EPSILON) and
+        (ie.lt(geo.fabs(p1.cruising_throttle - p2.cruising_throttle), FLT_EPSILON) or not ie.finite(p1.cruising_throttle) and not ie.finite(p2.cruising_throttle))
 }
 
 #: Mission mode (MissionBase with Mission's overrides).

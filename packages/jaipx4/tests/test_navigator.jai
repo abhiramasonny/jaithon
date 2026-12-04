@@ -680,3 +680,51 @@ fn test_hold_at_braking_point() -> void {
     assert_false(t.previous.valid)
     assert_false(t.next.valid)
 }
+
+fn rtl_item(seq: int) -> MissionItem {
+    let m = MissionItem()
+    m.seq = seq
+    m.frame = 2
+    m.command = 20
+    return m
+}
+
+#: A mission ending in NAV_RETURN_TO_LAUNCH (MAV_FRAME_MISSION, x = y = z = 0, QGroundControl's plan): the item is
+#: issued as a vehicle_command 20 and completes at once (mission_block.cpp), the mission ends loitering, and once the
+#: commander switches to Return, RTL_TYPE 0 flies to Home and lands (rtl_direct.cpp).
+fn test_mission_ending_in_rtl_item() -> void {
+    let s = Sim()
+    upload(s, [wp(0, 22, 0.0, 0.0, 5.0), wp(1, 16, 20.0, 0.0, 5.0, 1.0), rtl_item(2)])
+    s.status.arming_state = ARMING_STATE_ARMED
+    s.status.nav_state = NAV_AUTO_MISSION
+    var t = s.step()
+    s.arm_flying()
+    s.place(0.0, 0.0, 5.0)
+    t = s.step()
+    t = s.step()
+    assert_eq(s.nav.mission_result.seq_reached, 0)
+    s.place(20.0, 0.0, 5.0)
+    t = s.step()
+    assert_eq(s.nav.mission_result.seq_reached, 1)
+    var rtl_cmd = false
+    for c in s.nav.commands_out {
+        if c.command == 20 { rtl_cmd = true }
+    }
+    assert_true(rtl_cmd)
+    for _k in 0..3 { t = s.step() }
+    assert_true(s.nav.mission_result.finished)
+    s.status.nav_state = NAV_AUTO_RTL
+    t = s.step()
+    assert_true(s.said(6, "Return: start return at 518 m (30 m above destination)"))
+    for _k in 0..3 { t = s.step() }
+    s.place(20.0, 0.0, 30.0)
+    t = s.step()
+    t = s.step()
+    assert_wp(t.current, 0.0, 0.0, 518.0, SETPOINT_TYPE_POSITION)
+    s.place(0.0, 0.0, 30.0)
+    t = s.step()
+    assert_eq(t.current.type_, SETPOINT_TYPE_LAND)
+    s.land.landed = true
+    t = s.step()
+    assert_eq(s.nav.modes_completed[0].nav_state, NAV_AUTO_RTL)
+}

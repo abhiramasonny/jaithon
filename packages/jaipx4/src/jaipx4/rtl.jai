@@ -128,7 +128,7 @@ pub class RtlDirect extends MissionBlock {
             self.approach_height = self.dest_alt + p.get("RTL_DESCEND_ALT")
         }
         if not ie.finite(self.approach_loiter_radius) or
-            ie.le(math.fabs(self.approach_loiter_radius), FLT_EPSILON) {
+            ie.le(geo.fabs(self.approach_loiter_radius), FLT_EPSILON) {
             self.approach_loiter_radius = p.get("RTL_LOITER_RAD")
         }
     }
@@ -158,7 +158,7 @@ pub class RtlDirect extends MissionBlock {
 
     fn update_rtl_state(self) -> void {
         let s = self.nav.status
-        let wait = ie.gt(math.fabs(self.nav.params.get("RTL_LAND_DELAY")), FLT_EPSILON)
+        let wait = ie.gt(geo.fabs(self.nav.params.get("RTL_LAND_DELAY")), FLT_EPSILON)
         let mc = s.vehicle_type == VEHICLE_TYPE_ROTARY_WING
         let st = self.rtl_state
         var new_state = RTL_STATE_IDLE

@@ -12,6 +12,21 @@ const PI: float = 3.141592653589793
 #: Degrees to radians.
 pub fn radians(deg: float) -> float { return deg * DEG_TO_RAD }
 
+#: `fabs` with C's NaN semantics (std.math.fabs raises on NaN when interpreted).
+pub fn fabs(x: float) -> float { return if ie.lt(x, 0.0) { -x } else { x } }
+
+#: `asin`, NaN outside [-1, 1] or for NaN as in C.
+pub fn asin(x: float) -> float {
+    if ie.ge(x, -1.0) and ie.le(x, 1.0) { return math.asin(x) }
+    return math.NAN
+}
+
+#: `acos`, NaN outside [-1, 1] or for NaN as in C.
+pub fn acos(x: float) -> float {
+    if ie.ge(x, -1.0) and ie.le(x, 1.0) { return math.acos(x) }
+    return math.NAN
+}
+
 #: Radians to degrees.
 pub fn degrees(rad: float) -> float { return rad * RAD_TO_DEG }
 
@@ -74,7 +89,7 @@ pub fn waypoint_from_heading_and_distance(
     let ratio = dist / RADIUS_OF_EARTH
     let lat_start_rad = radians(lat_start)
     let lon_start_rad = radians(lon_start)
-    let lat_t = math.asin(
+    let lat_t = asin(
         math.sin(lat_start_rad) * math.cos(ratio) +
             math.cos(lat_start_rad) * math.sin(ratio) * math.cos(b)
     )
@@ -148,7 +163,7 @@ pub fn get_distance_to_point_global_wgs84(
     let c = 2.0 * math.atan2(ie.sqrt(a), ie.sqrt(1.0 - a))
     let dxy = RADIUS_OF_EARTH * c
     let dz = alt_now - alt_next
-    return (ie.sqrt(dxy * dxy + dz * dz), math.fabs(dxy), math.fabs(dz))
+    return (ie.sqrt(dxy * dxy + dz * dz), fabs(dxy), fabs(dz))
 }
 
 #: MapProjection: azimuthal equidistant projection about a reference (north `x`, east `y`, metres).
@@ -191,9 +206,9 @@ pub class MapProjection {
             -1.0,
             1.0
         )
-        let c = math.acos(arg)
+        let c = acos(arg)
         var k = 1.0
-        if ie.gt(math.fabs(c), 0.0) { k = c / math.sin(c) }
+        if ie.gt(fabs(c), 0.0) { k = c / math.sin(c) }
         let x = k *
             (self.ref_cos_lat * sin_lat - self.ref_sin_lat * cos_lat * cos_d_lon) *
             RADIUS_OF_EARTH
@@ -206,10 +221,10 @@ pub class MapProjection {
         let x_rad = x / RADIUS_OF_EARTH
         let y_rad = y / RADIUS_OF_EARTH
         let c = ie.sqrt(x_rad * x_rad + y_rad * y_rad)
-        if ie.gt(math.fabs(c), 0.0) {
+        if ie.gt(fabs(c), 0.0) {
             let sin_c = math.sin(c)
             let cos_c = math.cos(c)
-            let lat_rad = math.asin(cos_c * self.ref_sin_lat + x_rad * sin_c * self.ref_cos_lat / c)
+            let lat_rad = asin(cos_c * self.ref_sin_lat + x_rad * sin_c * self.ref_cos_lat / c)
             let lon_rad = self.ref_lon +
                 math.atan2(y_rad * sin_c, c * self.ref_cos_lat * cos_c - x_rad * self.ref_sin_lat * sin_c)
             return (degrees(lat_rad), degrees(lon_rad))

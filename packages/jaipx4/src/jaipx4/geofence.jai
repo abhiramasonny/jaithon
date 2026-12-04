@@ -144,7 +144,7 @@ fn _path_pieces(path: PathCheck) -> int {
         path.end_lon
     )
     let half_angle = distance / (2.0 * geo.RADIUS_OF_EARTH)
-    let max_lat = geo.radians(ie.fmax(math.fabs(path.start_lat), math.fabs(path.end_lat))) +
+    let max_lat = geo.radians(ie.fmax(geo.fabs(path.start_lat), geo.fabs(path.end_lat))) +
         half_angle
     if not ie.finite(max_lat) or ie.ge(max_lat, K_HALF_PI) { return 0 }
     let length_bound = 2.0 * geo.RADIUS_OF_EARTH * math.tan(half_angle)
@@ -168,7 +168,7 @@ fn _path_touches_edge(
     ee_lon: float
 ) -> bool {
     var end_lon = path.end_lon
-    if ie.gt(math.fabs(end_lon - path.start_lon), 180.0) {
+    if ie.gt(geo.fabs(end_lon - path.start_lon), 180.0) {
         end_lon += if ie.lt(end_lon, path.start_lon) { 360.0 } else { -360.0 }
     }
     let shift = _edge_longitude_shift(es_lon, ee_lon, 0.5 * (path.start_lon + end_lon))
@@ -232,7 +232,7 @@ fn _circle_touches_edge(
     let radius = path.end_radius
     let north_scale = geo.radians(1.0) * geo.RADIUS_OF_EARTH
     let east_scale = north_scale *
-        math.cos(ie.fmin(geo.radians(math.fabs(path.end_lat)) + radius / geo.RADIUS_OF_EARTH, K_HALF_PI))
+        math.cos(ie.fmin(geo.radians(geo.fabs(path.end_lat)) + radius / geo.RADIUS_OF_EARTH, K_HALF_PI))
     let shift = _edge_longitude_shift(es_lon, ee_lon, path.end_lon)
     let ax = (es_lat - path.end_lat) * north_scale
     let ay = (es_lon - shift - path.end_lon) * east_scale
@@ -342,8 +342,8 @@ pub class Geofence {
     fn fence_point_valid(self, p: FencePoint) -> bool {
         if not ie.finite(p.lat) or
             not ie.finite(p.lon) or
-            ie.gt(math.fabs(p.lat), 90.0) or
-            ie.gt(math.fabs(p.lon), 180.0) {
+            ie.gt(geo.fabs(p.lat), 90.0) or
+            ie.gt(geo.fabs(p.lon), 180.0) {
             return false
         }
         return _global_frame(p.frame)
@@ -373,7 +373,7 @@ pub class Geofence {
                 }
                 lon = vertex.lon
             }
-            if ie.gt(math.fabs(lon - previous_lon), 180.0) {
+            if ie.gt(geo.fabs(lon - previous_lon), 180.0) {
                 self.report_invalid_fence(index + v % vertex_count)
                 return LOAD_INVALID
             }
@@ -580,10 +580,10 @@ pub class Geofence {
                 not ie.finite(p.end_lat) or
                 not ie.finite(p.end_lon) or
                 not ie.ge(p.end_radius, 0.0) or
-                ie.gt(math.fabs(p.start_lat), 90.0) or
-                ie.gt(math.fabs(p.end_lat), 90.0) or
-                ie.gt(math.fabs(p.start_lon), 180.0) or
-                ie.gt(math.fabs(p.end_lon), 180.0) {
+                ie.gt(geo.fabs(p.start_lat), 90.0) or
+                ie.gt(geo.fabs(p.end_lat), 90.0) or
+                ie.gt(geo.fabs(p.start_lon), 180.0) or
+                ie.gt(geo.fabs(p.end_lon), 180.0) {
                 return null
             }
             results[i] = ie.le(p.end_radius, 0.0) or

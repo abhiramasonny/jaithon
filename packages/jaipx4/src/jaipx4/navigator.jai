@@ -439,7 +439,7 @@ pub class Navigator {
         } elif c == VEHICLE_CMD_DO_SET_MISSION_CURRENT {
             var result = VEHICLE_CMD_RESULT_DENIED
             let p2_valid = ie.finite(cmd.param2) and
-                (ie.lt(math.fabs(cmd.param2), FLT_EPSILON) or ie.lt(math.fabs(cmd.param2 - 1.0), FLT_EPSILON))
+                (ie.lt(geo.fabs(cmd.param2), FLT_EPSILON) or ie.lt(geo.fabs(cmd.param2 - 1.0), FLT_EPSILON))
             if ie.finite(cmd.param1) and ie.ge(cmd.param1, -1.0) and p2_valid {
                 let reset_jumps = ie.gt(cmd.param2, 0.5)
                 result = if self.mission.set_current_mission_index(int(cmd.param1), reset_jumps) {
@@ -491,12 +491,12 @@ pub class Navigator {
             self.reset_cruising_speed()
             self.set_cruising_throttle(math.NAN)
         } elif c == VEHICLE_CMD_DO_AUTOTUNE_ENABLE {
-            if ie.gt(math.fabs(cmd.param1 - 1.0), FLT_EPSILON) {
+            if ie.gt(geo.fabs(cmd.param1 - 1.0), FLT_EPSILON) {
                 self.message(
                     4,
                     "Provided autotune command is not supported. To enable autotune in mission, set param1 to 1"
                 )
-            } elif ie.gt(math.fabs(cmd.param2), FLT_EPSILON) {
+            } elif ie.gt(geo.fabs(cmd.param2), FLT_EPSILON) {
                 self.message(
                     6,
                     "Autotune axis selection not supported through Mission. Use FW_AT_AXES to set axes for fixed-wing vehicles"
@@ -576,7 +576,7 @@ pub class Navigator {
                 self.get_default_loiter_rad()
             }
             let minor_ok = ie.finite(curr.loiter_minor_radius) and
-                ie.gt(math.fabs(curr.loiter_minor_radius), FLT_EPSILON)
+                ie.gt(geo.fabs(curr.loiter_minor_radius), FLT_EPSILON)
             rep.current.loiter_minor_radius = if minor_ok {
                 curr.loiter_minor_radius
             } else {
@@ -660,7 +660,7 @@ pub class Navigator {
         rep.current.yaw = math.NAN
         let pos_valid = ie.finite(cmd.param5) and
             ie.finite(cmd.param6) and
-            (ie.gt(math.fabs(cmd.param5), DBL_EPSILON) or ie.gt(math.fabs(cmd.param6), DBL_EPSILON))
+            (ie.gt(geo.fabs(cmd.param5), DBL_EPSILON) or ie.gt(geo.fabs(cmd.param6), DBL_EPSILON))
         if pos_valid {
             rep.current.lat = cmd.param5
             rep.current.lon = cmd.param6
@@ -906,7 +906,7 @@ pub class Navigator {
     }
 
     pub fn get_default_loiter_rad(self) -> float {
-        return math.fabs(self.params.get("NAV_LOITER_RAD"))
+        return geo.fabs(self.params.get("NAV_LOITER_RAD"))
     }
 
     pub fn get_default_loiter_ccw(self) -> bool {
@@ -981,7 +981,7 @@ pub class Navigator {
             return false
         }
         let d = geo.get_distance_to_next_waypoint(sp.lat, sp.lon, self.gpos.lat, self.gpos.lon)
-        return ie.le(d, self.get_acceptance_radius() + math.fabs(sp.loiter_radius))
+        return ie.le(d, self.get_acceptance_radius() + geo.fabs(sp.loiter_radius))
     }
 
     #: Where a multicopter stops when braking now (MPC_JERK_AUTO, MPC_ACC_HOR), as `(lat, lon)`.
