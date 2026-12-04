@@ -435,13 +435,21 @@ bool valueMatchesType(Value value, Value typeConstant) {
         if (dot != NULL) {
             if (!IS_ENUM_VAL(value)) return false;
             ObjEnumVal *ev = AS_ENUM_VAL(value);
-            size_t typeLen = (size_t)(dot - name->chars);
+            const char *last = dot;
+            for (const char *at = dot + 1; at < name->chars + name->length; at++) {
+                if (*at == '.') last = at;
+            }
+            const char *typeStart = name->chars;
+            for (const char *at = name->chars; at < last; at++) {
+                if (*at == '.') typeStart = at + 1;
+            }
+            size_t typeLen = (size_t)(last - typeStart);
             if (ev->type == NULL || ev->type->name == NULL ||
                 ev->type->name->length != typeLen ||
-                memcmp(ev->type->name->chars, name->chars, typeLen) != 0)
+                memcmp(ev->type->name->chars, typeStart, typeLen) != 0)
                 return false;
-            const char *want = dot + 1;
-            size_t wantLen = name->length - typeLen - 1;
+            const char *want = last + 1;
+            size_t wantLen = name->length - (size_t)(last - name->chars) - 1;
             if (ev->tag >= ev->type->variantCount) return false;
             ObjString *have = ev->type->variants[ev->tag].name;
             return have != NULL && have->length == wantLen &&

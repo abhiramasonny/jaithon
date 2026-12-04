@@ -336,9 +336,11 @@ bool compareOp(OpCode op, Value a, Value b, Value *out) {
     int cmp = 0;
     if (!jaiValueCompare(a, b, &cmp)) {
         if (vm.hasException) return false;
+        bool nan = IS_FLOAT(a) && IS_FLOAT(b);
         return jaiThrow(vm.cTypeError,
-                        "'%s' is not supported between '%s' and '%s'",
-                        opSymbol(op), jaiTypeNameStatic(a), jaiTypeNameStatic(b));
+                        "'%s' is not supported between '%s' and '%s'%s",
+                        opSymbol(op), jaiTypeNameStatic(a), jaiTypeNameStatic(b),
+                        nan ? " (one is NaN: test with is_nan, or mark the function @ieee)" : "");
     }
     switch (op) {
     case OP_LT: *out = BOOL_VAL(cmp < 0);  return true;
