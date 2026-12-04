@@ -486,3 +486,161 @@ pub class VehicleCommand {
         self.from_external = false
     }
 }
+
+pub const ARMING_STATE_DISARMED: int = 1
+pub const ARMING_STATE_ARMED: int = 2
+
+pub const NAV_MANUAL: int = 0
+pub const NAV_ALTCTL: int = 1
+pub const NAV_POSCTL: int = 2
+pub const NAV_AUTO_MISSION: int = 3
+pub const NAV_AUTO_LOITER: int = 4
+pub const NAV_AUTO_RTL: int = 5
+pub const NAV_ACRO: int = 10
+pub const NAV_DESCEND: int = 12
+pub const NAV_TERMINATION: int = 13
+pub const NAV_OFFBOARD: int = 14
+pub const NAV_STAB: int = 15
+pub const NAV_AUTO_TAKEOFF: int = 17
+pub const NAV_AUTO_LAND: int = 18
+pub const NAV_AUTO_FOLLOW_TARGET: int = 19
+pub const NAV_AUTO_PRECLAND: int = 20
+pub const NAV_ORBIT: int = 21
+
+#: vehicle_status (the commander's state).
+pub class VehicleStatus {
+    pub var timestamp: int
+    pub var armed_time: int
+    pub var takeoff_time: int
+    pub var arming_state: int
+    pub var latest_arming_reason: int
+    pub var latest_disarming_reason: int
+    pub var nav_state_timestamp: int
+    pub var nav_state_user_intention: int
+    pub var nav_state: int
+    pub var executor_in_charge: int
+    pub var valid_nav_states_mask: int
+    pub var can_set_nav_states_mask: int
+    pub var failure_detector_status: int
+    pub var hil_state: int
+    pub var vehicle_type: int
+    pub var failsafe: bool
+    pub var failsafe_and_user_took_over: bool
+    pub var failsafe_defer_state: int
+    pub var gcs_connection_lost: bool
+    pub var gcs_connection_lost_counter: int
+    pub var high_latency_data_link_lost: bool
+    pub var is_vtol: bool
+    pub var rc_signal_lost: bool
+    pub var system_type: int
+    pub var system_id: int
+    pub var component_id: int
+    pub var safety_button_available: bool
+    pub var safety_off: bool
+    pub var pre_flight_checks_pass: bool
+
+    pub fn init(self) {
+        self.timestamp = 0
+        self.armed_time = 0
+        self.takeoff_time = 0
+        self.arming_state = ARMING_STATE_DISARMED
+        self.latest_arming_reason = 0
+        self.latest_disarming_reason = 0
+        self.nav_state_timestamp = 0
+        self.nav_state_user_intention = NAV_AUTO_LOITER
+        self.nav_state = NAV_AUTO_LOITER
+        self.executor_in_charge = 0
+        self.valid_nav_states_mask = 0
+        self.can_set_nav_states_mask = 0
+        self.failure_detector_status = 0
+        self.hil_state = 0
+        self.vehicle_type = 1
+        self.failsafe = false
+        self.failsafe_and_user_took_over = false
+        self.failsafe_defer_state = 0
+        self.gcs_connection_lost = false
+        self.gcs_connection_lost_counter = 0
+        self.high_latency_data_link_lost = false
+        self.is_vtol = false
+        self.rc_signal_lost = true
+        self.system_type = 2
+        self.system_id = 1
+        self.component_id = 1
+        self.safety_button_available = false
+        self.safety_off = true
+        self.pre_flight_checks_pass = false
+    }
+
+    #: True when armed.
+    pub fn armed(self) -> bool { return self.arming_state == ARMING_STATE_ARMED }
+}
+
+#: One stored mission item as MAVLink carries it (`MISSION_ITEM_INT`): command, frame, params, position.
+pub class MissionItem {
+    pub var seq: int
+    pub var frame: int
+    pub var command: int
+    pub var current: int
+    pub var autocontinue: int
+    pub var param1: float
+    pub var param2: float
+    pub var param3: float
+    pub var param4: float
+    pub var x: int
+    pub var y: int
+    pub var z: float
+    pub var mission_type: int
+
+    pub fn init(self) {
+        self.seq = 0
+        self.frame = 0
+        self.command = 0
+        self.current = 0
+        self.autocontinue = 1
+        self.param1 = 0.0
+        self.param2 = 0.0
+        self.param3 = 0.0
+        self.param4 = 0.0
+        self.x = 0
+        self.y = 0
+        self.z = 0.0
+        self.mission_type = 0
+    }
+}
+
+#: mission_result (navigator to commander and MAVLink).
+pub class MissionResult {
+    pub var timestamp: int
+    pub var mission_id: int
+    pub var geofence_id: int
+    pub var home_position_counter: int
+    pub var seq_reached: int
+    pub var seq_current: int
+    pub var seq_total: int
+    pub var valid: bool
+    pub var warning: bool
+    pub var finished: bool
+    pub var failure: bool
+    pub var item_do_jump_changed: bool
+    pub var item_changed_index: int
+    pub var item_do_jump_remaining: int
+    pub var execution_mode: int
+
+    pub fn init(self) {
+        self.timestamp = 0
+        self.mission_id = 0
+        self.geofence_id = 0
+        self.home_position_counter = 0
+        self.seq_reached = -1
+        self.seq_current = 0
+        self.seq_total = 0
+        self.valid = false
+        self.warning = false
+        self.finished = false
+        self.failure = false
+        self.item_do_jump_changed = false
+        self.item_changed_index = 0
+        self.item_do_jump_remaining = 0
+        self.execution_mode = 0
+    }
+}

@@ -4948,7 +4948,9 @@ pub fn ekf_report(f: list[float], d: list[float], n: list[int], b: list[bool], r
     r[R_POS] = _local_x(d, b, lat, lon)
     r[R_POS + 1] = _local_y(d, b, lat, lon)
     let oalt: f32 = f[F_ORIGIN_ALT]
-    let pd: f32 = -(alt - oalt)
+    var oalt0: f32 = 0.0
+    if _finite(oalt) { oalt0 = oalt }
+    let pd: f32 = -(alt - oalt0)
     r[R_POS + 2] = pd
     let dvdt: f32 = f[o + OP_DVDT]
     if dvdt > FLT_EPS {

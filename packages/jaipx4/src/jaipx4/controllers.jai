@@ -8,6 +8,7 @@ from .loops import InnerLoop, position_buffer, attitude_buffer, radians32
 from .topics import VehicleLocalPosition, VehicleAttitude, TrajectorySetpoint, VehicleConstraints, VehicleAttitudeSetpoint, VehicleControlMode, VehicleLandDetected, HoverThrustEstimate
 import .outer as outer
 import .inner as inner
+import .ieee as ie
 
 let NAN: float = math.NAN
 const ONE_G: float = 9.80665
@@ -36,7 +37,7 @@ pub class Takeoff {
     pub var ramp_time: float
     pub var ramp_vz_init: float
     pub var progress: float
-    var spoolup_s: float
+    pub var spoolup_s: float
     var armed_since: int
     var spooled: bool
 
@@ -364,11 +365,11 @@ pub class PositionControlModule {
         self.prev_vel = mode.flag_control_velocity_enabled
         self.prev_climb = mode.flag_control_climb_rate_enabled
         if hte is not null {
-            let h = hte ?? (throw ValueError("unreachable"))
+            let h = hte
             if h.valid { outer.update_hover_thrust(self.pc, self.oo, h.hover_thrust) }
         }
         let s = self._states(l, dt)
-        if sp_new is not null { self.setpoint = (sp_new ?? (throw ValueError("unreachable"))).copy() }
+        if sp_new is not null { self.setpoint = sp_new.copy() }
         self._adjust_resets(l)
         let now = l.timestamp_sample
         if pos_on and self.setpoint.timestamp < self.time_pos_enabled and now > self.time_pos_enabled {
@@ -385,9 +386,9 @@ pub class PositionControlModule {
             if mode.flag_control_offboard_enabled {
                 let recent = mode.flag_armed and now < sp.timestamp + 1000000
                 want_takeoff = recent and
-                    (_finite(sp.position[2]) and sp.position[2] < s[2] or
-                        _finite(sp.velocity[2]) and sp.velocity[2] < 0.0 or
-                        _finite(sp.acceleration[2]) and sp.acceleration[2] < 0.0)
+                    (ie.lt(sp.position[2], s[2]) or
+                        ie.lt(sp.velocity[2], 0.0) or
+                        ie.lt(sp.acceleration[2], 0.0))
                 speed_up = up_max
                 speed_down = dn_max
             }
@@ -425,10 +426,10 @@ pub class PositionControlModule {
             self.pc[outer.PC_THR_MIN] = if flying { _r(self.p.get("MPC_THR_MIN")) } else { 0.0 }
             self.pc[outer.PC_THR_MAX] = _r(self.p.get("MPC_THR_MAX"))
             var max_xy = self.p.get("MPC_XY_VEL_MAX")
-            if _finite(l.vxy_max) { max_xy = min(max_xy, l.vxy_max) }
+            if _finite(l.vxy_max) { max_xy = ie.fmin(max_xy, l.vxy_max) }
             var lim_up = min(speed_up_v, up_max)
             var lim_dn = max(speed_dn_v, 0.0)
-            let vxy = _r(math.sqrt(s[3] * s[3] + s[4] * s[4]))
+            let vxy = _r(ie.hypot(s[3], s[4]))
             max_xy = self._decay(0, vxy, max_xy, now, dt)
             lim_up = self._decay(1, -s[5], lim_up, now, dt)
             lim_dn = self._decay(2, s[5], lim_dn, now, dt)
@@ -440,7 +441,7 @@ pub class PositionControlModule {
             var vz_state = s[5]
             if not _finite(use.position[2]) and
                 _finite(use.velocity[2]) and
-                abs(use.velocity[2]) > 1.1920929e-07 and
+                ie.gt(abs(use.velocity[2]), 1.1920929e-07) and
                 _finite(l.z_deriv) and
                 l.z_valid and
                 l.v_z_valid {
