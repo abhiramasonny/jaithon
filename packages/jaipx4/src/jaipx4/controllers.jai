@@ -9,6 +9,7 @@ from .topics import VehicleLocalPosition, VehicleAttitude, TrajectorySetpoint, V
 import .outer as outer
 import .inner as inner
 import .ieee as ie
+import .stabilized as stab
 from .takeoff import Takeoff
 
 let NAN: float = math.NAN
@@ -453,15 +454,23 @@ pub class PositionControlModule {
     pub fn hover_thrust(self) -> float { return self.pc[outer.PC_HOVER] }
 }
 
-#: mc_att_control: one `run` per vehicle_attitude; publishes the body rate setpoint and thrust.
+#: mc_att_control: one `run` per vehicle_attitude; generates the stabilized attitude setpoint from the sticks in
+#: Manual/Stabilized, handles heading resets, and publishes the body rate setpoint and thrust.
 pub class AttitudeControlModule {
     pub var ac: list[float]
     pub var ob: list[bool]
     pub var oo: list[float]
+    pub var sb: list[float]
     pub var rates_sp: list[float]
     pub var thrust_body: list[float]
     pub var published: bool
+    #: The attitude setpoint generated from the sticks in the last run (null when none).
+    pub var generated: VehicleAttitudeSetpoint?
+    var dq: list[float]
     var last_sp: int
+    var last_run: int
+    var quat_reset_counter: int
+    var spooled_up: bool
     var p: ParamStore
     var pversion: int
 
@@ -471,10 +480,43 @@ pub class AttitudeControlModule {
         self.ac = attitude_buffer(p.to_params())
         self.ob = [false] * outer.OB_SIZE
         self.oo = zeros32(outer.OO_SIZE)
+        self.sb = zeros32(stab.S_SIZE)
+        self.dq = zeros32(4)
         self.rates_sp = [0.0, 0.0, 0.0]
         self.thrust_body = [0.0, 0.0, 0.0]
         self.published = false
+        self.generated = null
         self.last_sp = 0
+        self.last_run = 0
+        self.quat_reset_counter = 0
+        self.spooled_up = false
+        self._stab_slots()
+        let p2 = self.p
+        stab.stab_init(
+            self.sb,
+            p2.get("MPC_MAN_TILT_MAX"),
+            p2.get("MPC_MAN_Y_MAX"),
+            p2.get("MPC_MAN_Y_TAU"),
+            p2.get("MC_ACRO_R_MAX"),
+            p2.get("MC_ACRO_P_MAX"),
+            p2.get("MC_ACRO_Y_MAX")
+        )
+    }
+
+    fn _stab_slots(self) -> void {
+        let p = self.p
+        let b = self.sb
+        b[stab.S_TILT_TAU] = p.get("MC_MAN_TILT_TAU")
+        b[stab.S_DEADZONE] = p.get("MAN_DEADZONE")
+        b[stab.S_AIRMODE] = p.get("MC_AIRMODE")
+        b[stab.S_THR_CURVE] = p.get("MPC_THR_CURVE")
+        b[stab.S_THR_HOVER] = p.get("MPC_THR_HOVER")
+        b[stab.S_THR_MAX] = p.get("MPC_THR_MAX")
+        b[stab.S_MANTHR_MIN] = p.get("MPC_MANTHR_MIN")
+        b[stab.S_ACRO_EXPO] = p.get("MC_ACRO_EXPO")
+        b[stab.S_ACRO_SUPEXPO] = p.get("MC_ACRO_SUPEXPO")
+        b[stab.S_ACRO_EXPO_Y] = p.get("MC_ACRO_EXPO_Y")
+        b[stab.S_ACRO_SUPEXPOY] = p.get("MC_ACRO_SUPEXPOY")
     }
 
     fn _params(self) -> void {
@@ -482,36 +524,113 @@ pub class AttitudeControlModule {
         self.pversion = self.p.version
         let fresh = attitude_buffer(self.p.to_params())
         for k in 0..outer.AC_QREF { self.ac[k] = fresh[k] }
+        self._stab_slots()
+        let p = self.p
+        stab.stab_params(
+            self.sb,
+            p.get("MPC_MAN_TILT_MAX"),
+            p.get("MPC_MAN_Y_MAX"),
+            p.get("MPC_MAN_Y_TAU"),
+            p.get("MC_ACRO_R_MAX"),
+            p.get("MC_ACRO_P_MAX"),
+            p.get("MC_ACRO_Y_MAX")
+        )
     }
 
-    #: One `Run()`: attitude `att`, the latest attitude setpoint `sp`.
+    #: A new `hover_thrust_estimate` (the stick scaling of MPC_THR_CURVE 0).
+    pub fn hover_thrust_estimate(self, hover: float, valid: bool) -> void {
+        stab.stab_hover_estimate(self.sb, hover, valid)
+    }
+
+    #: A `vehicle_status` publication at `now`: the spool-up latch.
+    pub fn vehicle_status(self, armed: bool, armed_time: int, now: int) -> void {
+        if not armed {
+            self.spooled_up = false
+        } elif not self.spooled_up {
+            self.spooled_up = now - armed_time > int(_r(_r(self.p.get("COM_SPOOLUP_TIME")) * 1e6))
+        }
+    }
+
+    #: One `Run()` at `now` on attitude `att` with the latest attitude setpoint `sp`, the sticks `manual` (roll,
+    #: pitch, yaw, throttle), the landed state and the unaided heading.
     pub fn run(
         self,
+        now: int,
         att: VehicleAttitude,
         mode: VehicleControlMode,
-        sp: VehicleAttitudeSetpoint
+        sp: VehicleAttitudeSetpoint,
+        manual: list[float],
+        landed: bool,
+        unaided_heading: float
     ) -> void {
         self._params()
         self.published = false
-        if not mode.flag_control_attitude_enabled { return }
-        if sp.timestamp > self.last_sp {
-            let sdt = if self.last_sp > 0 {
-                _r(float(sp.timestamp - self.last_sp) * 1e-6)
-            } else {
-                -1.0
-            }
-            for k in 0..4 { self.oo[outer.OO_QD + k] = sp.q_d[k] }
-            self.oo[outer.OO_YAWSPEED_SP] = sp.yaw_sp_move_rate
-            self.oo[outer.OI_SP_DT] = sdt
-            if outer.attitude_set_setpoint(self.ac, self.ob, self.oo) {
-                self.thrust_body = sp.thrust_body.copy()
-                self.last_sp = sp.timestamp
-            }
+        self.generated = null
+        let b = self.sb
+        b[stab.S_IN_DT] = min(
+            max(_r(float(att.timestamp_sample - self.last_run) * 1e-6), 0.0002),
+            0.02
+        )
+        self.last_run = att.timestamp_sample
+        for k in 0..4 {
+            b[stab.S_IN_Q + k] = att.q[k]
+            b[stab.S_IN_MAN + k] = manual[k]
         }
-        for k in 0..4 { self.oo[outer.OI_Q + k] = att.q[k] }
-        outer.attitude_update(self.ac, self.oo)
-        for k in 0..3 { self.rates_sp[k] = self.oo[outer.OO_RATE_SP + k] }
-        self.published = true
+        b[stab.S_IN_UNAIDED] = unaided_heading
+        if mode.flag_control_attitude_enabled {
+            var use = sp
+            if mode.flag_control_manual_enabled and
+                not mode.flag_control_altitude_enabled and
+                not mode.flag_control_velocity_enabled and
+                not mode.flag_control_position_enabled {
+                stab.stab_generate(b)
+                let g = VehicleAttitudeSetpoint()
+                g.timestamp = now
+                let o = stab.S_OUT_QD
+                g.q_d = [b[o], b[o + 1], b[o + 2], b[o + 3]]
+                g.yaw_sp_move_rate = b[stab.S_OUT_YAWRATE]
+                g.thrust_body = [0.0, 0.0, b[stab.S_OUT_THRUST]]
+                self.generated = g
+                use = g
+            } else {
+                stab.stab_reset(b)
+            }
+            if use.timestamp > self.last_sp {
+                let sdt = if self.last_sp > 0 {
+                    _r(float(use.timestamp - self.last_sp) * 1e-6)
+                } else {
+                    -1.0
+                }
+                for k in 0..4 { self.oo[outer.OO_QD + k] = use.q_d[k] }
+                self.oo[outer.OO_YAWSPEED_SP] = use.yaw_sp_move_rate
+                self.oo[outer.OI_SP_DT] = sdt
+                if outer.attitude_set_setpoint(self.ac, self.ob, self.oo) {
+                    self.thrust_body = use.thrust_body.copy()
+                    self.last_sp = use.timestamp
+                }
+            }
+            if self.quat_reset_counter != att.quat_reset_counter {
+                for k in 0..4 { self.dq[k] = att.delta_q_reset[k] }
+                stab.stab_heading_reset(b, self.dq, 0, self.ac, att.timestamp > self.last_sp)
+                self.quat_reset_counter = att.quat_reset_counter
+            }
+            for k in 0..4 { self.oo[outer.OI_Q + k] = att.q[k] }
+            outer.attitude_update(self.ac, self.oo)
+            for k in 0..3 { self.rates_sp[k] = self.oo[outer.OO_RATE_SP + k] }
+            self.published = true
+        } else {
+            stab.stab_reset(b)
+        }
+        stab.stab_slews(b, landed, self.spooled_up)
+    }
+
+    #: mc_rate_control's acro mapping of `manual` (roll, pitch, yaw, throttle): body rates and thrust z.
+    pub fn acro(self, manual: list[float]) -> list[float] {
+        let b = self.sb
+        for k in 0..4 { b[stab.S_IN_MAN + k] = manual[k] }
+        stab.acro_setpoint(b)
+        let o = stab.S_OUT_RATES
+        return [b[o], b[o + 1], b[o + 2], b[stab.S_OUT_THRUST]]
     }
 }
 

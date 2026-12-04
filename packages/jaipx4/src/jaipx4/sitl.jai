@@ -16,6 +16,7 @@ from .flightlog import FlightLog
 from .metadata import install
 from std.datetime import datetime
 from .commander import custom_mode
+from .manual_control import from_mavlink
 #: The parts of `Sitl.step` that `profile` times.
 pub let PROFILE_PARTS: list[str] = [
     "sensors",
@@ -97,6 +98,22 @@ pub class StackVehicle extends Vehicle {
         if nav == 3 { return [3, 1] }
         if r.seq_current > 0 { return [4, 0] }
         return [2, 0]
+    }
+
+    pub fn manual_control(self, m: Message, instance: int) -> void {
+        let s = self.stack
+        let mc = from_mavlink(
+            s.now,
+            m.int_of("x"),
+            m.int_of("y"),
+            m.int_of("z"),
+            m.int_of("r"),
+            m.int_of("buttons"),
+            instance,
+            m.sysid,
+            m.compid
+        )
+        s.manual_control_input(mc, instance)
     }
 
     pub fn offboard(self, m: Message) -> void {
@@ -470,6 +487,7 @@ pub class Sitl {
         self.links = [MavlinkLink(self.vehicle, gcs_local, gcs_remote, MODE_NORMAL)]
         if onboard_local >= 0 and onboard_remote > 0 {
             self.links.push(MavlinkLink(self.vehicle, onboard_local, onboard_remote, MODE_ONBOARD))
+            self.links[1].instance = 1
         }
         self.root = root
         if root != "" {

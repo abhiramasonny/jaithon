@@ -137,6 +137,29 @@ pub fn stab_init(
     sy_init(b, S_SY, y_max_deg, y_tau)
 }
 
+#: A later `parameters_updated` (state kept): the converted parameters, StickYaw's limits, and the hover thrust
+#: slew forced to MPC_THR_HOVER while no estimate is in use.
+@compile
+@ieee
+pub fn stab_params(
+    b: list[f32],
+    tilt_max_deg: f32,
+    y_max_deg: f32,
+    y_tau: f32,
+    acro_r: f32,
+    acro_p: f32,
+    acro_y: f32
+) -> void {
+    b[S_TILT_MAX] = _radians(tilt_max_deg)
+    b[S_ACRO_MAX] = _radians(acro_r)
+    b[S_ACRO_MAX + 1] = _radians(acro_p)
+    b[S_ACRO_MAX + 2] = _radians(acro_y)
+    b[S_SY + 9] = y_max_deg
+    b[S_SY + 10] = y_tau
+    let hte: f32 = b[S_HTE]
+    if not _finite(hte) { b[S_HOVER_V] = b[S_THR_HOVER] }
+}
+
 @ieee
 fn _alpha(b: list[f32], o: int, dt: f32, tau: f32, sample: f32) -> f32 {
     let den: f32 = tau + dt
