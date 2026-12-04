@@ -1,9 +1,10 @@
-#: The health and arming checks against PX4: the Report cases of HealthAndArmingChecksTest.cpp (ReporterTest), the
-#: single-battery cases of batteryChecksTest.cpp, the ground-only cases of estimatorChecksTest.cpp, and each sensor,
-#: consistency, data link and failure detector check against the logic and texts of its checks/*.cpp source.
+#: Health and arming checks against PX4: ReporterTest (HealthAndArmingChecksTest.cpp), the one-battery and ground cases
+#: of batteryChecksTest.cpp and estimatorChecksTest.cpp, ekf_helper.cpp test ratios, other checks against checks/*.cpp.
 import std.math as math
 from std.test import assert_eq, assert_true, assert_false
 from jaipx4.paramstore import ParamStore
+import jaipx4.ekf as ekf
+from jaipx4.estimator import Estimator
 from jaipx4.failsafe import FailsafeFlags, VEHICLE_TYPE_ROTARY_WING
 from jaipx4.health_checks import HealthChecks, HealthInputs, CheckContext, BatteryState, Report, NAV_ALL, NAV_NONE, LOG_INFO, LOG_WARNING, HC_REMOTE_CONTROL, HC_LOCAL_POSITION_ESTIMATE, HC_BATTERY, HC_GPS, HC_ACCEL, HC_ABSOLUTE_PRESSURE, estimator_gps_fail_flags, calibration_index
 from jaipx4.topics import VehicleLocalPosition, VehicleGlobalPosition, VehicleAttitude, NAV_POSCTL, NAV_STAB, NAV_AUTO_MISSION, NAV_AUTO_LOITER, NAV_MANUAL
@@ -433,4 +434,28 @@ fn test_failure_detector_flags_and_refusal() -> void {
     assert_true(x.f.fd_imbalanced_prop)
     assert_true(x.has_text("Preflight Fail: Altitude failure"))
     assert_true(x.has_text("Preflight Fail: Imbalanced propeller detected"))
+}
+
+const F_AID_TRF: int = 1355
+const AID_STRIDE: int = 18
+
+fn test_ekf_status_report_follows_ekf_helper_test_ratios() -> void {
+    let e = Estimator()
+    let out = [0.0] * ekf.ST_SIZE
+    ekf.ekf_status_report(e.f, e.b, out)
+    for k in 0..5 { assert_true(out[k] != out[k]) }
+    e.b[ekf.B_CS + 9] = true
+    e.f[F_AID_TRF] = 0.36
+    e.b[ekf.B_CS + 11] = true
+    e.f[F_AID_TRF + AID_STRIDE] = -0.16
+    e.b[ekf.B_CS + 44] = true
+    e.f[F_AID_TRF + 3 * AID_STRIDE] = -0.25
+    e.f[F_AID_TRF + 3 * AID_STRIDE + 1] = 0.09
+    e.f[F_AID_TRF + 3 * AID_STRIDE + 2] = 0.16
+    ekf.ekf_status_report(e.f, e.b, out)
+    assert_true(out[ekf.ST_HDG] != out[ekf.ST_HDG])
+    assert_true(abs(out[ekf.ST_VEL_XY] - 0.5) < 1e-6)
+    assert_true(abs(out[ekf.ST_VEL_Z] - 0.4) < 1e-6)
+    assert_true(out[ekf.ST_POS_XY] != out[ekf.ST_POS_XY])
+    assert_true(abs(out[ekf.ST_HGT] - 0.5) < 1e-6)
 }
