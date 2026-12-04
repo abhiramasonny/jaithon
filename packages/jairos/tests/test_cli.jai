@@ -264,7 +264,7 @@ fn test_list_info_and_calls_match_ros2() -> void {
         let links = jros(GRAPH_DOMAIN, ["topic", "info", "/chatter", "--verbose"]).stdout
         d.check(
             f"links: {links}",
-            Regex("\nLinks:\n  /talker pid \\d+ \\(std_msgs/msg/String\\) -> /listener pid \\d+ \\(std_msgs/msg/String\\): shared-memory, sent \\d+, dropped 0\n").find(links) !=
+            Regex("\nLinks:\n  /talker pid \\d+ \\(std_msgs/msg/String\\) -> /listener pid \\d+ \\(std_msgs/msg/String\\): shared-memory, sent \\d+, dropped 0, taken \\d+(, age [0-9.]+ ms \\(max [0-9.]+\\))?(, [0-9.]+ Hz)?\n").find(links) !=
                 null
         )
         compare(d, "topic_list_-v", chatter_only)

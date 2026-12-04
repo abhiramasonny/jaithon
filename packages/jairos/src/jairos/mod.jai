@@ -60,6 +60,7 @@ from .param_services import AsyncParametersClient, SyncParametersClient, get_par
 from .executor import SingleThreadedExecutor, StaticSingleThreadedExecutor, EventsExecutor, MultiThreadedExecutor
 from .executor import WaitSet, WaitResult, spin, spin_once, spin_until_future_complete, run
 from .info import topic_info, describe_topic
+from .topic_stats import TopicStatisticsOptions, TopicStatisticsState, SubscriptionStatistics
 from .link import TopicLink, Loan, HostGraph
 from .host import RegistryError
 from .service import Service, Client, RequestHeader, ServiceIntrospectionState, Introspection, SyncCallError, ServiceTimeoutError
@@ -109,6 +110,7 @@ export { AsyncParametersClient, SyncParametersClient, get_parameter_from_event, 
 export { SingleThreadedExecutor, StaticSingleThreadedExecutor, EventsExecutor, MultiThreadedExecutor }
 export { WaitSet, WaitResult, spin, spin_once, spin_until_future_complete, run }
 export { topic_info, describe_topic, TopicLink, Loan, HostGraph, RegistryError }
+export { TopicStatisticsOptions, TopicStatisticsState, SubscriptionStatistics }
 export { LifecycleNode, LifecyclePublisher, LifecycleManager, LifecycleState, TransitionInfo, TransitionCallbackReturn }
 export { InvalidTransitionError, lifecycle_state, TRANSITIONS }
 export { ActionServer, ActionClient, ServerGoalHandle, ClientGoalHandle, GoalResponse, CancelResponse }

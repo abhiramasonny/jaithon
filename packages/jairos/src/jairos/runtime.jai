@@ -12,6 +12,7 @@ from .log import set_logger_level, set_default_level, parse_severity, set_consol
 from .host import host_enabled
 from .link import HostGraph, HostPort
 from .transport import Inbox
+from .security.guard import Security
 
 #: Inbox entry kind: a message for a subscription.
 pub const DATA: int = 0
@@ -37,12 +38,15 @@ pub class Context {
     pub let debug: bool
     #: How many inbox entries an isolate buffers before senders drop or wait.
     pub let inbox_capacity: int
+    #: The enclave this context runs as (`security.guard.Security`), or null with security off.
+    pub let security: any
 
     #: `args` are command-line arguments (ROS arguments go after `--ros-args`). `domain_id`
     #: defaults to `ROS_DOMAIN_ID` or 0; `time` defaults to the real clocks; `debug` defaults to
     #: `JAIROS_DEBUG=1`. `host` joins the host registry so other processes on this machine see the
     #: graph; it defaults to on, except with an injected manual time source (hermetic), with
-    #: `ROS_AUTOMATIC_DISCOVERY_RANGE=OFF` or with `JAIROS_HOST=0`.
+    #: `ROS_AUTOMATIC_DISCOVERY_RANGE=OFF` or with `JAIROS_HOST=0`. Security follows
+    #: `ROS_SECURITY_*` from `security_env` (default: the process environment).
     pub fn init(
         self,
         args: list[str]? = null,
@@ -50,7 +54,8 @@ pub class Context {
         time: TimeSource? = null,
         debug: bool? = null,
         inbox_capacity: int = 4096,
-        host: bool? = null
+        host: bool? = null,
+        security_env: dict[str, str]? = null
     ) {
         let env_id = _env_int("ROS_DOMAIN_ID") ?? 0
         let id = domain_id ?? env_id
@@ -60,6 +65,8 @@ pub class Context {
         let graph = if host_enabled(host, source.is_manual()) { HostGraph(id, me) } else { null }
         self.domain = Domain(id, source, me, graph)
         self.args = parse_ros_args(args ?? argv())
+        self.security = Security.from_env(self.args.enclave, security_env ?? __prim__.os_env())
+        if graph != null { graph.security = self.security }
         self.debug = debug ?? __prim__.os_env().get("JAIROS_DEBUG") == "1"
         self.inbox_capacity = inbox_capacity
     }
@@ -138,8 +145,14 @@ pub class Runtime {
     pub var arrivals: int
     #: Bumped when entities are created or destroyed, so executors know to recollect.
     pub var structure: int
+    #: Messages queued in this isolate's subscriptions (executors skip the scan at zero).
+    pub var backlog: int
+    #: QoS event callbacks queued on this isolate's endpoints.
+    pub var event_backlog: int
     var shut: bool
     var refreshing: bool
+    var timed: list[any]
+    var timed_key: int
 
     pub fn init(self, ctx: Context) {
         self.ctx = ctx
@@ -163,8 +176,12 @@ pub class Runtime {
         self.seen_version = -1
         self.arrivals = 0
         self.structure = 0
+        self.backlog = 0
+        self.event_backlog = 0
         self.shut = false
         self.refreshing = false
+        self.timed = []
+        self.timed_key = -1
         let rid = self.rid
         let inbox = self.inbox
         let isolate = current_id()
@@ -278,14 +295,19 @@ pub class Runtime {
     #: Run QoS timing checks (deadlines, liveliness) and return the earliest steady time a check is
     #: next due, or -1.
     pub fn check_timing(self) -> int {
+        let key = self.seen_version * 1_000_003 + self.pubs.len() * 1009 + self.subs.len()
+        if key != self.timed_key {
+            self.timed_key = key
+            var timed: list[any] = []
+            for p in self.pubs.values() { if p.timed() { timed.push(p) } }
+            for s in self.subs.values() { if s.timed() { timed.push(s) } }
+            self.timed = timed
+        }
+        if self.timed.len() == 0 { return -1 }
         let now = self.domain.time.steady_ns()
         var next = -1
-        for p in self.pubs.values() {
-            let t = p.check_timing(now)
-            if t >= 0 and (next < 0 or t < next) { next = t }
-        }
-        for s in self.subs.values() {
-            let t = s.check_timing(now)
+        for e in self.timed {
+            let t = e.check_timing(now)
             if t >= 0 and (next < 0 or t < next) { next = t }
         }
         return next

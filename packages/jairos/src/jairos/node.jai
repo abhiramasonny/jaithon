@@ -15,6 +15,7 @@ from .params import Parameter, ParameterType, ParameterDescriptor, SetParameters
 from .params import load_params_file, overrides_for, dump_params
 from .param_services import ParameterService, TypeDescriptionService, LoggerService
 from .registry import lookup
+from .topic_stats import TopicStatisticsOptions, TopicStatisticsState, SubscriptionStatistics
 from jairos.msg.rcl_interfaces import Log, ParameterEvent, ListParametersResult
 from jairos.msg.rosgraph_msgs import Clock as ClockMsg
 
@@ -28,6 +29,8 @@ pub class NodeOptions {
     pub var use_intra_process_comms: bool
     pub var start_parameter_services: bool
     pub var enable_rosout: bool
+    #: Collect topic statistics on subscriptions that leave it to the node (rclcpp's default: off).
+    pub var enable_topic_statistics: bool
 
     pub fn init(
         self,
@@ -37,7 +40,8 @@ pub class NodeOptions {
         use_global_arguments: bool = true,
         use_intra_process_comms: bool = true,
         start_parameter_services: bool = true,
-        enable_rosout: bool = true
+        enable_rosout: bool = true,
+        enable_topic_statistics: bool = false
     ) {
         self.cli_args = cli_args
         self.parameter_overrides = parameter_overrides
@@ -46,6 +50,7 @@ pub class NodeOptions {
         self.use_intra_process_comms = use_intra_process_comms
         self.start_parameter_services = start_parameter_services
         self.enable_rosout = enable_rosout
+        self.enable_topic_statistics = enable_topic_statistics
     }
 }
 
@@ -128,6 +133,8 @@ pub class Node {
     pub var destroyed: bool
     #: Services, clients and other composite entities, destroyed with the node.
     pub var owned: list[any]
+    #: Whether subscriptions collect topic statistics unless told otherwise.
+    pub var enable_topic_statistics: bool
 
     #: Create a node named `name` in `namespace` (relative namespaces get a leading `/`).
     #: `cli_args` hold node-local `--ros-args`; global arguments of the context apply too unless
@@ -148,13 +155,15 @@ pub class Node {
         enable_logger_service: bool = false,
         start_parameter_event_publisher: bool = true,
         start_type_description_service: bool = true,
-        options: NodeOptions? = null
+        options: NodeOptions? = null,
+        enable_topic_statistics: bool = false
     ) {
         var extra_args = cli_args
         var extra_overrides = parameter_overrides
         var use_global = use_global_arguments
         var with_rosout = enable_rosout
         var with_services = start_parameter_services
+        var with_stats = enable_topic_statistics
         var given_ctx = context
         let scoped = _take_scoped_options()
         let opts = options ?? scoped
@@ -167,6 +176,7 @@ pub class Node {
             use_global = use_global and opts.use_global_arguments
             with_rosout = enable_rosout and opts.enable_rosout
             with_services = start_parameter_services and opts.start_parameter_services
+            with_stats = enable_topic_statistics or opts.enable_topic_statistics
             given_ctx = context ?? opts.context
         }
         let ctx = given_ctx ?? default_context()
@@ -201,6 +211,7 @@ pub class Node {
         self.clock_sub = null
         self.destroyed = false
         self.owned = []
+        self.enable_topic_statistics = with_stats
         var overrides: dict[str, any] = {}
         let fqn = node_fqn(new_name, new_ns)
         let sources = if use_global { [ctx.args, local] } else { [local] }
@@ -342,7 +353,8 @@ pub class Node {
         on_incompatible_qos: any = null,
         on_message_lost: any = null,
         on_matched: any = null,
-        event_callbacks: SubscriptionEventCallbacks? = null
+        event_callbacks: SubscriptionEventCallbacks? = null,
+        topic_statistics: TopicStatisticsOptions? = null
     ) -> Subscription[any] {
         self.check_alive()
         let q = _depth_or_qos(qos, QoS(10))
@@ -352,6 +364,9 @@ pub class Node {
         self.subscriptions.push(s)
         self.rt.structure += 1
         g.add(s)
+        let st = topic_statistics ?? TopicStatisticsOptions(TopicStatisticsState.NODE_DEFAULT)
+        let on = if st.state == TopicStatisticsState.NODE_DEFAULT { self.enable_topic_statistics } else { st.state == TopicStatisticsState.ENABLE }
+        if on { s.stats = SubscriptionStatistics(self, st) }
         return s
     }
 
