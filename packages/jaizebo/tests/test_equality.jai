@@ -6,7 +6,7 @@ from std.io import read_file
 from std.json import parse as parse_json
 from std.os import home_dir
 from std.test import assert_true
-from jaizebo.phys.mjcf import load_mjcf, load_mjcf_string
+from jaizebo.phys.mjcf import load_mjcf, load_mjcf_string, MjcfLoader
 from jaizebo.phys.world import World
 
 fn _g(name: str) -> any {
@@ -165,3 +165,18 @@ fn test_spatial_tendons_with_limits_springs_dampers_and_friction_match_mujoco() 
 }
 
 fn test_connect_and_weld_between_sites_match_mujoco() -> void { _all_rows("eq_sites", [], 1e-12) }
+
+fn test_geom_wraps_load_as_straight_segments_and_step() -> void {
+    let loader = MjcfLoader()
+    let b = loader.load_string("""<mujoco><worldbody><site name="a" pos="0 0 1"/>
+<geom name="pulley" type="cylinder" size="0.05 0.02" pos="0.2 0 1" zaxis="0 1 0"/>
+<body pos="0.4 0 1"><joint type="hinge" axis="0 1 0"/><geom type="capsule" fromto="0 0 0 0.3 0 0" size="0.02"/>
+<site name="b" pos="0.3 0 0"/></body></worldbody>
+<tendon><spatial name="t" stiffness="10"><site site="a"/><geom geom="pulley"/><site site="b"/></spatial></tendon></mujoco>""")
+    assert_true(loader.issues.any(|i| i.contains("straight segment")), f"issues {loader.issues}")
+    let w = World(b.build())
+    w.forward()
+    assert_true(abs(w.ten_state[0] - 0.7) < 1e-12, f"length {w.ten_state[0]}")
+    w.run(200)
+    assert_true(w.qpos[0] == w.qpos[0], "finite")
+}

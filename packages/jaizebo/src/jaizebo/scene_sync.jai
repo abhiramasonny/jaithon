@@ -42,8 +42,9 @@ pub fn render_geoms(m: Model) -> list[int] {
         let t = m.geom_type[g]
         let b = m.geom_bodyid[g]
         if m.geom_rgba[4 * g + 3] <= 0.0 { continue }
-        if t != GEOM_PLANE and m.geom_group[g] >= HIDDEN_GROUP and has_shown[b] { continue }
-        if t == GEOM_PLANE or is_visual(m, g) or not has_visual[b] { out.push(g) }
+        let ground = t == GEOM_PLANE or t == GEOM_HFIELD
+        if not ground and m.geom_group[g] >= HIDDEN_GROUP and has_shown[b] { continue }
+        if ground or is_visual(m, g) or not has_visual[b] { out.push(g) }
     }
     return out
 }

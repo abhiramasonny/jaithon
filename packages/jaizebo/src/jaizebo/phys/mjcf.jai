@@ -1002,7 +1002,7 @@ pub class MjcfLoader {
                 } elif w.name == "pulley" {
                     t.wraps.push((WRAP_PULLEY, -1, _num(w.attrs, "divisor", 1.0)))
                 } elif w.name == "geom" {
-                    t.wraps.push((if true { WRAP_SPHERE } else { WRAP_CYLINDER }, -1, -1.0))
+                    t.wraps.push((WRAP_SPHERE, -1, -1.0))
                     self._issue(
                         f"tendon {name}: wrapping around geoms is treated as a straight segment"
                     )
