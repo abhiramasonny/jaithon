@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # Builds fsref (PX4's commander failsafe state machine with a tape driver) from a read-only PX4 checkout
 # (PX4_ROOT, needs a px4_sitl_default build for the generated headers) into OUT. `cov` adds line coverage.
+#   $OUT/fsref gen 1 500 120 > $OUT/r1.txt                     # random scenarios
+#   $OUT/fsref run < packages/jaipx4/harness/failsafe/scripts.txt > $OUT/scripted.txt
+#   ./jaithon run packages/jaipx4/harness/failsafe/compare.jai $OUT/r1.txt $OUT/scripted.txt
+# The test fixture is scripted.txt followed by `fsref gen 11 40 60`.
 set -euo pipefail
 
 PX4_ROOT="${PX4_ROOT:-$HOME/Developer/forks/PX4-Autopilot}"

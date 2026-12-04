@@ -446,6 +446,10 @@ static int gen(unsigned seed, int scenarios, int steps)
 			}
 
 			if (chance(0.03)) {
+				flag_bits = 0;
+			}
+
+			if (chance(0.03)) {
 				static const int levels[] = {0, 0, 1, 2, 3, 4, 6};
 				bw = levels[uni(7)];
 			}
@@ -465,7 +469,7 @@ static int gen(unsigned seed, int scenarios, int steps)
 				mode_updated = true;
 			}
 
-			if (chance(0.03)) {
+			if ((state_bits & 1) ? chance(0.01) : chance(0.2)) {
 				state_bits ^= 1;
 			}
 
