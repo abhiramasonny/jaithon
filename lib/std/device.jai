@@ -115,7 +115,13 @@ pub fn product_fits_host(rows: int, inner: int, columns: int, dtype: str = "floa
 #: operands is resident on the GPU, else "gpu", behind the work that writes
 #: them. The answer depends on sizes and residency only; a CPU product whose
 #: operands still have Core ML work waits for it.
-pub fn product_device(rows: int, inner: int, columns: int, resident: bool, dtype: str = "float32") -> str {
+pub fn product_device(
+    rows: int,
+    inner: int,
+    columns: int,
+    resident: bool,
+    dtype: str = "float32"
+) -> str {
     if not resident and product_fits_host(rows, inner, columns, dtype) { return "cpu" }
     return "gpu"
 }
@@ -141,7 +147,8 @@ pub fn chain_seconds(
         queued += estimated_queued_seconds(rows, product[0], product[1])
     }
     let kernels = float(extra_kernels)
-    let host_total = host * float(passes) + kernels * estimated_host_seconds(1, 1, 1) +
+    let host_total = host * float(passes) +
+        kernels * estimated_host_seconds(1, 1, 1) +
         4.0 * float(host_floats) / HOST_ASSUMED_BYTES_PER_SECOND
     let queued_total = queued * float(passes) +
         kernels * estimated_queued_seconds(1, 1, 1) +
@@ -166,11 +173,20 @@ pub fn chain_device(
     gpu_step_seconds: float = -1.0
 ) -> str {
     if rows <= 0 { return "gpu" }
-    let (chain, queued) = chain_seconds(products, rows, passes, round_trips, extra_kernels, host_floats)
+    let (chain, queued) = chain_seconds(
+        products,
+        rows,
+        passes,
+        round_trips,
+        extra_kernels,
+        host_floats
+    )
     let host = chain + host_extra_seconds
     if capped and host > HOST_MAX_CHAIN_SECONDS { return "gpu" }
     var gpu = queued
-    if gpu_step_seconds > 0.0 { gpu = min(gpu, gpu_step_seconds + round_trips * GPU_ROUND_TRIP_SECONDS) }
+    if gpu_step_seconds > 0.0 {
+        gpu = min(gpu, gpu_step_seconds + round_trips * GPU_ROUND_TRIP_SECONDS)
+    }
     return if host < gpu { "cpu" } else { "gpu" }
 }
 
@@ -309,7 +325,14 @@ pub class Timings {
     #: What compiling and loading the exported program took, or -1.
     pub let prepare_ms: float
 
-    pub fn init(self, gpu_ms: float, ane_ms: float, cpu_ms: float, choice: str, prepare_ms: float = -1.0) {
+    pub fn init(
+        self,
+        gpu_ms: float,
+        ane_ms: float,
+        cpu_ms: float,
+        choice: str,
+        prepare_ms: float = -1.0
+    ) {
         self.gpu_ms = gpu_ms
         self.ane_ms = ane_ms
         self.cpu_ms = cpu_ms
@@ -361,7 +384,14 @@ pub fn expected_calls(since_change: int, per_version: float) -> float {
 pub let MAX_TIMINGS = 512
 
 #: Record timings for `key`, merged into what is kept on disk.
-pub fn record(key: str, gpu_ms: float, ane_ms: float, cpu_ms: float, choice: str, prepare_ms: float = -1.0) -> void {
+pub fn record(
+    key: str,
+    gpu_ms: float,
+    ane_ms: float,
+    cpu_ms: float,
+    choice: str,
+    prepare_ms: float = -1.0
+) -> void {
     var rows: list[list[str]] = []
     var kept_prepare = prepare_ms
     for (known, row) in load_timings().items() {
@@ -371,7 +401,9 @@ pub fn record(key: str, gpu_ms: float, ane_ms: float, cpu_ms: float, choice: str
             kept_prepare = number(row[5])
         }
     }
-    rows.push([key, f"{gpu_ms:.4f}", f"{ane_ms:.4f}", f"{cpu_ms:.4f}", choice, f"{kept_prepare:.1f}"])
+    rows.push(
+        [key, f"{gpu_ms:.4f}", f"{ane_ms:.4f}", f"{cpu_ms:.4f}", choice, f"{kept_prepare:.1f}"]
+    )
     let start = if rows.len() > MAX_TIMINGS { rows.len() - MAX_TIMINGS } else { 0 }
     var text = ""
     for index in start..rows.len() { text = text + "\t".join(rows[index]) + "\n" }

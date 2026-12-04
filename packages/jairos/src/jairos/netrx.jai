@@ -56,7 +56,7 @@ pub class Fault {
     }
 
     fn roll(self) -> int {
-        self.state = (self.state *% 6364136223846793005 +% 1442695040888963407) & 0x7FFFFFFFFFFFFFFF
+        self.state = self.state *% 6364136223846793005 +% 1442695040888963407 & 0x7FFFFFFFFFFFFFFF
         return (self.state >> 33) % 100
     }
 
@@ -277,7 +277,9 @@ pub class NetReceiver {
                     self.rt.ctx.security.rejected += 1
                     continue
                 }
-                if not self.stalled.has(rk) and rx.stream.take_next(v[7], req) and self.hand_over(gr1, rx, v[8], v[9], plain) {
+                if not self.stalled.has(rk) and
+                    rx.stream.take_next(v[7], req) and
+                    self.hand_over(gr1, rx, v[8], v[9], plain) {
                     if req or rx.stream.ack_now { touched[rk] = rx }
                     continue
                 }
@@ -311,13 +313,26 @@ pub class NetReceiver {
                         self.rt.ctx.security.rejected += 1
                         continue
                     }
-                    if not self.stalled.has(rk) and st.take_next(f.a, f.ack_req) and self.hand_over(gr, rx, f.b, f.ts, plain) {
+                    if not self.stalled.has(rk) and
+                        st.take_next(f.a, f.ack_req) and
+                        self.hand_over(gr, rx, f.b, f.ts, plain) {
                         touched[rk] = rx
                         continue
                     }
                     st.on_data(f.a, f.b, f.ts, f.payload, f.ack_req)
                 } elif f.kind == K_FRAG {
-                    st.on_frag(f.a, f.b, f.ts, f.total, f.index, f.count, f.payload, f.off, f.n, f.ack_req)
+                    st.on_frag(
+                        f.a,
+                        f.b,
+                        f.ts,
+                        f.total,
+                        f.index,
+                        f.count,
+                        f.payload,
+                        f.off,
+                        f.n,
+                        f.ack_req
+                    )
                 } elif rx.macs != null and not f.authentic(rx.macs, d) {
                     self.rt.ctx.security.rejected += 1
                     continue
@@ -330,13 +345,20 @@ pub class NetReceiver {
         if n == 0 and self.stalled.len() == 0 { return 0 }
         let gr: dict[str, any] = g ?? self.graph()
         let now = monotonic_ns()
-        for rk in self.stalled.keys() { if not touched.has(rk) and self.rx.has(rk) { touched[rk] = self.rx[rk] } }
+        for rk in self.stalled.keys() {
+            if not touched.has(rk) and self.rx.has(rk) { touched[rk] = self.rx[rk] }
+        }
         for (rk, rx) in touched.items() {
             self.deliver(gr, rk, rx)
             let st = rx.stream
             if st.reliable and (acks.has(rk) or st.ack_now or st.has_gap() and st.nack_due(now)) {
                 let (next, missing) = st.acknack(now)
-                self.send(rx.ip, rx.port, [acknack_frame(rx.sub, rx.pub_id, next, missing)], rx.macs)
+                self.send(
+                    rx.ip,
+                    rx.port,
+                    [acknack_frame(rx.sub, rx.pub_id, next, missing)],
+                    rx.macs
+                )
             }
         }
         return n
@@ -344,7 +366,9 @@ pub class NetReceiver {
 
     fn open_rx(self, g: dict[str, any], peer: _Proc, sub: int, pub_id: int) -> _Rx? {
         let s = g["endpoints"].get(sub)
-        if s == null or s.get("remote") == true or s["kind"] != "sub" or s["rid"] != self.rt.rid { return null }
+        if s == null or s.get("remote") == true or s["kind"] != "sub" or s["rid"] != self.rt.rid {
+            return null
+        }
         let gid_id = net_id(peer.host, peer.hpid, pub_id)
         let p = g["endpoints"].get(gid_id)
         if p == null { return null }
@@ -358,7 +382,11 @@ pub class NetReceiver {
         let sec = self.rt.ctx.security
         if sec == null { return true }
         let id_rec = (g.get("net_ids") ?? {}).get(f"{p["host"]}/{p["pid"]}")
-        let who = if p.get("signed") == true { sec.peer_from(self.rt.domain.domain_id, p["pid"], id_rec) } else { null }
+        let who = if p.get("signed") == true {
+            sec.peer_from(self.rt.domain.domain_id, p["pid"], id_rec)
+        } else {
+            null
+        }
         if not sec.admit(who, p, true) { return false }
         let mode = sec.net_protection(p["topic"])
         rx.mode = PROTECT_NONE
@@ -415,8 +443,15 @@ pub class NetReceiver {
             self.rt.ctx.security.rejected += 1
             return true
         }
-        let expires = if rx.lifespan > 0 { self.rt.domain.time.system_ns() + rx.lifespan } else { 0 }
-        s.enqueue([DATA, rx.sub, payload, ts, rx.gid_id, pseq, ENC_NATIVE, expires, null, 0], rx.gid)
+        let expires = if rx.lifespan > 0 {
+            self.rt.domain.time.system_ns() + rx.lifespan
+        } else {
+            0
+        }
+        s.enqueue(
+            [DATA, rx.sub, payload, ts, rx.gid_id, pseq, ENC_NATIVE, expires, null, 0],
+            rx.gid
+        )
         if rx.atom != null { rx.atom.store(monotonic_ns()) }
         if rx.stream.lost > rx.lost_told {
             s.note_lost(rx.stream.lost - rx.lost_told)
@@ -455,7 +490,18 @@ pub class NetReceiver {
                 continue
             }
             let expires = if lifespan > 0 { self.rt.domain.time.system_ns() + lifespan } else { 0 }
-            let entry: list[any] = [DATA, rx.sub, data, sample.ts, rx.gid_id, sample.pseq, ENC_NATIVE, expires, null, 0]
+            let entry: list[any] = [
+                DATA,
+                rx.sub,
+                data,
+                sample.ts,
+                rx.gid_id,
+                sample.pseq,
+                ENC_NATIVE,
+                expires,
+                null,
+                0,
+            ]
             s.enqueue(entry, p["gid"])
             st.delivered(seq)
             if assert_ != null {
@@ -473,7 +519,12 @@ pub class NetReceiver {
             self.stalled.remove(rk)
             if st.reliable {
                 let (next, missing) = st.acknack(monotonic_ns())
-                self.send(rx.ip, rx.port, [acknack_frame(rx.sub, rx.pub_id, next, missing)], rx.macs)
+                self.send(
+                    rx.ip,
+                    rx.port,
+                    [acknack_frame(rx.sub, rx.pub_id, next, missing)],
+                    rx.macs
+                )
             }
         }
     }

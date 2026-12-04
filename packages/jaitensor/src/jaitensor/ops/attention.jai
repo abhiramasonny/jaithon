@@ -108,7 +108,19 @@ pub fn multi_head_attention(
     if records and is_grad_enabled() {
         let chosen = precision_for(precision)
         let route = training_route(seq, kv_seq, heads, hd, causal, chosen)
-        return attention_on(route, query, key, value, heads, seq, kv_seq, hd, factor, causal, chosen)
+        return attention_on(
+            route,
+            query,
+            key,
+            value,
+            heads,
+            seq,
+            kv_seq,
+            hd,
+            factor,
+            causal,
+            chosen
+        )
     }
     let output = Tensor(query.shape)
     if gpu.mha_async(
@@ -175,10 +187,14 @@ fn training_route(seq: int, kv_seq: int, heads: int, hd: int, causal: bool, chos
         let held = total.backward()
         for tensor in [q, k, v] {
             let grad = tensor.grad
-            if grad is not null { grad.free() }
+            if grad is not null {
+                grad.free()
+            }
             tensor.grad = null
         }
-        for tensor in held { tensor.free() }
+        for tensor in held {
+            tensor.free()
+        }
         total.free()
         out.free()
     })

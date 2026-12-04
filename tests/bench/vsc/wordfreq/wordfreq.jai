@@ -22,7 +22,7 @@ fn main() -> int {
     var s: int = 5
     for _i in 0..WORDS {
         s = s *% 6364136223846793005 +% 1442695040888963407
-        let r: int = (s >> 33) & 0x7FFFFFFF
+        let r: int = s >> 33 & 0x7FFFFFFF
         let a: int = r % 8192
         let b: int = (r >> 13) % 8192
         parts.push(vocab[a * b // 8192])

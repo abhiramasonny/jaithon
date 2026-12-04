@@ -23,7 +23,9 @@ pub fn subs_ri(rd: int, rn: int, imm: int) -> int { return 0xF1000000 | imm << 1
 pub fn cmp_rr(rn: int, rm: int) -> int { return 0xEB00001F | rm << 16 | rn << 5 }
 
 #: cmp rn, rm, asr #sh
-pub fn cmp_asr(rn: int, rm: int, sh: int) -> int { return 0xEB80001F | rm << 16 | sh << 10 | rn << 5 }
+pub fn cmp_asr(rn: int, rm: int, sh: int) -> int {
+    return 0xEB80001F | rm << 16 | sh << 10 | rn << 5
+}
 
 pub fn cmp_ri(rn: int, imm: int) -> int { return 0xF100001F | imm << 10 | rn << 5 }
 
@@ -73,7 +75,7 @@ pub fn logical_imm(value: int) -> int {
     while size > 2 {
         let half = size // 2
         let mask = (1 << half) - 1
-        if (v & mask) != ((v >> half) & mask) { break }
+        if v & mask != v >> half & mask { break }
         size = half
     }
     let emask = if size == 64 { -1 } else { (1 << size) - 1 }
@@ -81,12 +83,12 @@ pub fn logical_imm(value: int) -> int {
     var rot = 0
     var found = -1
     while rot < size {
-        let low = if size - rot >= 64 { -1 } else { (1 << (size - rot)) -% 1 }
-        let r = (((elt >> rot) & low) | (elt << (size - rot))) & emask
+        let low = if size - rot >= 64 { -1 } else { (1 << size - rot) -% 1 }
+        let r = (elt >> rot & low | elt << size - rot) & emask
         if r & 1 == 1 {
             var ones = 0
-            while ones < size and (r >> ones) & 1 == 1 { ones += 1 }
-            if ones < size and (r >> ones) == 0 {
+            while ones < size and r >> ones & 1 == 1 { ones += 1 }
+            if ones < size and r >> ones == 0 {
                 found = ones
                 break
             }
@@ -94,14 +96,14 @@ pub fn logical_imm(value: int) -> int {
         rot += 1
     }
     if found < 0 { return -1 }
-    let immr = (size - rot) & (size - 1)
+    let immr = size - rot & size - 1
     var imms = 0
     var n = 0
     if size == 64 {
         n = 1
         imms = found - 1
     } else {
-        imms = ((~(size * 2 - 1)) & 0x3F) | (found - 1)
+        imms = ~(size * 2 - 1) & 0x3F | found - 1
     }
     return n << 12 | immr << 6 | imms
 }
@@ -295,7 +297,9 @@ pub fn str_x(rt: int, rn: int, off: int) -> int {
 }
 
 fn _unscaled(off: int) -> void {
-    if off < -256 or off > 255 { throw ValueError(f"tier: offset {off} does not fit an unscaled access") }
+    if off < -256 or off > 255 {
+        throw ValueError(f"tier: offset {off} does not fit an unscaled access")
+    }
 }
 
 pub fn ldrb(rt: int, rn: int, off: int) -> int {
@@ -364,11 +368,11 @@ pub fn cbnz(rt: int, off_words: int) -> int { return 0xB5000000 | (off_words & 0
 
 #: tbz/tbnz on bit `bit` of a 64-bit register.
 pub fn tbz(rt: int, bit: int, off_words: int) -> int {
-    return 0x36000000 | (bit >> 5) << 31 | (bit & 31) << 19 | (off_words & 0x3FFF) << 5 | rt
+    return 0x36000000 | bit >> 5 << 31 | (bit & 31) << 19 | (off_words & 0x3FFF) << 5 | rt
 }
 
 pub fn tbnz(rt: int, bit: int, off_words: int) -> int {
-    return 0x37000000 | (bit >> 5) << 31 | (bit & 31) << 19 | (off_words & 0x3FFF) << 5 | rt
+    return 0x37000000 | bit >> 5 << 31 | (bit & 31) << 19 | (off_words & 0x3FFF) << 5 | rt
 }
 
 pub fn ret() -> int { return 0xD65F03C0 }
@@ -414,15 +418,25 @@ fn _mem4(scaled: int, unscaled: int, rt: int, rn: int, off: int) -> int {
     return unscaled | (off & 0x1FF) << 12 | rn << 5 | rt
 }
 
-pub fn ldr_s(rt: int, rn: int, off: int) -> int { return _mem4(0xBD400000, 0xBC400000, rt, rn, off) }
+pub fn ldr_s(rt: int, rn: int, off: int) -> int {
+    return _mem4(0xBD400000, 0xBC400000, rt, rn, off)
+}
 
-pub fn str_s(rt: int, rn: int, off: int) -> int { return _mem4(0xBD000000, 0xBC000000, rt, rn, off) }
+pub fn str_s(rt: int, rn: int, off: int) -> int {
+    return _mem4(0xBD000000, 0xBC000000, rt, rn, off)
+}
 
-pub fn ldr_w(rt: int, rn: int, off: int) -> int { return _mem4(0xB9400000, 0xB8400000, rt, rn, off) }
+pub fn ldr_w(rt: int, rn: int, off: int) -> int {
+    return _mem4(0xB9400000, 0xB8400000, rt, rn, off)
+}
 
-pub fn str_w(rt: int, rn: int, off: int) -> int { return _mem4(0xB9000000, 0xB8000000, rt, rn, off) }
+pub fn str_w(rt: int, rn: int, off: int) -> int {
+    return _mem4(0xB9000000, 0xB8000000, rt, rn, off)
+}
 
-pub fn ldrsw(rt: int, rn: int, off: int) -> int { return _mem4(0xB9800000, 0xB8800000, rt, rn, off) }
+pub fn ldrsw(rt: int, rn: int, off: int) -> int {
+    return _mem4(0xB9800000, 0xB8800000, rt, rn, off)
+}
 
 pub fn ldr_s_rr(rt: int, rn: int, rm: int) -> int { return 0xBC607800 | rm << 16 | rn << 5 | rt }
 
@@ -505,25 +519,41 @@ fn _za_slice(f32: bool, tile: int, off: int) -> int {
 #: ld1d/ld1w {ZAt<h|v>[ws, off]}, pg/z, [xn, xm, lsl #3 or #2]
 pub fn za_ld1(tile: int, v: bool, ws: int, off: int, pg: int, rn: int, rm: int, f32: bool) -> int {
     let base = if f32 { 0xE0800000 } else { 0xE0C00000 }
-    return base | rm << 16 | (if v { 1 } else { 0 }) << 15 | ws - 12 << 13 | pg << 10 | rn << 5 | _za_slice(f32, tile, off)
+    return base | rm << 16 | (if v {
+        1
+    } else {
+        0
+    }) << 15 | ws - 12 << 13 | pg << 10 | rn << 5 | _za_slice(f32, tile, off)
 }
 
 #: st1d/st1w {ZAt<h|v>[ws, off]}, pg, [xn, xm, lsl #3 or #2]
 pub fn za_st1(tile: int, v: bool, ws: int, off: int, pg: int, rn: int, rm: int, f32: bool) -> int {
     let base = if f32 { 0xE0A00000 } else { 0xE0E00000 }
-    return base | rm << 16 | (if v { 1 } else { 0 }) << 15 | ws - 12 << 13 | pg << 10 | rn << 5 | _za_slice(f32, tile, off)
+    return base | rm << 16 | (if v {
+        1
+    } else {
+        0
+    }) << 15 | ws - 12 << 13 | pg << 10 | rn << 5 | _za_slice(f32, tile, off)
 }
 
 #: mova zd, pg/m, ZAt<h|v>[ws, off] (tile slice to vector)
 pub fn mova_zt(zd: int, pg: int, tile: int, v: bool, ws: int, off: int, f32: bool) -> int {
     let base = if f32 { 0xC0820000 } else { 0xC0C20000 }
-    return base | (if v { 1 } else { 0 }) << 15 | ws - 12 << 13 | pg << 10 | _za_slice(f32, tile, off) << 5 | zd
+    return base | (if v {
+        1
+    } else {
+        0
+    }) << 15 | ws - 12 << 13 | pg << 10 | _za_slice(f32, tile, off) << 5 | zd
 }
 
 #: mova ZAt<h|v>[ws, off], pg/m, zn (vector to tile slice)
 pub fn mova_tz(tile: int, v: bool, ws: int, off: int, pg: int, zn: int, f32: bool) -> int {
     let base = if f32 { 0xC0800000 } else { 0xC0C00000 }
-    return base | (if v { 1 } else { 0 }) << 15 | ws - 12 << 13 | pg << 10 | zn << 5 | _za_slice(f32, tile, off)
+    return base | (if v {
+        1
+    } else {
+        0
+    }) << 15 | ws - 12 << 13 | pg << 10 | zn << 5 | _za_slice(f32, tile, off)
 }
 
 #: ptrue pd.d (or .s), all
@@ -535,13 +565,17 @@ pub fn whilelt(pd: int, rn: int, rm: int, f32: bool) -> int {
 }
 
 #: cntd xd, or cntw xd for f32: elements per streaming vector (streaming mode only on Apple).
-pub fn sve_cnt(rd: int, f32: bool) -> int { return (if f32 { 0x04A0E3E0 } else { 0x04E0E3E0 }) | rd }
+pub fn sve_cnt(rd: int, f32: bool) -> int {
+    return (if f32 { 0x04A0E3E0 } else { 0x04E0E3E0 }) | rd
+}
 
 #: rdsvl xd, #imm: imm times the streaming vector length in bytes, legal outside streaming mode.
 pub fn rdsvl(rd: int, imm: int) -> int { return 0x04BF5800 | (imm & 63) << 5 | rd }
 
 #: addvl xd, xn, #imm
-pub fn addvl(rd: int, rn: int, imm: int) -> int { return 0x04205000 | rn << 16 | (imm & 63) << 5 | rd }
+pub fn addvl(rd: int, rn: int, imm: int) -> int {
+    return 0x04205000 | rn << 16 | (imm & 63) << 5 | rd
+}
 
 #: fadd/fsub zd, zn, zm (unpredicated)
 pub fn sve_fadd(zd: int, zn: int, zm: int, f32: bool) -> int {

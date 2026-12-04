@@ -1,7 +1,7 @@
 #: The `GroupBy` handle and the `group_by` that builds one.
 #:
 #: One class, because everything it does hangs off the same three cached
-#: things (the codes lane, the group sizes and starts, and the stable layout) 
+#: things (the codes lane, the group sizes and starts, and the stable layout)
 #: and the choice between the scatter and the segmented path in `use_scatter`
 #: reads all three.
 from std.gpu import Buffer

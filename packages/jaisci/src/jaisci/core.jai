@@ -255,7 +255,7 @@ pub fn host(a: any) -> list[float] {
 
 #: A matrix as row-major host doubles, with its two extents.
 #:
-#: Rank two exactly. A vector has two readings here (one row or one column) 
+#: Rank two exactly. A vector has two readings here (one row or one column)
 #: and every caller that guessed would guess differently, so `reshape` it and
 #: say which.
 pub fn host_matrix(a: NDArray) -> (list[float], int, int) {

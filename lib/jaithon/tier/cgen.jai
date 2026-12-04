@@ -14,7 +14,16 @@ from .ir import O_CCALL, O_POPCNT, O_CLZ, O_CTZ, O_ROR, O_SALLOC
 from .ir import C_EQ, C_NE, C_GE, C_LT, C_GT, C_LE, K_JMP, K_BR, K_RET
 from .ir import S_INDEX, S_OVERFLOW, S_IDIV0, S_F2I, OV_ADD, OV_SUB, OV_MUL, OV_FLOORDIV, OV_NEG
 
-let _CTY: list[str] = ["void", "int64_t", "double", "int64_t", "char *", "tier_v2", "float", "tier_v4"]
+let _CTY: list[str] = [
+    "void",
+    "int64_t",
+    "double",
+    "int64_t",
+    "char *",
+    "tier_v2",
+    "float",
+    "tier_v4",
+]
 
 #: The C prelude every emitted unit needs once.
 pub let C_PRELUDE: str = "#include <stdint.h>\n#include <string.h>\n#include <math.h>\ntypedef double tier_v2 __attribute__((vector_size(16)));\ntypedef float tier_v4 __attribute__((vector_size(16)));\nstatic inline double tier_f(uint64_t b) { double d; memcpy(&d, &b, 8); return d; }\nstatic inline int64_t tier_fdiv(int64_t x, int64_t y) { int64_t q = x / y, r = x % y; if (r != 0 && ((r < 0) != (y < 0))) q -= 1; return q; }\nstatic inline int64_t tier_fmod(int64_t x, int64_t y) { int64_t r = x % y; if (r != 0 && ((r < 0) != (y < 0))) r += y; return r; }\n"
@@ -65,7 +74,9 @@ pub fn emit_unit_with(fns: list[Func], prefix: str, bodies: dict[int, str]) -> s
     }
     for (k, f) in fns.enumerate() {
         if k in bodies {
-            out.push(f"int64_t {prefix}{k}(const int64_t *xs, const double *ds, int64_t *out) {{ (void)xs; (void)ds; (void)out; {bodies[k]} }}")
+            out.push(
+                f"int64_t {prefix}{k}(const int64_t *xs, const double *ds, int64_t *out) {{ (void)xs; (void)ds; (void)out; {bodies[k]} }}"
+            )
         } else {
             out.push(_function(f, f"{prefix}{k}", prefix))
         }
@@ -75,7 +86,9 @@ pub fn emit_unit_with(fns: list[Func], prefix: str, bodies: dict[int, str]) -> s
 
 fn _function(f: Func, name: str, prefix: str) -> str {
     var out: list[str] = [f"int64_t {name}(const int64_t *xs, const double *ds, int64_t *out) {{"]
-    out.push("    int64_t cx[64]; double cd[64]; int64_t cr[16]; int64_t st; (void)cx; (void)cd; (void)cr; (void)st;")
+    out.push(
+        "    int64_t cx[64]; double cd[64]; int64_t cr[16]; int64_t st; (void)cx; (void)cd; (void)cr; (void)st;"
+    )
     for b in f.blocks {
         if b.dead { continue }
         for p in b.params { out.push(f"    {_CTY[f.vals[p].ty]} v{p};") }
@@ -158,7 +171,9 @@ fn _inst(f: Func, v: Val, prefix: str) -> str {
     let a = v.args
     let id = v.id
     fn r(k: int) -> str { return _ref(f, a[k]) }
-    fn i(k: int) -> str { return if f.vals[a[k]].ty == T_PTR { f"(int64_t)(intptr_t){r(k)}" } else { r(k) } }
+    fn i(k: int) -> str {
+        return if f.vals[a[k]].ty == T_PTR { f"(int64_t)(intptr_t){r(k)}" } else { r(k) }
+    }
     if op == O_CI or op == O_CF or op == O_PARAM { return f"/* v{id} */" }
     if op == O_ARG {
         if v.ty == T_F64 { return f"v{id} = ds[{v.imm - 1000}];" }
@@ -166,7 +181,9 @@ fn _inst(f: Func, v: Val, prefix: str) -> str {
         return f"v{id} = xs[{v.imm}];"
     }
     if op == O_COPY { return f"v{id} = {r(0)};" }
-    if op == O_IADD and v.ty == T_PTR { return f"v{id} = (char *)((uintptr_t){r(0)} + (uintptr_t){r(1)});" }
+    if op == O_IADD and v.ty == T_PTR {
+        return f"v{id} = (char *)((uintptr_t){r(0)} + (uintptr_t){r(1)});"
+    }
     if op == O_IADD { return f"v{id} = (int64_t)((uint64_t){i(0)} + (uint64_t){i(1)});" }
     if op == O_ISUB { return f"v{id} = (int64_t)((uint64_t){i(0)} - (uint64_t){i(1)});" }
     if op == O_IMUL { return f"v{id} = (int64_t)((uint64_t){r(0)} * (uint64_t){r(1)});" }
@@ -211,7 +228,9 @@ fn _inst(f: Func, v: Val, prefix: str) -> str {
         return f"v{id} = {r(0)} != {r(0)} ? 0 : {r(0)} >= 2147483647.0 ? 2147483647LL : {r(0)} <= -2147483648.0 ? -2147483648LL : (int64_t)(int32_t){r(0)};"
     }
     if op == O_FCMP and v.imm == 6 { return f"v{id} = isnan({r(0)}) || isnan({r(1)});" }
-    if op == O_FCMP and v.imm >= 7 and v.imm <= 9 { return f"v{id} = !({r(0)} {_UNORD_C[v.imm - 7]} {r(1)});" }
+    if op == O_FCMP and v.imm >= 7 and v.imm <= 9 {
+        return f"v{id} = !({r(0)} {_UNORD_C[v.imm - 7]} {r(1)});"
+    }
     if op == O_FCMP { return f"v{id} = {r(0)} {_cop(v.imm)} {r(1)};" }
     if op == O_ICMP { return f"v{id} = {i(0)} {_cop(v.imm)} {i(1)};" }
     if op == O_LOAD { return f"v{id} = (({_elem(v.ty, v.imm)} *){r(0)})[{r(1)}];" }
@@ -220,12 +239,25 @@ fn _inst(f: Func, v: Val, prefix: str) -> str {
         return f"(({_elem(ty, v.imm)} *){r(0)})[{r(1)}] = {r(2)};"
     }
     if op == O_INDEX {
-        let fail = _trap(f, v, S_INDEX, f"out[0] = {r(0)}; out[1] = {r(1)}; out[2] = {if v.elem == E_B8 { 1 } else { 0 }}; ")
+        let fail = _trap(
+            f,
+            v,
+            S_INDEX,
+            f"out[0] = {r(0)}; out[1] = {r(1)}; out[2] = {if v.elem == E_B8 { 1 } else { 0 }}; "
+        )
         return f"v{id} = {r(0)}; if ((uint64_t)v{id} >= (uint64_t){r(1)}) {{ if (v{id} < 0 && v{id} + {r(1)} >= 0) v{id} += {r(1)}; else {fail} }}"
     }
     if op == O_ADDO or op == O_SUBO or op == O_MULO {
         let fn_name = if op == O_ADDO { "add" } elif op == O_SUBO { "sub" } else { "mul" }
-        let code = if op == O_ADDO { OV_ADD } elif op == O_SUBO { OV_SUB } elif v.imm == 5 { 5 } else { OV_MUL }
+        let code = if op == O_ADDO {
+            OV_ADD
+        } elif op == O_SUBO {
+            OV_SUB
+        } elif v.imm == 5 {
+            5
+        } else {
+            OV_MUL
+        }
         return f"if (__builtin_{fn_name}_overflow({r(0)}, {r(1)}, &v{id})) {_trap(f, v, S_OVERFLOW, f"out[0] = {code}; ")}"
     }
     if op == O_NEGO {
@@ -302,9 +334,13 @@ fn _inst(f: Func, v: Val, prefix: str) -> str {
         return f"v{id} = {_HELPER_C[v.imm]}({', '.join(cargs)});"
     }
     if op == O_POPCNT { return f"v{id} = __builtin_popcountll((uint64_t){r(0)}{_low(v.imm)});" }
-    if op == O_CLZ and v.imm == 32 { return f"v{id} = (uint32_t){r(0)} == 0 ? 32 : __builtin_clz((uint32_t){r(0)});" }
+    if op == O_CLZ and v.imm == 32 {
+        return f"v{id} = (uint32_t){r(0)} == 0 ? 32 : __builtin_clz((uint32_t){r(0)});"
+    }
     if op == O_CLZ { return f"v{id} = {r(0)} == 0 ? 64 : __builtin_clzll((uint64_t){r(0)});" }
-    if op == O_CTZ and v.imm == 32 { return f"v{id} = (uint32_t){r(0)} == 0 ? 32 : __builtin_ctz((uint32_t){r(0)});" }
+    if op == O_CTZ and v.imm == 32 {
+        return f"v{id} = (uint32_t){r(0)} == 0 ? 32 : __builtin_ctz((uint32_t){r(0)});"
+    }
     if op == O_CTZ { return f"v{id} = {r(0)} == 0 ? 64 : __builtin_ctzll((uint64_t){r(0)});" }
     if op == O_ROR and v.imm == 32 {
         return f"{{ uint32_t x = (uint32_t){r(0)}; unsigned k = (unsigned){r(1)} & 31; v{id} = (int64_t)(uint32_t)(k ? (x >> k) | (x << (32 - k)) : x); }}"
@@ -314,18 +350,28 @@ fn _inst(f: Func, v: Val, prefix: str) -> str {
     }
     if op == O_SALLOC { return f"memset(sa{id}, 0, sizeof sa{id}); v{id} = (char *)sa{id};" }
     if op == O_VLOAD and v.ty == T_V4 { return f"memcpy(&v{id}, ((float *){r(0)}) + {r(1)}, 16);" }
-    if op == O_VSTORE and f.vals[a[2]].ty == T_V4 { return f"{{ tier_v4 t = {r(2)}; memcpy(((float *){r(0)}) + {r(1)}, &t, 16); }}" }
+    if op == O_VSTORE and f.vals[a[2]].ty == T_V4 {
+        return f"{{ tier_v4 t = {r(2)}; memcpy(((float *){r(0)}) + {r(1)}, &t, 16); }}"
+    }
     if op == O_VLOAD { return f"memcpy(&v{id}, ((double *){r(0)}) + {r(1)}, 16);" }
-    if op == O_VSTORE { return f"{{ tier_v2 t = {r(2)}; memcpy(((double *){r(0)}) + {r(1)}, &t, 16); }}" }
-    if op == O_VSQRT and v.ty == T_V4 { return f"v{id} = (tier_v4){{sqrtf({r(0)}[0]), sqrtf({r(0)}[1]), sqrtf({r(0)}[2]), sqrtf({r(0)}[3])}};" }
-    if op == O_VSPLAT and v.ty == T_V4 { return f"v{id} = (tier_v4){{{r(0)}, {r(0)}, {r(0)}, {r(0)}}};" }
+    if op == O_VSTORE {
+        return f"{{ tier_v2 t = {r(2)}; memcpy(((double *){r(0)}) + {r(1)}, &t, 16); }}"
+    }
+    if op == O_VSQRT and v.ty == T_V4 {
+        return f"v{id} = (tier_v4){{sqrtf({r(0)}[0]), sqrtf({r(0)}[1]), sqrtf({r(0)}[2]), sqrtf({r(0)}[3])}};"
+    }
+    if op == O_VSPLAT and v.ty == T_V4 {
+        return f"v{id} = (tier_v4){{{r(0)}, {r(0)}, {r(0)}, {r(0)}}};"
+    }
     if op == O_VADD { return f"v{id} = {r(0)} + {r(1)};" }
     if op == O_VSUB { return f"v{id} = {r(0)} - {r(1)};" }
     if op == O_VMUL { return f"v{id} = {r(0)} * {r(1)};" }
     if op == O_VDIV { return f"v{id} = {r(0)} / {r(1)};" }
     if op == O_VNEG { return f"v{id} = -{r(0)};" }
     if op == O_VSQRT { return f"v{id} = (tier_v2){{sqrt({r(0)}[0]), sqrt({r(0)}[1])}};" }
-    if op == O_VMULL and (f.vals[a[1]].ty == T_F64 or f.vals[a[1]].ty == T_F32) { return f"v{id} = {r(0)} * {r(1)};" }
+    if op == O_VMULL and (f.vals[a[1]].ty == T_F64 or f.vals[a[1]].ty == T_F32) {
+        return f"v{id} = {r(0)} * {r(1)};"
+    }
     if op == O_VMULL { return f"v{id} = {r(0)} * {r(1)}[{v.imm}];" }
     if op == O_VSPLAT { return f"v{id} = (tier_v2){{{r(0)}, {r(0)}}};" }
     if op == O_VPACK { return f"v{id} = (tier_v2){{{r(0)}, {r(1)}}};" }

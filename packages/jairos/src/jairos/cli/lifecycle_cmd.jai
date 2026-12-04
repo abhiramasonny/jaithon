@@ -33,7 +33,9 @@ fn _fqn(name: str) -> str { return if name.starts_with("/") { name } else { "/" 
 
 fn _call(live: any, srv: any, name: str, request: any) -> any {
     let c = live.node.client(srv, name)
-    if not c.wait_for_service(live.wait(10.0)) { throw RuntimeError(f"no lifecycle service {name}") }
+    if not c.wait_for_service(live.wait(10.0)) {
+        throw RuntimeError(f"no lifecycle service {name}")
+    }
     return c.call(request, live.wait(15.0))
 }
 

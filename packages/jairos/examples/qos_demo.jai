@@ -19,8 +19,19 @@ fn step(ms: int) -> void {
 }
 
 let deadline = QoS(deadline: ros.ms(100))
-let fast = talker.publisher(String, "deadline_demo", qos: deadline, on_deadline_missed: |s| log.warn(f"offered deadline missed, total {s.total_count}"))
-let slow = listener.subscribe(String, "deadline_demo", |m| log.info(f"deadline_demo got '{m.data}'"), qos: deadline, on_deadline_missed: |s| log.warn(f"requested deadline missed, total {s.total_count}"))
+let fast = talker.publisher(
+    String,
+    "deadline_demo",
+    qos: deadline,
+    on_deadline_missed: |s| log.warn(f"offered deadline missed, total {s.total_count}")
+)
+let slow = listener.subscribe(
+    String,
+    "deadline_demo",
+    |m| log.info(f"deadline_demo got '{m.data}'"),
+    qos: deadline,
+    on_deadline_missed: |s| log.warn(f"requested deadline missed, total {s.total_count}")
+)
 fast.publish(String(data: "on time"))
 step(50)
 step(200)
@@ -33,12 +44,28 @@ for i in 0..3 {
     lp.publish(String(data: f"sample {i}"))
     step(100)
 }
-listener.subscribe(String, "lifespan_demo", |m| log.info(f"late joiner got '{m.data}' (older samples expired)"), qos: QoS.latched(depth: 3))
+listener.subscribe(
+    String,
+    "lifespan_demo",
+    |m| log.info(f"late joiner got '{m.data}' (older samples expired)"),
+    qos: QoS.latched(depth: 3)
+)
 step(1)
 
 let manual = QoS(liveliness: Liveliness.MANUAL_BY_TOPIC, lease: ros.ms(100))
-let alive = talker.publisher(String, "liveliness_demo", qos: manual, on_liveliness_lost: |s| log.warn(f"publisher lost liveliness, total {s.total_count}"))
-listener.subscribe(String, "liveliness_demo", |m| null, qos: manual, on_liveliness_changed: |s| log.info(f"liveliness changed: alive {s.alive_count}, not alive {s.not_alive_count}"))
+let alive = talker.publisher(
+    String,
+    "liveliness_demo",
+    qos: manual,
+    on_liveliness_lost: |s| log.warn(f"publisher lost liveliness, total {s.total_count}")
+)
+listener.subscribe(
+    String,
+    "liveliness_demo",
+    |m| null,
+    qos: manual,
+    on_liveliness_changed: |s| log.info(f"liveliness changed: alive {s.alive_count}, not alive {s.not_alive_count}")
+)
 step(1)
 step(150)
 alive.assert_liveliness()

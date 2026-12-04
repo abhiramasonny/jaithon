@@ -9,19 +9,19 @@ fn gen(keys: list[int], n: int) -> void {
     var s: int = 99
     for i in 0..n {
         s = s *% 6364136223846793005 +% 1442695040888963407
-        keys[i] = ((s >> 33) & 0x7FFFFFFF) + 1
+        keys[i] = (s >> 33 & 0x7FFFFFFF) + 1
     }
 }
 
 @compile
 fn slot(k: int) -> int {
-    return ((k *% 0x1E3779B97F4A7C15) >> 43) & (CAP - 1)
+    return k *% 0x1E3779B97F4A7C15 >> 43 & CAP - 1
 }
 
 @compile
 fn insert(tk: list[int], tv: list[int], k: int, v: int) -> void {
     var i: int = slot(k)
-    while tk[i] != 0 and tk[i] != k { i = (i + 1) & (CAP - 1) }
+    while tk[i] != 0 and tk[i] != k { i = i + 1 & CAP - 1 }
     tk[i] = k
     tv[i] = v
 }
@@ -31,7 +31,7 @@ fn lookup(tk: list[int], tv: list[int], k: int) -> int {
     var i: int = slot(k)
     while tk[i] != 0 {
         if tk[i] == k { return tv[i] }
-        i = (i + 1) & (CAP - 1)
+        i = i + 1 & CAP - 1
     }
     return -1
 }

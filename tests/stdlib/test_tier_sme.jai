@@ -164,7 +164,15 @@ fn s_ct(a: list[float], b: list[float], c: list[float], m: int, n: int, k: int) 
 }
 
 @fast_math
-fn f_off(a: list[float], ao: int, b: list[float], bo: int, c: list[float], co: int, n: int) -> void {
+fn f_off(
+    a: list[float],
+    ao: int,
+    b: list[float],
+    bo: int,
+    c: list[float],
+    co: int,
+    n: int
+) -> void {
     for i in 0..n {
         for j in 0..n {
             var s: float = 0.0
@@ -174,7 +182,15 @@ fn f_off(a: list[float], ao: int, b: list[float], bo: int, c: list[float], co: i
     }
 }
 
-fn s_off(a: list[float], ao: int, b: list[float], bo: int, c: list[float], co: int, n: int) -> void {
+fn s_off(
+    a: list[float],
+    ao: int,
+    b: list[float],
+    bo: int,
+    c: list[float],
+    co: int,
+    n: int
+) -> void {
     for i in 0..n {
         for j in 0..n {
             var s: float = 0.0
@@ -232,7 +248,7 @@ fn _fill(n: int, seed: int) -> list[float] {
     var out: list[float] = [0.0] * n
     var x = seed
     for i in 0..n {
-        x = (x * 1103515245 + 12345) & 0x7fffffff
+        x = x * 1103515245 + 12345 & 0x7fffffff
         out[i] = float(x % 2001 - 1000) / 997.0
     }
     return out
@@ -263,16 +279,37 @@ let SHAPES: list[tuple[int, int, int]] = [
     (64, 64, 64),
 ]
 
-fn _check(fast_name: str, fast_fn: any, strict_name: str, strict_fn: any, shapes: list[tuple[int, int, int]], c_len: fn(int, int, int) -> int) -> void {
+fn _check(
+    fast_name: str,
+    fast_fn: any,
+    strict_name: str,
+    strict_fn: any,
+    shapes: list[tuple[int, int, int]],
+    c_len: fn(int, int, int) -> int
+) -> void {
     _check_on(_compiled(fast_name, fast_fn), fast_name, strict_name, strict_fn, shapes, c_len)
     var small: list[tuple[int, int, int]] = []
     for (m, n, k) in shapes {
         if n * k <= 4096 { small.push((m, n, k)) }
     }
-    _check_on(_compiled(fast_name, fast_fn, true), fast_name + " neon", strict_name, strict_fn, small, c_len)
+    _check_on(
+        _compiled(fast_name, fast_fn, true),
+        fast_name + " neon",
+        strict_name,
+        strict_fn,
+        small,
+        c_len
+    )
 }
 
-fn _check_on(fast: any, fast_name: str, strict_name: str, strict_fn: any, shapes: list[tuple[int, int, int]], c_len: fn(int, int, int) -> int) -> void {
+fn _check_on(
+    fast: any,
+    fast_name: str,
+    strict_name: str,
+    strict_fn: any,
+    shapes: list[tuple[int, int, int]],
+    c_len: fn(int, int, int) -> int
+) -> void {
     let strict = _strict(strict_name, strict_fn)
     for (m, n, k) in shapes {
         let a = _fill(m * k, m + 3 * n + 7 * k)
@@ -290,13 +327,17 @@ fn _mn(m: int, n: int, k: int) -> int { return m * n }
 
 fn test_accumulate_ikj() -> void { _check("f_ikj", f_ikj, "s_ikj", s_ikj, SHAPES, _mn) }
 
-fn test_accumulate_subtract() -> void { _check("f_ikj_sub", f_ikj_sub, "s_ikj_sub", s_ikj_sub, SHAPES, _mn) }
+fn test_accumulate_subtract() -> void {
+    _check("f_ikj_sub", f_ikj_sub, "s_ikj_sub", s_ikj_sub, SHAPES, _mn)
+}
 
 fn test_dot_store() -> void { _check("f_dot", f_dot, "s_dot", s_dot, SHAPES, _mn) }
 
 fn test_dot_add() -> void { _check("f_dot_add", f_dot_add, "s_dot_add", s_dot_add, SHAPES, _mn) }
 
-fn test_dot_sub_commuted() -> void { _check("f_dot_sub", f_dot_sub, "s_dot_sub", s_dot_sub, SHAPES, _mn) }
+fn test_dot_sub_commuted() -> void {
+    _check("f_dot_sub", f_dot_sub, "s_dot_sub", s_dot_sub, SHAPES, _mn)
+}
 
 fn test_b_transposed() -> void { _check("f_nt", f_nt, "s_nt", s_nt, SHAPES, _mn) }
 
@@ -402,7 +443,10 @@ fn test_float32_lists() -> void {
         _compiled_call(|| fast(a, b, c, m, n, k))
         for i in 0..m * n {
             let tol = 1e-5 * float(k + 1) * (1.0 + abs(want[i]))
-            assert_true(abs(c[i] - want[i]) <= tol, f"f32 {m}x{n}x{k} slot {i}: {c[i]} against {want[i]}")
+            assert_true(
+                abs(c[i] - want[i]) <= tol,
+                f"f32 {m}x{n}x{k} slot {i}: {c[i]} against {want[i]}"
+            )
         }
     }
 }

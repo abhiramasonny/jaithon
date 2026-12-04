@@ -21,7 +21,9 @@ let POLYHAVEN = "~/Developer/datasets/polyhaven"
 
 fn _home(p: str) -> str { return p.replace("~", env_or("HOME", "")) }
 
-fn _lin(c: float) -> float { return if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055) ** 2.4 } }
+fn _lin(c: float) -> float {
+    return if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055) ** 2.4 }
+}
 
 fn _rgb(r: float, g: float, b: float) -> list[float] { return [_lin(r), _lin(g), _lin(b), 1.0] }
 
@@ -61,8 +63,19 @@ class X500 {
         for (x, y) in [(0.174, 0.174), (-0.174, 0.174), (0.174, -0.174), (-0.174, -0.174)] {
             self._add(scene, base, _m(vec3(x, y, 0.032), -0.45))
         }
-        let rotors = [(0.174, -0.174, 1.0), (-0.174, 0.174, 1.0), (0.174, 0.174, -1.0), (-0.174, -0.174, -1.0)]
-        let prop = Material(_rgb(0.08, 0.08, 0.09), 0.0, 0.32, clearcoat: 0.6, clearcoat_roughness: 0.15)
+        let rotors = [
+            (0.174, -0.174, 1.0),
+            (-0.174, 0.174, 1.0),
+            (0.174, 0.174, -1.0),
+            (-0.174, -0.174, -1.0),
+        ]
+        let prop = Material(
+            _rgb(0.08, 0.08, 0.09),
+            0.0,
+            0.32,
+            clearcoat: 0.6,
+            clearcoat_roughness: 0.15
+        )
         for (x, y, spin) in rotors {
             let hub = vec3(x, y, 0.06)
             for part in bell.parts {
@@ -73,7 +86,27 @@ class X500 {
             let model = if spin > 0.0 { ccw } else { cw }
             for part in model.parts {
                 let n = scene.add(_mesh(part.mesh), prop)
-                let m = _mul(_m(vec3(-0.022, -0.14638461538461536, -0.016), 0.0), [s, 0.0, 0.0, 0.0, 0.0, s, 0.0, 0.0, 0.0, 0.0, s, 0.0, 0.0, 0.0, 0.0, 1.0])
+                let m = _mul(
+                    _m(vec3(-0.022, -0.14638461538461536, -0.016), 0.0),
+                    [
+                        s,
+                        0.0,
+                        0.0,
+                        0.0,
+                        0.0,
+                        s,
+                        0.0,
+                        0.0,
+                        0.0,
+                        0.0,
+                        s,
+                        0.0,
+                        0.0,
+                        0.0,
+                        0.0,
+                        1.0,
+                    ]
+                )
                 self.rotors.push((n, _mul(m, part.matrix), hub, spin))
             }
         }
@@ -165,7 +198,13 @@ fn _robot(scene: Scene, xml: str, qpos: list[float]) -> SceneSync {
         if r > 0.85 and gg > 0.9 and b > 0.9 and r < 0.95 {
             m = Material(_rgb(0.82, 0.84, 0.85), 1.0, 0.3)
         } elif lum > 0.85 {
-            m = Material(_rgb(r * 0.92, gg * 0.92, b * 0.92), 0.0, 0.28, clearcoat: 0.5, clearcoat_roughness: 0.12)
+            m = Material(
+                _rgb(r * 0.92, gg * 0.92, b * 0.92),
+                0.0,
+                0.28,
+                clearcoat: 0.5,
+                clearcoat_roughness: 0.12
+            )
         } elif lum < 0.05 {
             m = Material(_rgb(0.06, 0.06, 0.065), 0.0, 0.42)
         } elif lum < 0.3 {
@@ -197,7 +236,12 @@ fn _drone_scene() -> tuple[Scene, X500] {
     let scene = Scene()
     let ground = _ground_set("aerial_grass_rock", 9.0)
     let terrain = Terrain()
-    let land = outdoor(scene, hdr: _hdr("kloofendal_48d_partly_cloudy_puresky"), ground: ground, terrain: terrain)
+    let land = outdoor(
+        scene,
+        hdr: _hdr("kloofendal_48d_partly_cloudy_puresky"),
+        ground: ground,
+        terrain: terrain
+    )
     _field = [GrassField(scene, terrain, GrassPreset.airfield(), exclude: [0.0, 0.0, 1.62, 1.62])]
     _field[0].cover(land)
     rim(scene, terrain, vec3(0.0, 0.0, 0.0), 1.6, 1.6, 0.55)
@@ -217,17 +261,52 @@ fn _markings(scene: Scene) -> void {
     let segs = 72
     for i in 0..segs {
         let a = 2.0 * math.PI * i / segs
-        scene.add(bar, paint, transform(_yaw(a), vec3(1.3 * math.cos(a), 1.3 * math.sin(a), z)), vec3(0.07, 0.115, 0.004))
+        scene.add(
+            bar,
+            paint,
+            transform(_yaw(a), vec3(1.3 * math.cos(a), 1.3 * math.sin(a), z)),
+            vec3(0.07, 0.115, 0.004)
+        )
     }
-    for y in [-0.27, 0.27] { scene.add(bar, paint, transform(quat(), vec3(0.0, y, z)), vec3(0.8, 0.1, 0.004)) }
+    for y in [-0.27, 0.27] {
+        scene.add(bar, paint, transform(quat(), vec3(0.0, y, z)), vec3(0.8, 0.1, 0.004))
+    }
     scene.add(bar, paint, transform(quat(), vec3(0.0, 0.0, z)), vec3(0.1, 0.54, 0.004))
 }
 
 fn _studio_scene() -> Scene {
     let scene = Scene()
     studio(scene, distance: 2.6, key_azimuth: 2.5)
-    let _go2 = _robot(scene, _home(MENAGERIE) + "/unitree_go2/go2.xml", [0.15, 0.55, 0.27, 0.9659, 0.0, 0.0, -0.2588, 0.0, 0.9, -1.8, 0.0, 0.9, -1.8, 0.0, 0.9, -1.8, 0.0, 0.9, -1.8])
-    let _panda = _robot(scene, _home(MENAGERIE) + "/franka_emika_panda/panda.xml", [0.2, -0.25, 0.0, -2.25, 0.0, 2.0, 1.0, 0.04, 0.04])
+    let _go2 = _robot(
+        scene,
+        _home(MENAGERIE) + "/unitree_go2/go2.xml",
+        [
+            0.15,
+            0.55,
+            0.27,
+            0.9659,
+            0.0,
+            0.0,
+            -0.2588,
+            0.0,
+            0.9,
+            -1.8,
+            0.0,
+            0.9,
+            -1.8,
+            0.0,
+            0.9,
+            -1.8,
+            0.0,
+            0.9,
+            -1.8,
+        ]
+    )
+    let _panda = _robot(
+        scene,
+        _home(MENAGERIE) + "/franka_emika_panda/panda.xml",
+        [0.2, -0.25, 0.0, -2.25, 0.0, 2.0, 1.0, 0.04, 0.04]
+    )
     return scene
 }
 
@@ -235,7 +314,13 @@ fn _grid_scene() -> Scene {
     let scene = Scene()
     warehouse(scene, ground: _ground_set("concrete_floor_worn_001", 2.5))
     let ball = Mesh(sphere(0.22, 96, 48))
-    let colors = [_rgb(0.95, 0.64, 0.38), _rgb(0.75, 0.75, 0.77), _rgb(0.55, 0.06, 0.05), _rgb(0.05, 0.25, 0.6), _rgb(0.9, 0.9, 0.9)]
+    let colors = [
+        _rgb(0.95, 0.64, 0.38),
+        _rgb(0.75, 0.75, 0.77),
+        _rgb(0.55, 0.06, 0.05),
+        _rgb(0.05, 0.25, 0.6),
+        _rgb(0.9, 0.9, 0.9),
+    ]
     for row in 0..5 {
         for col in 0..6 {
             let rough = 0.05 + 0.19 * col
@@ -277,7 +362,9 @@ fn _time_pt(scene: Scene, cam: Camera, w: int, h: int) -> void {
     r.render_still(scene, cam, 64)
     let s = (precise.monotonic_ns() - t0) / 1e9
     target.free()
-    print(f"path tracer {w}x{h}: {64.0 / s:.1f} samples per pixel per second ({64.0 * w * h / s / 1e6:.0f} M paths/s)")
+    print(
+        f"path tracer {w}x{h}: {64.0 / s:.1f} samples per pixel per second ({64.0 * w * h / s / 1e6:.0f} M paths/s)"
+    )
 }
 
 fn _turntable(scene: Scene, drone: X500, t: float) -> Camera {
@@ -286,7 +373,13 @@ fn _turntable(scene: Scene, drone: X500, t: float) -> Camera {
     let lift = 0.55 * (0.5 - 0.5 * math.cos(math.PI * min(t / 2.0, 1.0)))
     let z = 0.24 + lift
     drone.update(transform(quat(), vec3(0.0, 0.0, z)), 2.0 * math.PI * 90.0 * t)
-    return Camera(look_at(vec3(1.6 * math.cos(a), 1.6 * math.sin(a), 0.45 + 0.4 * lift), vec3(0.0, 0.0, z - 0.05)), fov_y: 0.6)
+    return Camera(
+        look_at(
+            vec3(1.6 * math.cos(a), 1.6 * math.sin(a), 0.45 + 0.4 * lift),
+            vec3(0.0, 0.0, z - 0.05)
+        ),
+        fov_y: 0.6
+    )
 }
 
 fn main() -> void {
@@ -313,7 +406,11 @@ fn main() -> void {
     let studio_cam = Camera(look_at(vec3(-2.4, 0.25, 1.0), vec3(0.2, 0.08, 0.42)), fov_y: 0.52)
     let grid_scene = _grid_scene()
     let grid_cam = Camera(look_at(vec3(-3.4, -0.9, 2.6), vec3(-0.05, 0.0, 0.1)), fov_y: 0.6)
-    let shots = [("drone", drone_scene, drone_cam), ("studio", studio_scene, studio_cam), ("materials", grid_scene, grid_cam)]
+    let shots = [
+        ("drone", drone_scene, drone_cam),
+        ("studio", studio_scene, studio_cam),
+        ("materials", grid_scene, grid_cam),
+    ]
     let only = _arg("--only", "")
     for (name, scene, cam) in shots {
         if only != "" and only != name { continue }

@@ -51,12 +51,20 @@ pub fn classify(topic: str, publishes: bool) -> (str, str) {
     if svc != null {
         let s: str = svc
         for suffix in ["/_action/send_goal", "/_action/cancel_goal", "/_action/get_result"] {
-            if s.ends_with(suffix) { return (if client { "call" } else { "execute" }, s.slice(0, s.len() - suffix.len())) }
+            if s.ends_with(suffix) {
+                return (if client { "call" } else { "execute" }, s.slice(0, s.len() - suffix.len()))
+            }
         }
         return (if client { "request" } else { "reply" }, s)
     }
     for suffix in ["/_action/feedback", "/_action/status"] {
-        if topic.ends_with(suffix) { return (if publishes { "execute" } else { "call" }, topic.slice(0, topic.len() - suffix.len())) }
+        if topic.ends_with(suffix) {
+            return (if publishes {
+                "execute"
+            } else {
+                "call"
+            }, topic.slice(0, topic.len() - suffix.len()))
+        }
     }
     return (if publishes { "publish" } else { "subscribe" }, topic)
 }
@@ -80,7 +88,9 @@ pub class Rule {
         return false
     }
 
-    fn __repr__(self) -> str { return f"Rule({if self.allow { "ALLOW" } else { "DENY" }} {self.kind} {self.patterns})" }
+    fn __repr__(self) -> str {
+        return f"Rule({if self.allow { "ALLOW" } else { "DENY" }} {self.kind} {self.patterns})"
+    }
 }
 
 #: The permissions of one enclave: deny rules win, then allow rules, and anything else is denied.
@@ -96,7 +106,9 @@ pub class Permissions {
     #: Permission to grant everything (what `create_enclave` starts an enclave with).
     pub static fn allow_all(enclave: str) -> Permissions {
         var rules: list[Rule] = []
-        for k in ["publish", "subscribe", "request", "reply", "call", "execute"] { rules.push(Rule(k, true, ["*"])) }
+        for k in ["publish", "subscribe", "request", "reply", "call", "execute"] {
+            rules.push(Rule(k, true, ["*"]))
+        }
         return Permissions(enclave, rules)
     }
 
@@ -110,7 +122,9 @@ pub class Permissions {
     #: The canonical JSON text that keystores sign.
     pub fn to_json(self) -> str {
         var rules: list[dict[str, any]] = []
-        for r in self.rules { rules.push({"kind": r.kind, "allow": r.allow, "patterns": r.patterns}) }
+        for r in self.rules {
+            rules.push({"kind": r.kind, "allow": r.allow, "patterns": r.patterns})
+        }
         return stringify({"enclave": self.enclave, "rules": rules})
     }
 
@@ -127,7 +141,15 @@ pub class Permissions {
 }
 
 fn _expand(ns: str, node: str, name: str) -> str {
-    let base = if ns == "/" or ns == "" { "" } else { if ns.starts_with("/") { ns } else { "/" + ns } }
+    let base = if ns == "/" or ns == "" {
+        ""
+    } else {
+        if ns.starts_with("/") {
+            ns
+        } else {
+            "/" + ns
+        }
+    }
     if name.starts_with("~") {
         let node_fq = base + "/" + node
         return node_fq + name.slice(1, name.len())
@@ -154,7 +176,9 @@ pub fn parse_policy(text: str, source: str = "policy") -> dict[str, list[Rule]] 
     } catch e: Error {
         throw PolicyError(f"{source}: not XML: {e.message}")
     }
-    if root.name != "policy" { throw PolicyError(f"{source}: the root element is <{root.name}>, expected <policy>") }
+    if root.name != "policy" {
+        throw PolicyError(f"{source}: the root element is <{root.name}>, expected <policy>")
+    }
     let enclaves = root.find("enclaves")
     if enclaves == null { throw PolicyError(f"{source}: <policy> has no <enclaves>") }
     var out: dict[str, list[Rule]] = {}
@@ -175,7 +199,9 @@ pub fn parse_policy(text: str, source: str = "policy") -> dict[str, list[Rule]] 
             for (group, item, kinds) in groups {
                 for block in prof.find_all(group) {
                     var names: list[str] = []
-                    for t in block.find_all(item) { names.push(_expand(ns, node, t.text_content().strip())) }
+                    for t in block.find_all(item) {
+                        names.push(_expand(ns, node, t.text_content().strip()))
+                    }
                     for k in kinds {
                         let allow = _access(block, k, f"{source}: enclave {path} <{group}>")
                         if allow != null { rules.push(Rule(k, allow, names)) }
@@ -196,7 +222,13 @@ pub class TopicRule {
     #: NONE, SIGN or ENCRYPT.
     pub let data_protection: str
 
-    pub fn init(self, expression: str, read_access_control: bool, write_access_control: bool, data_protection: str) {
+    pub fn init(
+        self,
+        expression: str,
+        read_access_control: bool,
+        write_access_control: bool,
+        data_protection: str
+    ) {
         self.expression = expression
         self.read_access_control = read_access_control
         self.write_access_control = write_access_control
@@ -283,52 +315,50 @@ pub fn parse_governance(text: str) -> Governance {
     if access != null {
         for t in access.find_all("topic_rule") {
             let ex = t.find("topic_expression")
-            topics.push(TopicRule(
-                if ex == null { "*" } else { ex.text_content().strip() },
-                _bool(t.find("enable_read_access_control"), true),
-                _bool(t.find("enable_write_access_control"), true),
-                _kind(t.find("data_protection_kind"), "ENCRYPT")
-            ))
+            topics.push(TopicRule(if ex == null {
+                "*"
+            } else {
+                ex.text_content().strip()
+            }, _bool(t.find("enable_read_access_control"), true), _bool(t.find("enable_write_access_control"), true), _kind(t.find("data_protection_kind"), "ENCRYPT")))
         }
     }
-    return Governance(
-        _bool(r.find("allow_unauthenticated_participants"), false),
-        _bool(r.find("enable_join_access_control"), true),
-        _kind(r.find("rtps_protection_kind"), "SIGN"),
-        _kind(r.find("discovery_protection_kind"), "ENCRYPT"),
-        _kind(r.find("liveliness_protection_kind"), "ENCRYPT"),
-        if topics.len() > 0 { topics } else { null }
-    )
+    return Governance(_bool(r.find("allow_unauthenticated_participants"), false), _bool(r.find("enable_join_access_control"), true), _kind(r.find("rtps_protection_kind"), "SIGN"), _kind(r.find("discovery_protection_kind"), "ENCRYPT"), _kind(r.find("liveliness_protection_kind"), "ENCRYPT"), if topics.len() > 0 {
+        topics
+    } else {
+        null
+    })
 }
 
 #: The governance document a new keystore starts with (SROS2's default: authenticated participants
 #: only, access control on, every topic's data encrypted).
 pub fn default_governance_xml(data_protection: str = "ENCRYPT") -> str {
-    return "\n".join([
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
-        "<dds>",
-        "  <domain_access_rules>",
-        "    <domain_rule>",
-        "      <domains><id_range><min>0</min><max>230</max></id_range></domains>",
-        "      <allow_unauthenticated_participants>false</allow_unauthenticated_participants>",
-        "      <enable_join_access_control>true</enable_join_access_control>",
-        "      <discovery_protection_kind>ENCRYPT</discovery_protection_kind>",
-        "      <liveliness_protection_kind>ENCRYPT</liveliness_protection_kind>",
-        "      <rtps_protection_kind>SIGN</rtps_protection_kind>",
-        "      <topic_access_rules>",
-        "        <topic_rule>",
-        "          <topic_expression>*</topic_expression>",
-        "          <enable_discovery_protection>true</enable_discovery_protection>",
-        "          <enable_liveliness_protection>true</enable_liveliness_protection>",
-        "          <enable_read_access_control>true</enable_read_access_control>",
-        "          <enable_write_access_control>true</enable_write_access_control>",
-        "          <metadata_protection_kind>ENCRYPT</metadata_protection_kind>",
-        f"          <data_protection_kind>{data_protection}</data_protection_kind>",
-        "        </topic_rule>",
-        "      </topic_access_rules>",
-        "    </domain_rule>",
-        "  </domain_access_rules>",
-        "</dds>",
-        "",
-    ])
+    return "\n".join(
+        [
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+            "<dds>",
+            "  <domain_access_rules>",
+            "    <domain_rule>",
+            "      <domains><id_range><min>0</min><max>230</max></id_range></domains>",
+            "      <allow_unauthenticated_participants>false</allow_unauthenticated_participants>",
+            "      <enable_join_access_control>true</enable_join_access_control>",
+            "      <discovery_protection_kind>ENCRYPT</discovery_protection_kind>",
+            "      <liveliness_protection_kind>ENCRYPT</liveliness_protection_kind>",
+            "      <rtps_protection_kind>SIGN</rtps_protection_kind>",
+            "      <topic_access_rules>",
+            "        <topic_rule>",
+            "          <topic_expression>*</topic_expression>",
+            "          <enable_discovery_protection>true</enable_discovery_protection>",
+            "          <enable_liveliness_protection>true</enable_liveliness_protection>",
+            "          <enable_read_access_control>true</enable_read_access_control>",
+            "          <enable_write_access_control>true</enable_write_access_control>",
+            "          <metadata_protection_kind>ENCRYPT</metadata_protection_kind>",
+            f"          <data_protection_kind>{data_protection}</data_protection_kind>",
+            "        </topic_rule>",
+            "      </topic_access_rules>",
+            "    </domain_rule>",
+            "  </domain_access_rules>",
+            "</dds>",
+            "",
+        ]
+    )
 }

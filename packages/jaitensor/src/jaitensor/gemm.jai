@@ -1105,7 +1105,20 @@ pub fn dispatch_plan(
         throw ValueError(f"plan {plan.to_str()} cannot run {rows}x{inner}x{columns}")
     }
     _amp = half.default_precision() == half.FP16
-    encode(plan, a, b, output, bias, rows, inner, columns, trans_a, trans_b, epilogue, partials: partials)
+    encode(
+        plan,
+        a,
+        b,
+        output,
+        bias,
+        rows,
+        inner,
+        columns,
+        trans_a,
+        trans_b,
+        epilogue,
+        partials: partials
+    )
 }
 
 #: Multiply `batch` pairs of equally shaped matrices in one dispatch.

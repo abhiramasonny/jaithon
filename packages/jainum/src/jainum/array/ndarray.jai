@@ -814,7 +814,11 @@ fn _binary_arrays(left: NDArray, right: NDArray, op: int) -> NDArray {
     let fusable = lanes == 1 and a_wrap >= 0 and b_wrap >= 0 and a_wrap % 4 == 0 and b_wrap % 4 == 0
     let quad = _BINARY4 and quarters and a_wrap >= 0 and b_wrap >= 0
     if fusable and deferring(_ARITH[op], count) {
-        let kernel = if quad { kernel_of(_LOCAL, "nd_binary4") } else { kernel_of(SOURCE, "nd_binary") }
+        let kernel = if quad {
+            kernel_of(_LOCAL, "nd_binary4")
+        } else {
+            kernel_of(SOURCE, "nd_binary")
+        }
         let threads = if quad { count // 4 } else { count }
         let scalars = if quad {
             [count // 4, op, mode, low, high, a_wrap, b_wrap]
@@ -822,9 +826,21 @@ fn _binary_arrays(left: NDArray, right: NDArray, op: int) -> NDArray {
             [count, lanes, op, mode, low, high, a_wrap, b_wrap]
         }
         elementwise(
-            out.storage, count, _ARITH[op], _AB,
-            [left.storage, right.storage], [_step_of(a_wrap), _step_of(b_wrap)], _ZEROS, _NONE,
-            mode, low, high, kernel, [out.storage, left.storage, right.storage], threads, scalars
+            out.storage,
+            count,
+            _ARITH[op],
+            _AB,
+            [left.storage, right.storage],
+            [_step_of(a_wrap), _step_of(b_wrap)],
+            _ZEROS,
+            _NONE,
+            mode,
+            low,
+            high,
+            kernel,
+            [out.storage, left.storage, right.storage],
+            threads,
+            scalars
         )
         return out
     }
@@ -867,9 +883,17 @@ fn _binary_scalar(a: NDArray, value: float, scalar_dtype: int, op: int) -> NDArr
     if a.offset == 0 and a.is_contiguous() and lanes == a.lanes() {
         if lanes == 1 and deferring(_ARITH[op], count) {
             elementwise(
-                out.storage, count, _ARITH[op], _AB,
-                [a.storage, null], [1, 0], [0, bits], _NONE,
-                mode, low, high,
+                out.storage,
+                count,
+                _ARITH[op],
+                _AB,
+                [a.storage, null],
+                [1, 0],
+                [0, bits],
+                _NONE,
+                mode,
+                low,
+                high,
                 kernel_of(SOURCE, "nd_binary_scalar"),
                 [out.storage, a.storage],
                 count,

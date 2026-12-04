@@ -23,12 +23,13 @@ pub class ServiceEventInfo {
     pub var stamp: Time
     pub var client_gid: bytes
     pub var sequence_number: int
+
     fn init(
         self,
         event_type: int = 0,
         stamp: Time? = null,
         client_gid: bytes? = null,
-        sequence_number: int = 0,
+        sequence_number: int = 0
     ) {
         self.event_type = event_type
         self.stamp = stamp ?? Time()
@@ -37,8 +38,11 @@ pub class ServiceEventInfo {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ServiceEventInfo) { return false }
-        return self.event_type == other.event_type and self.stamp == other.stamp and self.client_gid == other.client_gid and self.sequence_number == other.sequence_number
+        if not other is ServiceEventInfo { return false }
+        return self.event_type == other.event_type and
+            self.stamp == other.stamp and
+            self.client_gid == other.client_gid and
+            self.sequence_number == other.sequence_number
     }
 
     fn __repr__(self) -> str {
@@ -47,19 +51,37 @@ pub class ServiceEventInfo {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.event_type, self.stamp.sec, self.stamp.nanosec, self.client_gid, self.sequence_number]
+        let v: list[any] = [
+            self.event_type,
+            self.stamp.sec,
+            self.stamp.nanosec,
+            self.client_gid,
+            self.sequence_number,
+        ]
         return _pack(2, "BiI16Bq", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.event_type, self.stamp.sec, self.stamp.nanosec, self.client_gid, self.sequence_number]
+        let v: list[any] = [
+            self.event_type,
+            self.stamp.sec,
+            self.stamp.nanosec,
+            self.client_gid,
+            self.sequence_number,
+        ]
         return _pack(0, "BiI16Bq", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.event_type, self.stamp.sec, self.stamp.nanosec, self.client_gid, self.sequence_number]
+        let v1: list[any] = [
+            self.event_type,
+            self.stamp.sec,
+            self.stamp.nanosec,
+            self.client_gid,
+            self.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
     }
 

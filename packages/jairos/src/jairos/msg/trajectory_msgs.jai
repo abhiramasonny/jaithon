@@ -20,13 +20,14 @@ pub class JointTrajectoryPoint {
     pub var accelerations: list[float]
     pub var effort: list[float]
     pub var time_from_start: Duration
+
     fn init(
         self,
         positions: list[float]? = null,
         velocities: list[float]? = null,
         accelerations: list[float]? = null,
         effort: list[float]? = null,
-        time_from_start: Duration? = null,
+        time_from_start: Duration? = null
     ) {
         self.positions = positions ?? []
         self.velocities = velocities ?? []
@@ -36,8 +37,12 @@ pub class JointTrajectoryPoint {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is JointTrajectoryPoint) { return false }
-        return self.positions == other.positions and self.velocities == other.velocities and self.accelerations == other.accelerations and self.effort == other.effort and self.time_from_start == other.time_from_start
+        if not other is JointTrajectoryPoint { return false }
+        return self.positions == other.positions and
+            self.velocities == other.velocities and
+            self.accelerations == other.accelerations and
+            self.effort == other.effort and
+            self.time_from_start == other.time_from_start
     }
 
     fn __repr__(self) -> str {
@@ -46,19 +51,40 @@ pub class JointTrajectoryPoint {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.positions, self.velocities, self.accelerations, self.effort, self.time_from_start.sec, self.time_from_start.nanosec]
+        let v: list[any] = [
+            self.positions,
+            self.velocities,
+            self.accelerations,
+            self.effort,
+            self.time_from_start.sec,
+            self.time_from_start.nanosec,
+        ]
         return _pack(1, "*d*d*d*diI", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.positions, self.velocities, self.accelerations, self.effort, self.time_from_start.sec, self.time_from_start.nanosec]
+        let v: list[any] = [
+            self.positions,
+            self.velocities,
+            self.accelerations,
+            self.effort,
+            self.time_from_start.sec,
+            self.time_from_start.nanosec,
+        ]
         return _pack(0, "*d*d*d*diI", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.positions, self.velocities, self.accelerations, self.effort, self.time_from_start.sec, self.time_from_start.nanosec]
+        let v1: list[any] = [
+            self.positions,
+            self.velocities,
+            self.accelerations,
+            self.effort,
+            self.time_from_start.sec,
+            self.time_from_start.nanosec,
+        ]
         _wpack("*d*d*d*diI", v1)
     }
 
@@ -91,11 +117,12 @@ pub class JointTrajectory {
     pub var header: Header
     pub var joint_names: list[str]
     pub var points: list[JointTrajectoryPoint]
+
     fn init(
         self,
         header: Header? = null,
         joint_names: list[str]? = null,
-        points: list[JointTrajectoryPoint]? = null,
+        points: list[JointTrajectoryPoint]? = null
     ) {
         self.header = header ?? Header()
         self.joint_names = joint_names ?? []
@@ -103,8 +130,10 @@ pub class JointTrajectory {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is JointTrajectory) { return false }
-        return self.header == other.header and self.joint_names == other.joint_names and self.points == other.points
+        if not other is JointTrajectory { return false }
+        return self.header == other.header and
+            self.joint_names == other.joint_names and
+            self.points == other.points
     }
 
     fn __repr__(self) -> str {
@@ -127,7 +156,12 @@ pub class JointTrajectory {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.joint_names]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.joint_names,
+        ]
         _wpack("iIS*S", v1)
         _wpack("I", [self.points.len()])
         for item in self.points {
@@ -171,12 +205,13 @@ pub class MultiDOFJointTrajectoryPoint {
     pub var velocities: list[Twist]
     pub var accelerations: list[Twist]
     pub var time_from_start: Duration
+
     fn init(
         self,
         transforms: list[Transform]? = null,
         velocities: list[Twist]? = null,
         accelerations: list[Twist]? = null,
-        time_from_start: Duration? = null,
+        time_from_start: Duration? = null
     ) {
         self.transforms = transforms ?? []
         self.velocities = velocities ?? []
@@ -185,8 +220,11 @@ pub class MultiDOFJointTrajectoryPoint {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MultiDOFJointTrajectoryPoint) { return false }
-        return self.transforms == other.transforms and self.velocities == other.velocities and self.accelerations == other.accelerations and self.time_from_start == other.time_from_start
+        if not other is MultiDOFJointTrajectoryPoint { return false }
+        return self.transforms == other.transforms and
+            self.velocities == other.velocities and
+            self.accelerations == other.accelerations and
+            self.time_from_start == other.time_from_start
     }
 
     fn __repr__(self) -> str {
@@ -276,11 +314,12 @@ pub class MultiDOFJointTrajectory {
     pub var header: Header
     pub var joint_names: list[str]
     pub var points: list[MultiDOFJointTrajectoryPoint]
+
     fn init(
         self,
         header: Header? = null,
         joint_names: list[str]? = null,
-        points: list[MultiDOFJointTrajectoryPoint]? = null,
+        points: list[MultiDOFJointTrajectoryPoint]? = null
     ) {
         self.header = header ?? Header()
         self.joint_names = joint_names ?? []
@@ -288,8 +327,10 @@ pub class MultiDOFJointTrajectory {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is MultiDOFJointTrajectory) { return false }
-        return self.header == other.header and self.joint_names == other.joint_names and self.points == other.points
+        if not other is MultiDOFJointTrajectory { return false }
+        return self.header == other.header and
+            self.joint_names == other.joint_names and
+            self.points == other.points
     }
 
     fn __repr__(self) -> str {
@@ -312,7 +353,12 @@ pub class MultiDOFJointTrajectory {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.joint_names]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.joint_names,
+        ]
         _wpack("iIS*S", v1)
         _wpack("I", [self.points.len()])
         for item in self.points {

@@ -7,7 +7,7 @@ fn quicksort(a: list[int], lo: int, hi: int) -> void {
     var l: int = lo
     var h: int = hi
     while h - l > 16 {
-        let mid: int = l + ((h - l) >> 1)
+        let mid: int = l + (h - l >> 1)
         let x: int = a[l]
         let y: int = a[mid]
         let z: int = a[h]
@@ -54,7 +54,7 @@ fn fill(a: list[int], n: int) -> void {
     var s: int = 2024
     for i in 0..n {
         s = s *% 6364136223846793005 +% 1442695040888963407
-        a[i] = (s >> 33) & 0x7FFFFFFF
+        a[i] = s >> 33 & 0x7FFFFFFF
     }
 }
 

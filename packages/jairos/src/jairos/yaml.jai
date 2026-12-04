@@ -44,8 +44,12 @@ fn _strip_comment(text: str) -> str {
 #: strings, otherwise a plain string.
 pub fn yaml_scalar(text: str) -> any {
     let t = text.strip()
-    if t.len() >= 2 and t[0] == "\"" and t[t.len() - 1] == "\"" { return _unescape(t.slice(1, t.len() - 1)) }
-    if t.len() >= 2 and t[0] == "'" and t[t.len() - 1] == "'" { return t.slice(1, t.len() - 1).replace("''", "'") }
+    if t.len() >= 2 and t[0] == "\"" and t[t.len() - 1] == "\"" {
+        return _unescape(t.slice(1, t.len() - 1))
+    }
+    if t.len() >= 2 and t[0] == "'" and t[t.len() - 1] == "'" {
+        return t.slice(1, t.len() - 1).replace("''", "'")
+    }
     let lower = t.lower()
     if lower == "~" or lower == "null" or t == "" { return null }
     if lower == "true" or lower == "yes" or lower == "on" { return true }
@@ -110,7 +114,10 @@ class _Flow {
     pub fn fail(self, why: str) -> void { throw YamlError(f"{self.where}: {why} in '{self.text}'") }
 
     pub fn skip(self) -> void {
-        while self.pos < self.text.len() and (self.text[self.pos] == " " or self.text[self.pos] == "\t") { self.pos += 1 }
+        while self.pos < self.text.len() and
+            (self.text[self.pos] == " " or self.text[self.pos] == "\t") {
+            self.pos += 1
+        }
     }
 
     pub fn peek(self) -> str {
@@ -160,7 +167,8 @@ class _Flow {
     pub fn scalar_text(self, stop: str) -> str {
         self.skip()
         let start = self.pos
-        if self.pos < self.text.len() and (self.text[self.pos] == "\"" or self.text[self.pos] == "'") {
+        if self.pos < self.text.len() and
+            (self.text[self.pos] == "\"" or self.text[self.pos] == "'") {
             let q = self.text[self.pos]
             self.pos += 1
             while self.pos < self.text.len() and self.text[self.pos] != q {
@@ -186,7 +194,9 @@ fn _inline(text: str, where: str) -> any {
         throw YamlError(f"{where}: anchors, aliases and tags are not supported in parameter files")
     }
     if t == "|" or t == ">" or t.starts_with("|") or t.starts_with(">") {
-        throw YamlError(f"{where}: multi-line block scalars are not supported in parameter files; use a quoted string")
+        throw YamlError(
+            f"{where}: multi-line block scalars are not supported in parameter files; use a quoted string"
+        )
     }
     if t.starts_with("[") or t.starts_with("{") {
         let f = _Flow(t, where)
@@ -240,8 +250,14 @@ class _Reader {
         var out: list[any] = []
         while self.i < self.lines.len() {
             let line = self.lines[self.i]
-            if line.indent != indent or not (line.text == "-" or line.text.starts_with("- ")) { break }
-            let rest = if line.text == "-" { "" } else { line.text.slice(2, line.text.len()).strip() }
+            if line.indent != indent or not (line.text == "-" or line.text.starts_with("- ")) {
+                break
+            }
+            let rest = if line.text == "-" {
+                ""
+            } else {
+                line.text.slice(2, line.text.len()).strip()
+            }
             self.i += 1
             if rest == "" {
                 if self.i < self.lines.len() and self.lines[self.i].indent > indent {
@@ -250,7 +266,9 @@ class _Reader {
                     out.push(null)
                 }
             } elif _key_split(rest) != null {
-                throw YamlError(f"{self.where(line)}: mappings inside sequences are not supported in parameter files")
+                throw YamlError(
+                    f"{self.where(line)}: mappings inside sequences are not supported in parameter files"
+                )
             } else {
                 out.push(_inline(rest, self.where(line)))
             }
@@ -266,9 +284,13 @@ class _Reader {
         while self.i < self.lines.len() {
             let line = self.lines[self.i]
             if line.indent < indent { break }
-            if line.indent > indent { throw YamlError(f"{self.where(line)}: unexpected indentation") }
+            if line.indent > indent {
+                throw YamlError(f"{self.where(line)}: unexpected indentation")
+            }
             let kv = _key_split(line.text)
-            if kv == null { throw YamlError(f"{self.where(line)}: expected 'key: value', got '{line.text}'") }
+            if kv == null {
+                throw YamlError(f"{self.where(line)}: expected 'key: value', got '{line.text}'")
+            }
             let (raw_key, rest) = kv
             let key = str(yaml_scalar(raw_key))
             if out.has(key) { throw YamlError(f"{self.where(line)}: duplicate key '{key}'") }
@@ -302,7 +324,9 @@ pub fn parse_yaml(text: str, source: str = "<yaml>") -> any {
         number += 1
         let body = _strip_comment(raw)
         if body.strip() == "" or body.strip() == "---" or body.strip() == "..." { continue }
-        if body.contains("\t") and body.strip().len() > 0 and body.slice(0, body.len() - body.lstrip().len()).contains("\t") {
+        if body.contains("\t") and
+            body.strip().len() > 0 and
+            body.slice(0, body.len() - body.lstrip().len()).contains("\t") {
             throw YamlError(f"{source}:{number}: tabs cannot indent YAML")
         }
         let content = body.lstrip()
@@ -312,7 +336,11 @@ pub fn parse_yaml(text: str, source: str = "<yaml>") -> any {
     let r = _Reader(lines, source)
     let first = lines[0]
     if _key_split(first.text) == null and not (first.text == "-" or first.text.starts_with("- ")) {
-        if lines.len() > 1 { throw YamlError(f"{source}:{lines[1].number}: unexpected content after a scalar document") }
+        if lines.len() > 1 {
+            throw YamlError(
+                f"{source}:{lines[1].number}: unexpected content after a scalar document"
+            )
+        }
         return _inline(first.text, f"{source}:{first.number}")
     }
     let v = r.block(first.indent)
@@ -328,7 +356,13 @@ fn _dump_scalar(v: any) -> str {
     if v is list { return "[" + ", ".join(v.map(|x| _dump_scalar(x))) + "]" }
     let s: str = v
     let plain = yaml_scalar(s)
-    if plain is str and plain == s and not s.contains(": ") and not s.contains(" #") and not s.starts_with("[") and not s.starts_with("{") and not s.starts_with("-") {
+    if plain is str and
+        plain == s and
+        not s.contains(": ") and
+        not s.contains(" #") and
+        not s.starts_with("[") and
+        not s.starts_with("{") and
+        not s.starts_with("-") {
         return s
     }
     return "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
