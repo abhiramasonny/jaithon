@@ -519,6 +519,10 @@ pub class MavlinkLink {
         if tc != self.compid and tc != 0 {
             return
         }
+        if c == 420 and not self.vehicle.params().get_bool("SYS_FAILURE_EN") {
+            self.ack(c, 2, m.sysid, m.compid)
+            return
+        }
         let cmd = VehicleCommand(c, params)
         cmd.target_system = ts
         cmd.target_component = tc

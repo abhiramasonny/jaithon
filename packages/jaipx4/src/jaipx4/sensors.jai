@@ -11,6 +11,8 @@ from .sensor_bus import Bus, Work, Topic, Sub, CallbackSub, WQ_RATE_CTRL, WQ_NAV
 from .sensor_msgs import SensorImu, SensorFifo, SensorMag, SensorBaro, SensorGnss, VehicleImuMsg, VehicleImuStatus, SensorSelection, EstimatorSensorBias, EstimatorStatusFlags, ArmedMsg, LandMsg, AngularVelocityMsg, AccelerationMsg, SensorCombined, SensorsStatusImu, SensorsStatus, AirDataMsg, MagnetometerMsg, PreflightMag, VehicleGnssMsg
 from .gnss_checks import gnss_checks_state, gnss_checks_run, set_sample, strict_fail_flags, GN_CHECK_MASK, GN_REQ_NSATS, GN_REQ_FIX, GN_MIN_HEALTH_US, GN_RELAXED_FAIL, GB_PASSED, GB_STRICT, GF_REQ_PDOP, GF_REQ_EPH, GF_REQ_EPV, GF_REQ_SACC, GF_REQ_HDRIFT, GF_REQ_VDRIFT, GF_REQ_HKIN
 from .paramstore import ParamStore
+import .failure_injection as finj
+from .failure_injection import Config, Stuck, ImuFailureState, FailureInjectionTopic
 
 const ONE_G: float = 9.80665
 const FLT_EPS: float = 1.1920928955078125e-07
@@ -504,6 +506,11 @@ class ImuDriver {
     var pub_topic: Topic
     var fifo_topic: Topic?
     var fifo_name: str
+    pub var fi: Config
+    pub var fi_state: ImuFailureState
+    pub var fi_instance: int
+    pub var fi_params: ParamStore?
+    var fi_unit: int
 
     pub fn init(self, bus: Bus, gyro: bool, device_id: int) {
         self.bus = bus
@@ -516,6 +523,15 @@ class ImuDriver {
         self.pub_topic = bus.advertise_multi(if gyro { "sensor_gyro" } else { "sensor_accel" }, 8)
         self.fifo_topic = null
         self.fifo_name = if gyro { "sensor_gyro_fifo" } else { "sensor_accel_fifo" }
+        self.fi = Config()
+        self.fi_state = ImuFailureState()
+        self.fi_instance = 0
+        self.fi_params = null
+        self.fi_unit = if gyro {
+            finj.FAILURE_UNIT_SENSOR_GYRO
+        } else {
+            finj.FAILURE_UNIT_SENSOR_ACCEL
+        }
     }
 
     fn _clip(self) -> void { self.clip_limit = _abs(_r(_r(self.range / self.scale) * _r(0.999))) }
@@ -550,8 +566,20 @@ class ImuDriver {
                 1
             })
         }
+        let _u = self.fi.update()
+        let processed = finj.process_imu_fifo(
+            self.fi,
+            self.fi_unit,
+            self.fi_instance,
+            m,
+            self.fi_state,
+            self.fi_params
+        )
+        if processed is null { return }
+        let sample: SensorFifo = processed
         let ft: Topic = self.fifo_topic ?? self.pub_topic
-        self.bus.publish(ft, m)
+        self.bus.publish(ft, sample)
+        let rs = sample.raw
         let r = SensorImu()
         r.timestamp_sample = t
         r.device_id = self.device_id
@@ -560,9 +588,9 @@ class ImuDriver {
         let lim = to_i16(if ie.lt(self.clip_limit, 32766.0) { self.clip_limit } else { 32766.0 })
         var v: list[float] = [0.0, 0.0, 0.0]
         for i in 0..3 {
-            v[i] = _r(_r(_r(0.5 * _f(self.last[i] + raw[i])) + 0.0) * sc)
-            self.last[i] = raw[i]
-            r.clip[i] = if raw[i] <= -lim or raw[i] >= lim { 1 } else { 0 }
+            v[i] = _r(_r(_r(0.5 * _f(self.last[i] + rs[i])) + 0.0) * sc)
+            self.last[i] = rs[i]
+            r.clip[i] = if rs[i] <= -lim or rs[i] >= lim { 1 } else { 0 }
         }
         r.x = v[0]
         r.y = v[1]
@@ -577,6 +605,9 @@ class ImuDriver {
 class MagDriver {
     pub var device_id: int
     pub var temperature: float
+    pub var fi: Config
+    pub var fi_instance: int
+    var fi_stuck: Stuck
     var bus: Bus
     var topic: Topic?
 
@@ -585,6 +616,9 @@ class MagDriver {
         self.device_id = device_id
         self.temperature = NAN
         self.topic = null
+        self.fi = Config()
+        self.fi_instance = 0
+        self.fi_stuck = Stuck()
     }
 
     pub fn update(self, t: int, x: float, y: float, z: float) -> void {
@@ -598,7 +632,11 @@ class MagDriver {
         r.timestamp = self.bus.now
         if self.topic is null { self.topic = self.bus.advertise_multi("sensor_mag", 4) }
         let tp: Topic = self.topic ?? self.bus.advertise_multi("sensor_mag", 4)
-        self.bus.publish(tp, r)
+        let _u = self.fi.update()
+        let mode = self.fi.mode(finj.FAILURE_UNIT_SENSOR_MAG, self.fi_instance + 1)
+        let out = finj.process(mode, r, self.fi_stuck, finj.clone_mag)
+        if out is null { return }
+        self.bus.publish(tp, out)
     }
 }
 
@@ -606,6 +644,9 @@ class MagDriver {
 class BaroDriver {
     pub var device_id: int
     pub var temperature: float
+    pub var fi: Config
+    pub var fi_instance: int
+    var fi_stuck: Stuck
     var bus: Bus
     var topic: Topic?
 
@@ -614,6 +655,9 @@ class BaroDriver {
         self.device_id = device_id
         self.temperature = 15.0
         self.topic = null
+        self.fi = Config()
+        self.fi_instance = 0
+        self.fi_stuck = Stuck()
     }
 
     pub fn update(self, t: int, pressure: float) -> void {
@@ -626,7 +670,11 @@ class BaroDriver {
         r.timestamp = self.bus.now
         if self.topic is null { self.topic = self.bus.advertise_multi("sensor_baro", 4) }
         let tp: Topic = self.topic ?? self.bus.advertise_multi("sensor_baro", 4)
-        self.bus.publish(tp, r)
+        let _u = self.fi.update()
+        let mode = self.fi.mode(finj.FAILURE_UNIT_SENSOR_BARO, self.fi_instance + 1)
+        let out = finj.process(mode, r, self.fi_stuck, finj.clone_baro)
+        if out is null { return }
+        self.bus.publish(tp, out)
     }
 }
 
@@ -641,6 +689,13 @@ class Sim {
     var last_gyro_fifo: int
     var bus: Bus
     var gnss_topic: Topic?
+    pub var fi: Config
+    pub var fi_params: ParamStore?
+    var gnss_stuck: Stuck
+    #: simulator_mavlink's airspeed and VIO failure state (the x500 has neither sensor).
+    pub var airspeed_disconnected: bool
+    pub var airspeed_blocked_timestamp: int
+    pub var vio_blocked: bool
 
     pub fn init(self, bus: Bus) {
         self.bus = bus
@@ -660,6 +715,12 @@ class Sim {
         self.last_accel_fifo = 0
         self.last_gyro_fifo = 0
         self.gnss_topic = null
+        self.fi = Config()
+        self.fi_params = null
+        self.gnss_stuck = Stuck()
+        self.airspeed_disconnected = false
+        self.airspeed_blocked_timestamp = 0
+        self.vio_blocked = false
     }
 
     pub fn update_sensors(
@@ -739,7 +800,53 @@ class Sim {
         s.timestamp = self.bus.now
         if self.gnss_topic is null { self.gnss_topic = self.bus.advertise_multi("sensor_gnss", 1) }
         let t: Topic = self.gnss_topic ?? self.bus.advertise_multi("sensor_gnss", 1)
-        self.bus.publish(t, s)
+        let out = finj.process_gnss(self.fi, 0, s, self.gnss_stuck, self.fi_params)
+        if out is null { return }
+        self.bus.publish(t, out)
+    }
+
+    #: `updateFailureConfig`, once per control output: refresh the cached failures; airspeed Off disconnects the
+    #: pitot, Wrong starts its blockage ramp; VIO Off blocks odometry.
+    pub fn update_failure_config(self) -> void {
+        let _u = self.fi.update()
+        let airspeed = self.fi.mode(finj.FAILURE_UNIT_SENSOR_AIRSPEED, 1)
+        self.airspeed_disconnected = airspeed == finj.FAILURE_TYPE_OFF
+        if airspeed == finj.FAILURE_TYPE_WRONG {
+            if self.airspeed_blocked_timestamp == 0 {
+                self.airspeed_blocked_timestamp = self.bus.now
+            }
+        } else {
+            self.airspeed_blocked_timestamp = 0
+        }
+        self.vio_blocked = self.fi.mode(finj.FAILURE_UNIT_SENSOR_VIO, 1) == finj.FAILURE_TYPE_OFF
+    }
+
+    #: Bind the simulator and its drivers to the `failure_injection` topic, each with its own Config.
+    pub fn attach_failure_injection(
+        self,
+        topic: FailureInjectionTopic,
+        params: ParamStore
+    ) -> void {
+        self.fi = Config(topic)
+        self.fi_params = params
+        for (i, d) in self.accel.enumerate() {
+            d.fi = Config(topic)
+            d.fi_instance = i
+            d.fi_params = params
+        }
+        for (i, d) in self.gyro.enumerate() {
+            d.fi = Config(topic)
+            d.fi_instance = i
+            d.fi_params = params
+        }
+        for (i, d) in self.mag.enumerate() {
+            d.fi = Config(topic)
+            d.fi_instance = i
+        }
+        for (i, d) in self.baro.enumerate() {
+            d.fi = Config(topic)
+            d.fi_instance = i
+        }
     }
 }
 
@@ -2815,6 +2922,9 @@ pub class SensorFrontEnd {
     pub var gps_selection_count: int
     pub var gps_delay_us: int
     pub var qnh_pa: float
+    #: `vehicle_air_data` baro device id and calibration count (EKF2 resets its baro bias when either changes).
+    pub var air_baro_device_id: int
+    pub var air_calibration_count: int
     #: Last `sensor_accel`, `sensor_gyro`, `sensor_mag`, `sensor_baro` of instance 0 as the commander checks read them:
     #: device id and timestamp (0 before the first sample).
     pub var accel_device_id: int
@@ -2908,6 +3018,8 @@ pub class SensorFrontEnd {
         self.gps_selection_count = 0
         self.gps_delay_us = gps_delay_ms * 1000
         self.qnh_pa = 101325.0
+        self.air_baro_device_id = 0
+        self.air_calibration_count = 0
         self.accel_device_id = 0
         self.accel_timestamp = 0
         self.gyro_device_id = 0
@@ -2996,6 +3108,8 @@ pub class SensorFrontEnd {
                 self.baro_alt = a.baro_alt_meter
                 self.baro_pressure = a.baro_pressure_pa
                 self.baro_temp = a.ambient_temperature
+                self.air_baro_device_id = a.baro_device_id
+                self.air_calibration_count = a.calibration_count
             } elif t.name == "vehicle_magnetometer" {
                 let a: MagnetometerMsg = m
                 self.mag_new = true
@@ -3207,6 +3321,18 @@ pub class SensorFrontEnd {
 
     #: Clipping flags of the last `sensor_combined`.
     pub fn take_clipping(self) -> list[bool] { return self.accel_clipping }
+
+    #: Apply the failures published on `topic` in simulator_mavlink and the sensor drivers.
+    pub fn attach_failure_injection(
+        self,
+        topic: FailureInjectionTopic,
+        params: ParamStore
+    ) -> void {
+        self.sim.attach_failure_injection(topic, params)
+    }
+
+    #: simulator_mavlink's `updateFailureConfig` (each control output, before the controls go out).
+    pub fn update_failure_config(self) -> void { self.sim.update_failure_config() }
 }
 
 fn _fmt(x: float) -> str {

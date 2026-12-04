@@ -523,6 +523,7 @@ pub class Sitl {
         self._sensors()
         let st = self.stack
         st.rate_loop()
+        st.sensors.update_failure_config()
         self.sim.set_controls(st.motors, st.armed())
         st.estimate_and_control(now)
         self.sim.step()
