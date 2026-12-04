@@ -233,7 +233,7 @@ pub fn run_scenario(spec: any, s: any, domain: int) -> dict[str, any] {
         }
         __prim__.sleep(float(s.get("settle") ?? 0))
     } finally {
-        for p in order.reversed() { p.stop() }
+        for p in order.reversed() { p.stop(if p.conf.has("launch") { 20.0 } else { 5.0 }) }
     }
     var result: dict[str, any] = {}
     for p in order {
