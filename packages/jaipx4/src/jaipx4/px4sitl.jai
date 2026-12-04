@@ -10,7 +10,7 @@ import jaizebo.px4 as px4
 import jaizebo.x500 as x500
 from std.os import Process
 from .gcs import Gcs
-from .scenarios import Scenario
+from .scenarios import Scenario, FAILSAFES
 
 const SETTLE_STEPS: int = 500
 
@@ -39,6 +39,10 @@ pub fn fly_scenario(scenario: str, gcs: Gcs, pump: fn() -> void) -> Scenario {
             let _ok = s.steps()
         } elif scenario == "qgc" {
             let _ok = s.qgc()
+        } elif FAILSAFES.contains(scenario) {
+            let _ok = s.failsafe(scenario)
+        } elif scenario == "posloss" {
+            let _ok = s.posloss()
         } else {
             let _ok = s.mission()
         }

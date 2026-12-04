@@ -1474,7 +1474,7 @@ pub let ALL: list[Spec] = [
     Spec(
         110,
         "FILE_TRANSFER_PROTOCOL",
-        23,
+        84,
         "BBB251B",
         ["target_network", "target_system", "target_component", "payload"],
         254,
@@ -1818,7 +1818,7 @@ pub let ALL: list[Spec] = [
     Spec(
         131,
         "ENCAPSULATED_DATA",
-        172,
+        223,
         "H253B",
         ["seqnr", "data"],
         255,
@@ -2255,7 +2255,7 @@ pub let ALL: list[Spec] = [
     Spec(
         233,
         "GPS_RTCM_DATA",
-        165,
+        35,
         "BB180B",
         ["flags", "len", "data"],
         182,
@@ -2463,7 +2463,7 @@ pub let ALL: list[Spec] = [
     Spec(
         248,
         "V2_EXTENSION",
-        48,
+        8,
         "HBBB249B",
         [
             "message_type",
@@ -2574,7 +2574,7 @@ pub let ALL: list[Spec] = [
     Spec(
         259,
         "CAMERA_INFORMATION",
-        152,
+        92,
         "IIfffIHHH32B32BB140BBB",
         [
             "time_boot_ms",
@@ -2658,7 +2658,7 @@ pub let ALL: list[Spec] = [
     Spec(
         263,
         "CAMERA_IMAGE_CAPTURED",
-        189,
+        133,
         "QIiiii4fiBb205B",
         [
             "time_utc",
@@ -2706,7 +2706,7 @@ pub let ALL: list[Spec] = [
     Spec(
         266,
         "LOGGING_DATA",
-        225,
+        193,
         "HBBBB249B",
         [
             "sequence",
@@ -2723,7 +2723,7 @@ pub let ALL: list[Spec] = [
     Spec(
         267,
         "LOGGING_DATA_ACKED",
-        216,
+        35,
         "HBBBB249B",
         [
             "sequence",
@@ -2750,7 +2750,7 @@ pub let ALL: list[Spec] = [
     Spec(
         269,
         "VIDEO_STREAM_INFORMATION",
-        139,
+        109,
         "fIHHHHHBBB32B160BBBH",
         [
             "framerate",
@@ -3105,7 +3105,7 @@ pub let ALL: list[Spec] = [
     Spec(
         292,
         "ESC_EEPROM",
-        170,
+        227,
         "6IBBBBBBB192B",
         [
             "write_mask",
@@ -3270,7 +3270,7 @@ pub let ALL: list[Spec] = [
     Spec(
         322,
         "PARAM_EXT_VALUE",
-        109,
+        243,
         "HH16B128BB",
         [
             "param_count",
@@ -3286,7 +3286,7 @@ pub let ALL: list[Spec] = [
     Spec(
         323,
         "PARAM_EXT_SET",
-        25,
+        78,
         "BB16B128BB",
         [
             "target_system",
@@ -3302,7 +3302,7 @@ pub let ALL: list[Spec] = [
     Spec(
         324,
         "PARAM_EXT_ACK",
-        151,
+        132,
         "16B128BBB",
         ["param_id", "param_value", "param_type", "param_result"],
         146,
@@ -3741,7 +3741,7 @@ pub let ALL: list[Spec] = [
     Spec(
         385,
         "TUNNEL",
-        254,
+        147,
         "HBBB128B",
         [
             "payload_type",
@@ -3877,7 +3877,7 @@ pub let ALL: list[Spec] = [
     Spec(
         400,
         "PLAY_TUNE_V2",
-        3,
+        110,
         "IBB248B",
         ["format", "target_system", "target_component", "tune"],
         254,
@@ -4393,7 +4393,7 @@ pub let ALL: list[Spec] = [
     Spec(
         12915,
         "OPEN_DRONE_ID_MESSAGE_PACK",
-        33,
+        94,
         "BB20BBB225B",
         [
             "target_system",

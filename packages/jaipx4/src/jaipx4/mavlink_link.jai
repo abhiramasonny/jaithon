@@ -8,6 +8,9 @@ import .ieee as ie
 from .mavlink import Message
 from .paramstore import ParamStore, crc32part
 from .topics import VehicleCommand, MissionItem
+from .ftp import MavlinkFtp
+from .log_handler import LogHandler
+from .metadata import Metadata
 
 pub const MODE_NORMAL: int = 0
 pub const MODE_ONBOARD: int = 2
@@ -20,6 +23,7 @@ const MISSION_TIMEOUT: int = 5000000
 const MISSION_RETRY: int = 250000
 let MAX_COUNT: list[int] = [2000, 64, 8]
 
+const HEARTBEAT_TIMEOUT_US: int = 2500000
 const WPM_IDLE: int = 0
 const WPM_SENDLIST: int = 1
 const WPM_GETLIST: int = 2
@@ -130,6 +134,11 @@ pub class MavlinkLink {
     pub var sent: int
     pub var gcs_seen: bool
     pub var crc: list[int]
+    var hb_gcs: int
+    var hb_checked: int
+    var tstatus_gcs: bool
+    var tstatus_time: int
+    var tstatus_updated: bool
     var sock: UdpSocket
     var parser: mav.Parser
     var seq: int
@@ -158,6 +167,10 @@ pub class MavlinkLink {
     var slow_last: int
     var statustext_id: int
     var command_peers: dict[int, list[int]]
+    var ftp: MavlinkFtp?
+    var logs: LogHandler?
+    var metadata: Metadata?
+    var files_last: int
 
     pub fn init(
         self,
@@ -179,6 +192,11 @@ pub class MavlinkLink {
         self.received = 0
         self.sent = 0
         self.gcs_seen = false
+        self.hb_gcs = 0
+        self.hb_checked = 0
+        self.tstatus_gcs = false
+        self.tstatus_time = 0
+        self.tstatus_updated = false
         self.crc = [0, 0, 0]
         self.parser = mav.Parser()
         self.seq = 0
@@ -208,6 +226,17 @@ pub class MavlinkLink {
         self.slow_last = 0
         self.statustext_id = 0
         self.command_peers = {}
+        self.ftp = null
+        self.logs = null
+        self.metadata = null
+        self.files_last = -1000000
+    }
+
+    #: Serve MAVLink FTP and the log protocol from the SITL working directory `root`, and COMPONENT_METADATA.
+    pub fn enable_files(self, root: str, metadata: Metadata?) -> void {
+        self.ftp = MavlinkFtp(root, self.vehicle.params(), self.sysid, self.compid)
+        self.logs = LogHandler(root, self.sysid, self.compid)
+        self.metadata = metadata
     }
 
     #: Send message `name` with `fields` to the peer.
@@ -243,6 +272,17 @@ pub class MavlinkLink {
         }
     }
 
+    #: MavlinkReceiver::CheckHeartbeats: every half timeout (or forced by a heartbeat) the GCS counts as present when
+    #: its last heartbeat is within HEARTBEAT_TIMEOUT_US; telemetry_status then carries that to the commander.
+    fn _check_heartbeats(self, t: int, force: bool) -> void {
+        if t <= HEARTBEAT_TIMEOUT_US { return }
+        if t >= self.hb_checked + HEARTBEAT_TIMEOUT_US / 2 or force {
+            self.tstatus_gcs = t <= HEARTBEAT_TIMEOUT_US + self.hb_gcs
+            self.tstatus_updated = true
+            self.hb_checked = t
+        }
+    }
+
     #: COMMAND_ACK to whoever sent `command`.
     pub fn ack(self, command: int, result: int, target_system: int, target_component: int) -> void {
         self.send(
@@ -273,6 +313,12 @@ pub class MavlinkLink {
 
     #: Send the heartbeat, due streams, queued parameters and mission protocol retries at sim time `now`.
     pub fn update(self, now: int) -> void {
+        self._check_heartbeats(now, false)
+        if now - self.tstatus_time >= 1000000 or self.tstatus_updated {
+            self.tstatus_time = now
+            self.tstatus_updated = false
+            if self.tstatus_gcs { self.vehicle.gcs_heartbeat(now) }
+        }
         if now - self.last_heartbeat >= 1000000 {
             self.last_heartbeat = now
             let hb = self.vehicle.telemetry("HEARTBEAT")
@@ -299,6 +345,21 @@ pub class MavlinkLink {
         }
         self._params_out()
         self._mission_out(now)
+        if now - self.files_last > 10000 {
+            self.files_last = now
+            self._files_out(now)
+        }
+    }
+
+    fn _files_out(self, now: int) -> void {
+        let ftp = self.ftp
+        if ftp is not null {
+            for fields in ftp.send(now) { self.send("FILE_TRANSFER_PROTOCOL", fields) }
+        }
+        let logs = self.logs
+        if logs is not null {
+            for (name, fields) in logs.send() { self.send(name, fields) }
+        }
     }
 
     #: Cap every stream at `hz` (headless scenario runs, where nobody reads 50 Hz telemetry).
@@ -323,7 +384,8 @@ pub class MavlinkLink {
         if n == "HEARTBEAT" {
             if m.int_of("type") == 6 {
                 self.gcs_seen = true
-                self.vehicle.gcs_heartbeat(self.vehicle.now())
+                self.hb_gcs = self.vehicle.now()
+                self._check_heartbeats(self.hb_gcs, true)
             }
         } elif n == "PARAM_REQUEST_LIST" {
             if self._targets_us(m) {
@@ -399,6 +461,22 @@ pub class MavlinkLink {
             n == "SET_POSITION_TARGET_GLOBAL_INT" or
             n == "SET_ATTITUDE_TARGET" {
             if self._targets_us(m) { self.vehicle.offboard(m) }
+        } elif n == "FILE_TRANSFER_PROTOCOL" {
+            let ftp = self.ftp
+            if ftp is not null {
+                let replies = ftp.handle(
+                    m.int_of("target_system"),
+                    m.int_of("target_component"),
+                    m.get("payload"),
+                    m.sysid,
+                    m.compid,
+                    self.vehicle.now()
+                )
+                for fields in replies { self.send("FILE_TRANSFER_PROTOCOL", fields) }
+            }
+        } elif n.starts_with("LOG_") {
+            let logs = self.logs
+            if logs is not null { logs.handle(n, m.values) }
         }
     }
 
@@ -470,6 +548,10 @@ pub class MavlinkLink {
         if tc != self.compid and tc != 0 {
             return
         }
+        if c == 420 and not self.vehicle.params().get_bool("SYS_FAILURE_EN") {
+            self.ack(c, 2, m.sysid, m.compid)
+            return
+        }
         let cmd = VehicleCommand(c, params)
         cmd.target_system = ts
         cmd.target_component = tc
@@ -482,6 +564,27 @@ pub class MavlinkLink {
     }
 
     fn _request_message(self, id: int, params: list[float], m: Message) -> void {
+        let meta = self.metadata
+        if (id == 397 or id == 395) and meta is not null {
+            let boot = self.vehicle.now() // 1000
+            if id == 397 {
+                self.send(
+                    "COMPONENT_METADATA",
+                    {"time_boot_ms": boot, "file_crc": meta.crc, "uri": meta.uri}
+                )
+            } else {
+                self.send(
+                    "COMPONENT_INFORMATION",
+                    {
+                        "time_boot_ms": boot,
+                        "general_metadata_file_crc": meta.crc,
+                        "general_metadata_uri": meta.uri,
+                    }
+                )
+            }
+            self.ack(512, 0, m.sysid, m.compid)
+            return
+        }
         let supported = [0, 1, 24, 30, 31, 32, 33, 49, 74, 105, 111, 141, 147, 148, 242, 245, 300]
         if id in supported and self._send_message_by_id(id) {
             self.ack(512, 0, m.sysid, m.compid)

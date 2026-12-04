@@ -50,9 +50,12 @@ pub class Gcs {
     var mission_type: int
 
     pub var sysid: int
+    #: When set nothing is sent (a lost uplink); telemetry is still read.
+    pub var silent: bool
 
     pub fn init(self, port: int = 14550, sysid: int = 1) {
         self.sysid = sysid
+        self.silent = false
         self.sock = UdpSocket()
         self.sock.bind("127.0.0.1", port)
         self.parser = mav.Parser()
@@ -91,7 +94,7 @@ pub class Gcs {
 
     #: Send message `name` to the vehicle (once it has been heard).
     pub fn send(self, name: str, fields: dict[str, any]) -> void {
-        if self.peer_port == 0 { return }
+        if self.peer_port == 0 or self.silent { return }
         let frame = mav.encode(name, fields, self.seq, 255, 190)
         self.seq = self.seq + 1 & 0xFF
         let _n = self.sock.send_to(frame, self.peer_host, self.peer_port)
