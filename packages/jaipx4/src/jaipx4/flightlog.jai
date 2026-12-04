@@ -181,7 +181,7 @@ pub class FlightLog {
         self._put(
             "vehicle_attitude",
             a.timestamp,
-            0,
+            10000,
             {
                 "timestamp": a.timestamp,
                 "timestamp_sample": a.timestamp_sample,
@@ -205,7 +205,7 @@ pub class FlightLog {
             self._put(
                 "sensor_combined",
                 sn.imu_ts,
-                0,
+                20000,
                 {
                     "timestamp": sn.imu_ts,
                     "gyro_rad": sn.gyro_rad,

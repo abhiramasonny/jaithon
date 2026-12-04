@@ -301,6 +301,14 @@ pub class MavlinkLink {
         self._mission_out(now)
     }
 
+    #: Cap every stream at `hz` (headless scenario runs, where nobody reads 50 Hz telemetry).
+    pub fn cap_rates(self, hz: float) -> void {
+        let min_interval = int(1e6 / hz)
+        for s in self.streams {
+            if s.interval > 0 and s.interval < min_interval { s.interval = min_interval }
+        }
+    }
+
     #: Close the socket.
     pub fn close(self) -> void { self.sock.close() }
 

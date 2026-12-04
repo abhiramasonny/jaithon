@@ -14,11 +14,11 @@ from .takeoff import Takeoff
 let NAN: float = math.NAN
 const ONE_G: float = 9.80665
 
-pub const TAKEOFF_DISARMED: int = 0
-pub const TAKEOFF_SPOOLUP: int = 1
-pub const TAKEOFF_READY: int = 2
-pub const TAKEOFF_RAMPUP: int = 3
-pub const TAKEOFF_FLIGHT: int = 4
+pub const TAKEOFF_DISARMED: int = 1
+pub const TAKEOFF_SPOOLUP: int = 2
+pub const TAKEOFF_READY: int = 3
+pub const TAKEOFF_RAMPUP: int = 4
+pub const TAKEOFF_FLIGHT: int = 5
 
 fn _finite(x: float) -> bool { return x == x and x - x == 0.0 }
 

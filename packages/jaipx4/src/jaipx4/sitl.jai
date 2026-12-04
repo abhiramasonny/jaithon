@@ -426,6 +426,8 @@ pub class Sitl {
     pub var logging: bool
     pub var log_path: str
     pub var steps: int
+    #: MAVLink receive every this many steps (a socket poll costs more than a step on a loaded machine).
+    pub var io_every: int
     var parser: zmav.Parser
     var vehicle: StackVehicle
 
@@ -454,6 +456,7 @@ pub class Sitl {
         self.logger_at = 5100000
         self.logging = false
         self.steps = 0
+        self.io_every = 5
     }
 
     fn _sensors(self) -> void {
@@ -519,7 +522,9 @@ pub class Sitl {
             }
             st.messages.push((6, text + "\t"))
         }
-        for link in self.links { link.receive() }
+        if self.steps % self.io_every == 0 {
+            for link in self.links { link.receive() }
+        }
         let msgs = st.take_messages()
         let acks = st.take_acks()
         for link in self.links {

@@ -29,7 +29,11 @@ pub fn fly(scenario: str, out: str, seed: int = 1) -> bool {
     let sim = make_sim(scenario, seed)
     let sitl = Sitl(sim, params, 0, gcs.port(), -1, 0, f"{out}/log/jaipx4.ulg")
     let wall0 = monotonic_ns()
-    let s = fly_scenario(scenario, gcs, || sitl.step())
+    for link in sitl.links { link.cap_rates(10.0) }
+    let pump = fn() -> void {
+        for _k in 0..sitl.io_every { sitl.step() }
+    }
+    let s = fly_scenario(scenario, gcs, pump)
     let wall = (monotonic_ns() - wall0) / 1e9
     let summary: dict[str, any] = {
         "autopilot": "jaipx4",
