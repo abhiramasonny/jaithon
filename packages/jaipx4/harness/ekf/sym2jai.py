@@ -6,7 +6,7 @@ import sys
 import numpy as np
 
 TOKEN = re.compile(
-    r"\s*(std::\w+|\d+\.\d*(?:[eE][-+]?\d+)?|\d+(?:[eE][-+]?\d+)?|\w+|[-+*/(),<>])"
+    r"\s*(std::\w+|math::\w+<Scalar>|\d+\.\d*(?:[eE][-+]?\d+)?|\d+(?:[eE][-+]?\d+)?|\w+|[-+*/(),<>])"
 )
 
 
@@ -90,6 +90,8 @@ class Parser:
             return ("scalar", a)
         if tok.startswith("std::"):
             return ("call", tok[5:], self.args())
+        if tok.startswith("math::"):
+            return ("call", tok[6:-8], self.args())
         if re.match(r"\d", tok):
             if re.fullmatch(r"\d+", tok):
                 return ("num", int(tok), "i")
@@ -196,6 +198,7 @@ class Emitter:
                 "sin": "_sinf",
                 "cos": "_cosf",
                 "fabs": "_fabsf",
+                "min": "_min",
             }
             return f"{names[fn]}({', '.join(self.emit(a) for a in args)})"
         raise SyntaxError(str(node))
@@ -273,7 +276,9 @@ def translate(path):
         if s.endswith(".setZero()"):
             target = s[: -len(".setZero()")]
             rows, cols = sizes[target]
-            lines.append(f"    for k in 0..{rows * cols} {{ f[{outoff(target)} + k] = 0.0 }}")
+            lines.append(
+                f"    for k in 0..{rows * cols} {{ f[{outoff(target)} + k] = 0.0 }}"
+            )
             continue
         lhs, rhs = [x.strip() for x in s.split("=", 1)]
         e = em.fold(Parser(tokenize(rhs)).expr())
