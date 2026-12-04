@@ -7,6 +7,8 @@ from jairos.msg.rcl_interfaces import Log
 from jairos.msg.geometry_msgs import Twist, Vector3
 import jairos.log as rlog
 from std.test import assert_eq, assert_true, assert_false, assert_throws
+from std.os import set_env, unset_env, temp_dir, pid
+from std.io import Path, read_lines
 
 fn fresh() -> Context { return Context(args: [], time: TimeSource.manual_at()) }
 
@@ -166,4 +168,79 @@ fn test_content_filter_grammar() -> void {
     assert_throws(ros.FilterError, || ContentFilter("data = %1", ["x"]))
     assert_throws(ros.FilterError, || ContentFilter("data = "))
     assert_throws(ros.FilterError, || ContentFilter("(data = 'x'"))
+}
+
+fn test_content_filter_fast_dds_grammar() -> void {
+    let s = String(data: "hello world")
+    assert_true(ContentFilter("data LIKE 'hel*o w?rld'").matches(s))
+    assert_true(ContentFilter("data MATCH 'h[a-z]+ w.*'").matches(s))
+    assert_false(ContentFilter("data MATCH 'world'").matches(s))
+    assert_true(ContentFilter("data MATCH %0", ["'.*o w.*'"]).matches(s))
+    assert_true(ContentFilter("data = `hello world'").matches(s))
+    let i = Int32(data: 26)
+    assert_true(ContentFilter("data = 0x1A").matches(i))
+    assert_true(ContentFilter("0x10 < data AND data < 0X1b").matches(i))
+    assert_false(ContentFilter("data = -0x1A").matches(i))
+    assert_true(ContentFilter("27 > data").matches(i))
+}
+
+fn test_init_writes_the_rcl_log_file() -> void {
+    let dir = f"{temp_dir()}/jairos_log_{pid()}"
+    set_env("ROS_LOG_DIR", dir)
+    try {
+        let ctx = ros.init(
+            args: [
+                "--ros-args",
+                "--log-file-name",
+                "probe",
+                "--disable-stdout-logs",
+                "--log-level",
+                "probe_node:=debug",
+            ]
+        )
+        let n = Node(
+            "probe_node",
+            context: ctx,
+            enable_rosout: false,
+            start_parameter_services: false
+        )
+        n.get_logger().debug("written to the file")
+        n.get_logger().info("only to the file")
+        ros.shutdown()
+        rlog.set_log_file(null)
+        rlog.set_console_enabled(true)
+        rlog.set_logger_level("probe_node", Severity.UNSET)
+        let files = Path(dir).glob("*.log").map(|p| p.name())
+        assert_eq(files.len(), 1)
+        assert_true(
+            files[0].starts_with(f"probe_{pid()}_") and files[0].ends_with(".log"),
+            files[0]
+        )
+        assert_true(
+            files[0].slice(f"probe_{pid()}_".len(), files[0].len() - 4).to_int() != null,
+            files[0]
+        )
+        let lines = read_lines(f"{dir}/{files[0]}")
+        assert_true(
+            lines.any(
+                |l| l.starts_with("[DEBUG] [") and l.ends_with("] [probe_node]: written to the file")
+            ),
+            str(lines)
+        )
+        assert_true(lines.any(|l| l.ends_with("[probe_node]: only to the file")))
+        assert_throws(
+            ros.ContextError,
+            || ros.init(args: ["--ros-args", "--log-config-file", "x.cfg"])
+        )
+        let off = ros.init(
+            args: ["--ros-args", "--disable-external-lib-logs", "--log-file-name", "off"]
+        )
+        ros.shutdown()
+        assert_eq(Path(dir).glob("*.log").len(), 1)
+        assert_eq(off.log_file, null)
+    } finally {
+        unset_env("ROS_LOG_DIR")
+        rlog.set_log_file(null)
+        rlog.set_console_enabled(true)
+    }
 }
