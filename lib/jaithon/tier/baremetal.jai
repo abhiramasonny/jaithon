@@ -6,6 +6,7 @@ from jaithon.compile.check.ctx import arg_value
 from .build import kind_code, Unit
 from .mod import front, gather
 from .cgen import emit_unit_with, C_PRELUDE
+from .ir import S_FALLBACK
 
 let _ALLOWED_MODULES: list[str] = ["std.math", "std.linalg", "std.baremetal"]
 let _NO_MODULES: list[str] = ["std.gpu", "std.isolate", "std.thread", "std.device", "std.shm"]
@@ -592,7 +593,7 @@ pub fn firmware_c(path: str) -> str {
     let source = lw.source(program)
     let (unit2, _p) = front(path, source)
     for name in lw.used { unit2.fns[name].recursive = true }
-    let c = gather(unit2, ["__bm_main"], [], true)
+    let c = gather(unit2, ["__bm_main"], [], false)
     var bodies: dict[int, str] = {}
     for (k, name) in c.names.enumerate() {
         if name in _INTRINSIC_C { bodies[k] = _INTRINSIC_C[name] }
@@ -612,8 +613,8 @@ pub fn firmware_c(path: str) -> str {
         f"int bm_main(void) {{\n    int64_t xs[{2 * lw.statics.len() + 1}]; double ds[1] = {{0.0}}; int64_t out[16];"
     )
     out.push("\n".join(setup))
-    out.push(
-        "    int64_t status = tier_fn_0(xs, ds, out);\n    if (status != 0) bm_panic_status(status, out);\n    return 0;\n}"
-    )
+    out.push("    int64_t status = tier_fn_0(xs, ds, out);")
+    if c.slow[0] >= 0 { out.push(f"    if (status == {S_FALLBACK}) status = tier_fn_{c.slow[0]}(xs, ds, out);") }
+    out.push("    if (status != 0) bm_panic_status(status, out);\n    return 0;\n}")
     return "\n".join(out) + "\n"
 }
