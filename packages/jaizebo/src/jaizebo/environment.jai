@@ -19,20 +19,22 @@ pub class Environment {
     pub var assets: str
     pub var terrain: Terrain?
     pub var grass: GrassField?
+    pub var cover_horizon: bool
     var _land: Node?
     var _cache: TextureCache
 
     #: Add a `kind` world ("airfield": asphalt apron in grass with a pad; "lab": concrete hall floor) to `scene`.
     #: Photographed surfaces and props come from a Polyhaven-layout `assets` folder (`textures/<name>/<name>_diff_2k.jpg`,
     #: `models/<name>/<name>_1k.gltf`; default `$JAIZEBO_ASSETS` or `~/Developer/datasets/polyhaven`), with
-    #: procedural stand-ins when files are missing.
+    #: procedural stand-ins when files are missing. `cover` blends the far field into the grass canopy's color field.
     pub fn init(
         self,
         scene: Scene,
         kind: str = "airfield",
         pad: bool = true,
         props: bool = true,
-        assets: str? = null
+        assets: str? = null,
+        cover: bool = false
     ) {
         self.scene = scene
         self.nodes = []
@@ -41,6 +43,7 @@ pub class Environment {
         self.terrain = null
         self.grass = null
         self._land = null
+        self.cover_horizon = cover
         self._sky(kind)
         if kind == "lab" {
             self._ground("concrete", 3.0, 0.0, 0.0)
@@ -307,11 +310,13 @@ pub class Environment {
         if t is not null {
             let holes = [5.0, 5.0, 18.3, 18.3, 32.0, -26.0, 15.5, 0.0, -30.0, 30.0, 11.5, 0.0]
             let preset = GrassPreset.airfield()
-            preset.dryness = 0.12
+            preset.dryness = 0.0
             let field = GrassField(self.scene, t, preset, exclude: holes)
             for m in [field.material, field.far_material] { m.base_color = BLADE_TINT }
-            let land = self._land
-            if land is not null { field.cover(land) }
+            if self.cover_horizon {
+                let land = self._land
+                if land is not null { field.cover(land) }
+            }
             self.grass = field
             self.nodes.push(rim(self.scene, t, vec3(5.0, 5.0, 0.0), 18.0, 18.0, 0.6))
         }
