@@ -115,6 +115,7 @@ pub class SensorGnss {
     pub var vel_ned_valid: bool
     pub var fix: int
     pub var sats: int
+    pub var jamming_state: int
 
     pub fn init(self) {
         self.timestamp = 0
@@ -132,6 +133,7 @@ pub class SensorGnss {
         self.vel_ned_valid = false
         self.fix = 0
         self.sats = 0
+        self.jamming_state = 0
     }
 }
 
