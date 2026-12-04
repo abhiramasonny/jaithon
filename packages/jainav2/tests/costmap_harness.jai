@@ -5,7 +5,7 @@ from std.json import parse
 from std.math import sin, cos, INF, NAN
 from jairos import Context
 from jairos.yaml import parse_yaml
-from jairos.msg.sensor_msgs import LaserScan
+from jairos.msg.sensor_msgs import LaserScan, Range
 from jairos.msg.geometry_msgs import TransformStamped
 from jainav2.costmap.costmap_2d_ros import Costmap2DROS
 from jainav2.costmap.static_layer import StaticLayer
@@ -92,6 +92,7 @@ pub fn run_scenario(name: str) -> list[str] {
     cm.configure()
     let lc = cm.get_layered_costmap()
     for f in sc["frames"] { cm.tf_buffer.set_transform(_tf(f), "harness", true) }
+    for f in lc.filters { f.activate() }
     var problems: list[str] = []
     var dump = 0
     for (step, s) in sc["steps"].enumerate() {
@@ -142,6 +143,24 @@ pub fn run_scenario(name: str) -> list[str] {
                 if layer.get_name() == s["layer"] {
                     layer.point_cloud2_callback(c.to_msg(), layer.observation_buffers[src])
                 }
+            }
+        } elif op == "range" {
+            let r = Range()
+            r.header.frame_id = s["frame"]
+            r.field_of_view = _f32(s["fov"])
+            r.min_range = _f32(s["min_range"])
+            r.max_range = _f32(s["max_range"])
+            let rv = s["range"]
+            r.range = if rv == "-inf" { -INF } else { _f32(rv) }
+            for layer in lc.plugins {
+                if layer.get_name() == s["layer"] { layer.buffer_incoming_range_msg(r) }
+            }
+        } elif op == "mask" {
+            let (_st, g) = load_map_from_yaml(_path(s["yaml"]))
+            let grid = g ?? (throw ValueError("mask"))
+            grid.header.frame_id = s.get("frame", "map")
+            for f in lc.filters {
+                if f.get_name() == s["layer"] { f.mask_callback(grid) }
             }
         } elif op == "update" {
             lc.update_map(_num(s["x"]), _num(s["y"]), _num(s["yaw"]))

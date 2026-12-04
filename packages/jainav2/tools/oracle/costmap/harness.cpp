@@ -20,6 +20,7 @@
 #include "nav2_costmap_2d/voxel_layer.hpp"
 #include "nav2_costmap_2d/range_sensor_layer.hpp"
 #include "nav2_costmap_2d/costmap_filters/costmap_filter.hpp"
+#include "nav2_costmap_2d/costmap_filters/keepout_filter.hpp"
 #undef private
 #undef protected
 #include <cstdio>
@@ -98,6 +99,7 @@ int main(int argc, char ** argv)
   for (auto f : sc["frames"]) {
     tf->setTransform(make_tf(f, t0), "harness", true);
   }
+  for (auto & f : *lc->getFilters()) {f->activate();}
   int step = 0;
   for (auto s : sc["steps"]) {
     std::string op = s["op"].as<std::string>();
@@ -157,6 +159,29 @@ int main(int argc, char ** argv)
         if (layer->getName() != lname) {continue;}
         auto ob = std::dynamic_pointer_cast<nav2_costmap_2d::ObstacleLayer>(layer);
         ob->pointCloud2Callback(msg, ob->observation_buffers_[src]);
+      }
+    } else if (op == "range") {
+      auto msg = std::make_shared<sensor_msgs::msg::Range>();
+      msg->header.frame_id = s["frame"].as<std::string>();
+      msg->header.stamp = rclcpp::Time(0, 0, RCL_ROS_TIME);
+      msg->field_of_view = s["fov"].as<float>();
+      msg->min_range = s["min_range"].as<float>();
+      msg->max_range = s["max_range"].as<float>();
+      std::string rs = s["range"].as<std::string>();
+      msg->range = rs == "inf" ? INFINITY : (rs == "-inf" ? -INFINITY : s["range"].as<float>());
+      for (auto & layer : *lc->getPlugins()) {
+        if (layer->getName() != s["layer"].as<std::string>()) {continue;}
+        auto rl = std::dynamic_pointer_cast<nav2_costmap_2d::RangeSensorLayer>(layer);
+        rl->bufferIncomingRangeMsg(msg);
+      }
+    } else if (op == "mask") {
+      nav_msgs::msg::OccupancyGrid map;
+      nav2_map_server::loadMapFromYaml(s["yaml"].as<std::string>(), map);
+      map.header.frame_id = s["frame"].as<std::string>("map");
+      auto ptr = std::make_shared<nav_msgs::msg::OccupancyGrid>(map);
+      for (auto & layer : *lc->getFilters()) {
+        auto kf = std::dynamic_pointer_cast<nav2_costmap_2d::KeepoutFilter>(layer);
+        if (kf && layer->getName() == s["layer"].as<std::string>()) {kf->maskCallback(ptr);}
       }
     } else if (op == "update") {
       lc->updateMap(s["x"].as<double>(), s["y"].as<double>(), s["yaw"].as<double>());

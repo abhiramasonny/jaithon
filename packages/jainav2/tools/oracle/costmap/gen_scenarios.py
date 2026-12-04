@@ -325,4 +325,68 @@ for k in range(4):
         {"op": "dump"},
     ]
 emit("local_voxel", vox, steps)
+rng = {
+    "global_frame": "odom",
+    "robot_base_frame": "base_link",
+    "rolling_window": True,
+    "width": 4,
+    "height": 4,
+    "resolution": 0.05,
+    "robot_radius": 0.2,
+    "plugins": ["range_layer", "inflation_layer"],
+    "range_layer.plugin": "nav2_costmap_2d::RangeSensorLayer",
+    "range_layer.topics": ["/sonar_front", "/sonar_left"],
+    "range_layer.clear_on_max_reading": True,
+    "range_layer.inflate_cone": 0.8,
+    "inflation_layer.plugin": "nav2_costmap_2d::InflationLayer",
+}
+frm = frames() + [
+    {"parent": "base_link", "child": "sonar_front", "x": 0.15, "y": 0.0, "yaw": 0.0},
+    {"parent": "base_link", "child": "sonar_left", "x": 0.0, "y": 0.12, "yaw": 1.5707963},
+]
+steps = []
+for k in range(4):
+    x = 0.08 * k
+    steps += [
+        tf("odom", "base_link", x, 0.0, 0.1 * k),
+        {"op": "range", "layer": "range_layer", "frame": "sonar_front", "fov": 0.5, "min_range": 0.05, "max_range": 2.0, "range": f"{0.9 - 0.1 * k:.3f}"},
+        {"op": "range", "layer": "range_layer", "frame": "sonar_left", "fov": 0.4, "min_range": 0.05, "max_range": 2.0, "range": "2.000" if k == 2 else f"{0.6 + 0.05 * k:.3f}"},
+        {"op": "range", "layer": "range_layer", "frame": "sonar_front", "fov": 0.3, "min_range": 0.4, "max_range": 0.4, "range": "inf" if k % 2 else "-inf"},
+        {"op": "update", "x": x, "y": 0.0, "yaw": 0.1 * k},
+        {"op": "dump"},
+    ]
+emit("local_range", rng, steps, frm)
+
+w, h = 60, 40
+os.makedirs(f"{out}/../masks", exist_ok=True)
+mask = bytearray(w * h)
+for y in range(h):
+    for x in range(w):
+        mask[y * w + x] = 0 if 20 <= x < 35 and 10 <= y < 30 else (205 if x > 50 else 254)
+with open(f"{out}/../masks/keepout_mask.pgm", "wb") as f:
+    f.write(f"P5\n{w} {h}\n255\n".encode() + bytes(mask))
+with open(f"{out}/../masks/keepout_mask.yaml", "w") as f:
+    f.write("image: keepout_mask.pgm\nmode: trinary\nresolution: 0.1\norigin: [-4.0, -3.0, 0.0]\nnegate: 0\noccupied_thresh: 0.65\nfree_thresh: 0.196\n")
+keep = {
+    "global_frame": "map",
+    "robot_base_frame": "base_link",
+    "resolution": 0.05,
+    "track_unknown_space": True,
+    "robot_radius": 0.22,
+    "plugins": ["static_layer", "inflation_layer"],
+    "filters": ["keepout_filter"],
+    "static_layer.plugin": "nav2_costmap_2d::StaticLayer",
+    "inflation_layer.plugin": "nav2_costmap_2d::InflationLayer",
+    "keepout_filter.plugin": "nav2_costmap_2d::KeepoutFilter",
+    "keepout_filter.filter_info_topic": "/costmap_filter_info",
+}
+steps = [
+    {"op": "map", "yaml": tb3},
+    {"op": "mask", "layer": "keepout_filter", "yaml": "/w/tests/golden/costmap/masks/keepout_mask.yaml"},
+    {"op": "update", "x": -2.0, "y": -0.5, "yaw": 0.0},
+    {"op": "dump"},
+    {"op": "update", "x": -1.9, "y": -0.4, "yaw": 0.2},
+    {"op": "dump"},
+]
+emit("global_keepout", keep, steps)
 print("ok")

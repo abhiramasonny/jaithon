@@ -3,12 +3,18 @@ from .static_layer import StaticLayer
 from .inflation_layer import InflationLayer
 from .obstacle_layer import ObstacleLayer
 from .voxel_layer import VoxelLayer
+from .range_sensor_layer import RangeSensorLayer
+from .filters import KeepoutFilter, SpeedFilter, BinaryFilter
 
 let _FACTORIES: dict[str, any] = {
     "nav2_costmap_2d::StaticLayer": || StaticLayer(),
     "nav2_costmap_2d::InflationLayer": || InflationLayer(),
     "nav2_costmap_2d::ObstacleLayer": || ObstacleLayer(),
     "nav2_costmap_2d::VoxelLayer": || VoxelLayer(),
+    "nav2_costmap_2d::RangeSensorLayer": || RangeSensorLayer(),
+    "nav2_costmap_2d::KeepoutFilter": || KeepoutFilter(),
+    "nav2_costmap_2d::SpeedFilter": || SpeedFilter(),
+    "nav2_costmap_2d::BinaryFilter": || BinaryFilter(),
 }
 
 #: Register `factory` (no arguments, returns a Layer) under the plugin type `name`.
