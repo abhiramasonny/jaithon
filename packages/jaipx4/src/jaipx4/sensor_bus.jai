@@ -39,12 +39,15 @@ pub class Work {
     pub var prio: int
     pub var queued: bool
     pub var deadline: int
+    #: Whether the item is in the bus's timer list.
+    pub var timed: bool
 
     pub fn init(self, bus: Bus, prio: int) {
         self.bus = bus
         self.prio = prio
         self.queued = false
         self.deadline = 0
+        self.timed = false
     }
 
     pub fn run(self) -> void { }
@@ -130,8 +133,7 @@ pub class Bus {
         self.published.push(t)
         let lg = self.log
         if lg is not null { lg.push((t, msg)) }
-        let cbs = t.callbacks.copy()
-        for c in cbs { c.call(g + 1) }
+        for c in t.callbacks { c.call(g + 1) }
         t.valid = true
     }
 
@@ -144,10 +146,10 @@ pub class Bus {
 
     pub fn timer(self, w: Work, deadline: int) -> void {
         w.deadline = deadline
-        for x in self.timers {
-            if x == w { return }
+        if not w.timed {
+            w.timed = true
+            self.timers.push(w)
         }
-        self.timers.push(w)
     }
 
     #: Advance the clock to `t` and fire the timers that are due.

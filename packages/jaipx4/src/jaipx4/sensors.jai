@@ -7,6 +7,7 @@ import .ieee as ie
 import .inner as inner
 import .loops as loops
 import .sensor_kernels as k
+import .sensor_fast as fk
 from .sensor_bus import Bus, Work, Topic, Sub, CallbackSub, WQ_RATE_CTRL, WQ_NAV, WQ_INS0
 from .sensor_msgs import SensorImu, SensorFifo, SensorMag, SensorBaro, SensorGnss, VehicleImuMsg, VehicleImuStatus, SensorSelection, EstimatorSensorBias, EstimatorStatusFlags, ArmedMsg, LandMsg, AngularVelocityMsg, AccelerationMsg, SensorCombined, SensorsStatusImu, SensorsStatus, AirDataMsg, MagnetometerMsg, PreflightMag, VehicleGnssMsg
 from .gnss_checks import gnss_checks_state, gnss_checks_run, set_sample, strict_fail_flags, GN_CHECK_MASK, GN_REQ_NSATS, GN_REQ_FIX, GN_MIN_HEALTH_US, GN_RELAXED_FAIL, GB_PASSED, GB_STRICT, GF_REQ_PDOP, GF_REQ_EPH, GF_REQ_EPV, GF_REQ_SACC, GF_REQ_HDRIFT, GF_REQ_VDRIFT, GF_REQ_HKIN
@@ -81,6 +82,14 @@ fn _vec32(v: list[float]) -> list[f32] {
 }
 
 fn _vec64(v: list[f32]) -> list[float] { return [v[0], v[1], v[2]] }
+
+let ZERO3: list[float] = [0.0, 0.0, 0.0]
+
+fn _set3(dst: list[f32], src: list[float]) -> void {
+    dst[0] = src[0]
+    dst[1] = src[1]
+    dst[2] = src[2]
+}
 
 #: PX4 `getAltitudeFromPressure` (ISA hypsometric equation) with a correctly rounded `powf`.
 pub fn altitude_from_pressure(pressure_pa: float, sealevel_pa: float) -> float {
@@ -290,112 +299,35 @@ class Calibration {
         return false
     }
 
-    #: `Correct` of a vector (accel, gyro, magnetometer).
-    pub fn correct(self, v: list[float]) -> list[float] {
-        var out: list[f32] = zeros32(3)
-        k.cal_correct(self.cal, _vec32(v), out)
-        return _vec64(out)
-    }
-
     #: `Barometer::Correct`.
     pub fn correct1(self, x: float) -> float { return _r(_r(x - 0.0) - self.offset1) }
 }
 
-#: One DataValidator (sensors/data_validator): the state that sets confidence and the error flags.
-class Validator {
-    pub var time_last: int
-    pub var event_count: int
-    pub var error_count: int
-    pub var error_density: int
-    pub var priority: int
-    pub var value: list[float]
-    pub var equal_count: int
-    pub var equal_threshold: int
-    pub var timeout: int
-    pub var mask: int
-
-    pub fn init(self, timeout: int, threshold: int) {
-        self.time_last = 0
-        self.event_count = 0
-        self.error_count = 0
-        self.error_density = 0
-        self.priority = 0
-        self.value = [0.0, 0.0, 0.0]
-        self.equal_count = 0
-        self.equal_threshold = threshold
-        self.timeout = timeout
-        self.mask = 0
-    }
-
-    pub fn put(self, ts: int, val: list[float], error_count: int, priority: int) -> void {
-        self.event_count += 1
-        if error_count > self.error_count {
-            self.error_density += error_count - self.error_count
-        } elif self.error_density > 0 {
-            self.error_density -= 1
-        }
-        self.error_count = error_count
-        self.priority = priority & 255
-        for i in 0..val.len() {
-            if ie.finite(val[i]) {
-                if self.time_last != 0 {
-                    if ie.lt(_abs(_r(self.value[i] - val[i])), _r(0.000001)) {
-                        self.equal_count += 1
-                    } else {
-                        self.equal_count = 0
-                    }
-                }
-                self.value[i] = val[i]
-            }
-        }
-        self.time_last = ts
-    }
-
-    pub fn confidence(self, ts: int) -> float {
-        var ret = 1.0
-        if self.time_last == 0 {
-            self.mask = self.mask | 1
-            ret = 0.0
-        } elif ts > self.time_last + self.timeout {
-            self.mask = self.mask | 4
-            ret = 0.0
-        } elif self.equal_count > self.equal_threshold {
-            self.mask = self.mask | 2
-            ret = 0.0
-        } elif self.error_count > 10000 {
-            self.mask = self.mask | 8
-            ret = 0.0
-        } elif self.error_density > 100 {
-            self.mask = self.mask | 16
-            self.error_density = 100
-        }
-        if ret > 0.0 {
-            ret = _r(1.0 - _r(_f(self.error_density) / 100.0))
-            if ret > 0.0 { self.mask = 0 }
-        }
-        return ret
-    }
-}
-
-#: DataValidatorGroup: best sensor by confidence and priority, failover bookkeeping.
+#: DataValidatorGroup (sensors/data_validator): best sensor by confidence and priority, failover bookkeeping, over
+#: `sensor_fast`'s flat validator buffers.
 class Voter {
-    pub var v: list[Validator]
-    pub var curr_best: int
-    pub var prev_best: int
+    pub var vi: list[int]
+    pub var vf: list[f32]
     pub var toggle_count: int
-    var timeout: int
-    var threshold: int
 
     pub fn init(self, timeout: int = 40000, threshold: int = 100) {
-        self.timeout = timeout
-        self.threshold = threshold
-        self.v = [Validator(timeout, threshold)]
-        self.curr_best = -1
-        self.prev_best = -1
+        self.vi = [0] * fk.VI_SIZE
+        self.vf = zeros32(fk.VF_SIZE)
+        self.vi[fk.V_CURR] = -1
+        self.vi[fk.V_PREV] = -1
+        self.vi[fk.V_N] = 1
+        self.vi[fk.V_TIMEOUT] = timeout
+        self.vi[fk.V_THRESHOLD] = threshold
         self.toggle_count = 0
     }
 
-    pub fn add_new_validator(self) -> void { self.v.push(Validator(self.timeout, self.threshold)) }
+    pub fn add_new_validator(self) -> void {
+        if self.vi[fk.V_N] < fk.V_MAX { self.vi[fk.V_N] += 1 }
+    }
+
+    fn _slot(self, index: int, field: int) -> int { return fk.V_HDR + index * fk.V_STRIDE + field }
+
+    fn _valid_index(self, index: int) -> bool { return index >= 0 and index < self.vi[fk.V_N] }
 
     pub fn put(
         self,
@@ -405,92 +337,44 @@ class Voter {
         error_count: int,
         priority: int
     ) -> void {
-        if index < self.v.len() { self.v[index].put(ts, val, error_count, priority) }
+        fk.voter_put(self.vi, self.vf, index, ts, val[0], val[1], val[2], error_count, priority)
     }
 
     pub fn get_best(self, ts: int) -> int {
-        let pre_best = self.curr_best
-        var pre_conf = 1.0
-        var pre_prio = -1
-        var max_conf = -1.0
-        var max_prio = -1000
-        var max_index = -1
-        var best = -1
-        for i in 0..self.v.len() {
-            if i == pre_best {
-                let n = self.v[i]
-                let prio = n.priority
-                let conf = n.confidence(ts)
-                pre_prio = prio
-                pre_conf = conf
-                if prio > 0 {
-                    max_index = i
-                    max_conf = conf
-                    max_prio = prio
-                    best = i
-                }
-                break
-            }
-        }
-        for i in 0..self.v.len() {
-            let n = self.v[i]
-            let conf = n.confidence(ts)
-            if n.priority == 0 { continue }
-            if (max_conf < 0.9 and conf >= 0.9 or conf > max_conf and n.priority >= max_prio or _abs(_r(conf - max_conf)) < _r(0.01) and n.priority > max_prio) and
-                conf > 0.0 {
-                max_index = i
-                max_conf = conf
-                max_prio = n.priority
-                best = i
-            }
-        }
-        if max_index != self.curr_best or max_conf < FLT_EPS and self.curr_best >= 0 {
-            var true_failsafe = true
-            if pre_prio == 0 or
-                pre_prio != -1 and pre_prio < max_prio and _abs(_r(pre_conf - max_conf)) < _r(0.1) {
-                true_failsafe = false
-                if best >= 0 { self.v[best].mask = 0 }
-            }
-            if self.curr_best < 0 {
-                self.prev_best = max_index
-            } else {
-                self.prev_best = pre_best
-                if true_failsafe {
-                    self.toggle_count += 1
-                    if max_conf < FLT_EPS { max_index = -1 }
-                }
-            }
-            self.curr_best = max_index
-        }
-        return max_index
+        let best = fk.voter_best(self.vi, ts)
+        self.toggle_count = self.vi[fk.V_TOGGLES]
+        return best
     }
 
     pub fn state(self, index: int) -> int {
-        return if index >= 0 and index < self.v.len() { self.v[index].mask } else { 0xFFFFFFFF }
+        return if self._valid_index(index) {
+            self.vi[self._slot(index, fk.VD_MASK)]
+        } else {
+            0xFFFFFFFF
+        }
     }
 
     pub fn priority(self, index: int) -> int {
-        return if index >= 0 and index < self.v.len() { self.v[index].priority } else { 0 }
+        return if self._valid_index(index) { self.vi[self._slot(index, fk.VD_PRIORITY)] } else { 0 }
     }
 
     pub fn set_priority(self, index: int, prio: int) -> void {
-        if index >= 0 and index < self.v.len() { self.v[index].priority = prio & 255 }
+        if self._valid_index(index) { self.vi[self._slot(index, fk.VD_PRIORITY)] = prio & 255 }
     }
 
     pub fn failover_index(self) -> int {
-        for i in 0..self.v.len() {
-            let n = self.v[i]
-            if n.time_last > 0 and n.mask != 0 and i == self.prev_best { return i }
+        let i = self.vi[fk.V_PREV]
+        if self._valid_index(i) and
+            self.vi[self._slot(i, fk.VD_TIME_LAST)] > 0 and
+            self.vi[self._slot(i, fk.VD_MASK)] != 0 {
+            return i
         }
         return -1
     }
 
     pub fn failover_state(self) -> int {
-        for i in 0..self.v.len() {
-            let n = self.v[i]
-            if n.time_last > 0 and n.mask != 0 and i == self.prev_best { return n.mask }
-        }
-        return 0
+        let i = self.failover_index()
+        return if i >= 0 { self.vi[self._slot(i, fk.VD_MASK)] } else { 0 }
     }
 }
 
@@ -502,6 +386,9 @@ class ImuDriver {
     pub var clip_limit: float
     pub var temperature: float
     pub var last: list[int]
+    var clip_range: float
+    var clip_scale: float
+    var out: list[f32]
     var bus: Bus
     var pub_topic: Topic
     var fifo_topic: Topic?
@@ -518,6 +405,9 @@ class ImuDriver {
         self.scale = 1.0
         self.range = if gyro { GYRO_RANGE } else { ACCEL_RANGE }
         self.clip_limit = self.range
+        self.clip_range = NAN
+        self.clip_scale = NAN
+        self.out = zeros32(3)
         self.temperature = NAN
         self.last = [0, 0, 0]
         self.pub_topic = bus.advertise_multi(if gyro { "sensor_gyro" } else { "sensor_accel" }, 8)
@@ -534,9 +424,14 @@ class ImuDriver {
         }
     }
 
-    fn _clip(self) -> void { self.clip_limit = _abs(_r(_r(self.range / self.scale) * _r(0.999))) }
+    fn _clip(self) -> void {
+        self.clip_limit = _abs(_r(_r(self.range / self.scale) * _r(0.999)))
+        self.clip_range = self.range
+        self.clip_scale = self.scale
+    }
 
     pub fn set_scale(self, s: float) -> void {
+        if s == self.scale { return }
         if ie.gt(_abs(_r(s - self.scale)), FLT_EPS) {
             let rescale = _r(self.scale / s)
             for i in 0..3 { self.last[i] = to_i16(_roundf(_r(_f(self.last[i]) * rescale))) }
@@ -547,7 +442,7 @@ class ImuDriver {
 
     pub fn set_range(self, r: float) -> void {
         self.range = r
-        self._clip()
+        if r != self.clip_range or self.scale != self.clip_scale { self._clip() }
     }
 
     pub fn update_fifo(self, t: int, dt: float, raw: list[int]) -> void {
@@ -567,34 +462,35 @@ class ImuDriver {
             })
         }
         let _u = self.fi.update()
-        let processed = finj.process_imu_fifo(
-            self.fi,
-            self.fi_unit,
-            self.fi_instance,
-            m,
-            self.fi_state,
-            self.fi_params
-        )
-        if processed is null { return }
-        let sample: SensorFifo = processed
+        var sample: SensorFifo = m
+        if self.fi.mode(self.fi_unit, self.fi_instance + 1) == finj.FAILURE_TYPE_OK {
+            let st = self.fi_state
+            st.drift_start = 0
+            st.stuck.value = m
+            st.stuck.valid = true
+        } else {
+            let processed = finj.process_imu_fifo(
+                self.fi,
+                self.fi_unit,
+                self.fi_instance,
+                m,
+                self.fi_state,
+                self.fi_params
+            )
+            if processed is null { return }
+            sample = processed
+        }
         let ft: Topic = self.fifo_topic ?? self.pub_topic
         self.bus.publish(ft, sample)
-        let rs = sample.raw
         let r = SensorImu()
         r.timestamp_sample = t
         r.device_id = self.device_id
         r.temperature = self.temperature
-        let sc = _r(self.scale / 1.0)
-        let lim = to_i16(if ie.lt(self.clip_limit, 32766.0) { self.clip_limit } else { 32766.0 })
-        var v: list[float] = [0.0, 0.0, 0.0]
-        for i in 0..3 {
-            v[i] = _r(_r(_r(0.5 * _f(self.last[i] + rs[i])) + 0.0) * sc)
-            self.last[i] = rs[i]
-            r.clip[i] = if rs[i] <= -lim or rs[i] >= lim { 1 } else { 0 }
-        }
-        r.x = v[0]
-        r.y = v[1]
-        r.z = v[2]
+        let o = self.out
+        fk.fifo_sample(sample.raw, self.last, self.scale, self.clip_limit, o, r.clip)
+        r.x = o[0]
+        r.y = o[1]
+        r.z = o[2]
         r.samples = 1
         r.timestamp = self.bus.now
         self.bus.publish(self.pub_topic, r)
@@ -739,11 +635,8 @@ class Sim {
             d.set_scale(ACCEL_SCALE)
             d.set_range(ACCEL_RANGE)
             d.temperature = self.temperature
-            let raw = [
-                to_i16(_r(a[0] / ACCEL_SCALE)),
-                to_i16(_r(a[1] / ACCEL_SCALE)),
-                to_i16(_r(a[2] / ACCEL_SCALE)),
-            ]
+            let raw = [0, 0, 0]
+            fk.fifo_raw(a, ACCEL_SCALE, raw)
             let dt = _uf(time - self.last_accel_fifo)
             self.last_accel_fifo = time
             d.update_fifo(time, dt, raw)
@@ -753,11 +646,8 @@ class Sim {
             d.set_scale(GYRO_SCALE)
             d.set_range(GYRO_RANGE)
             d.temperature = self.temperature
-            let raw = [
-                to_i16(_r(g[0] / GYRO_SCALE)),
-                to_i16(_r(g[1] / GYRO_SCALE)),
-                to_i16(_r(g[2] / GYRO_SCALE)),
-            ]
+            let raw = [0, 0, 0]
+            fk.fifo_raw(g, GYRO_SCALE, raw)
             let dt = _uf(time - self.last_gyro_fifo)
             self.last_gyro_fifo = time
             d.update_fifo(time, dt, raw)
@@ -871,8 +761,8 @@ class VehicleImu extends Work {
     var gyro_timestamp_last: int
     var raw_accel_count: int
     var raw_gyro_count: int
-    var w: list[list[f32]]
-    var wc: list[list[int]]
+    var wf: list[f32]
+    var wn: list[int]
     var accel_interval_us: float
     var gyro_interval_us: float
     var accel_last_gen: int
@@ -889,16 +779,17 @@ class VehicleImu extends Work {
     var accel_vib: list[f32]
     var gyro_vib: list[f32]
     var coning: list[f32]
-    var accel_temp_sum: float
-    var accel_temp_count: int
-    var gyro_temp_sum: float
-    var gyro_temp_count: int
+    var temp_sum: list[f32]
+    var temp_count: list[int]
+    var tmp: list[f32]
+    var dts: list[int]
 
     pub fn init(self, bus: Bus, p: Params, instance: int) {
         self.bus = bus
         self.prio = WQ_INS0
         self.queued = false
         self.deadline = 0
+        self.timed = false
         self.accel_sub = Sub(bus, "sensor_accel", instance)
         self.gyro_sub = CallbackSub(bus, self, "sensor_gyro", instance)
         self.control_sub = Sub(bus, "vehicle_control_mode", 0)
@@ -922,13 +813,8 @@ class VehicleImu extends Work {
         self.gyro_timestamp_last = 0
         self.raw_accel_count = 0
         self.raw_gyro_count = 0
-        self.w = []
-        self.wc = []
-        for _ in 0..6 {
-            var wf: list[f32] = zeros32(k.WM_SIZE)
-            self.w.push(wf)
-            self.wc.push([0])
-        }
+        self.wf = zeros32(fk.WF_SIZE)
+        self.wn = [0] * fk.WN_SIZE
         self.accel_interval_us = NAN
         self.gyro_interval_us = NAN
         self.accel_last_gen = 0
@@ -945,10 +831,12 @@ class VehicleImu extends Work {
         self.accel_vib = zeros32(4)
         self.gyro_vib = zeros32(4)
         self.coning = zeros32(2)
-        self.accel_temp_sum = NAN
-        self.accel_temp_count = 0
-        self.gyro_temp_sum = NAN
-        self.gyro_temp_count = 0
+        self.temp_sum = zeros32(2)
+        self.temp_sum[0] = NAN
+        self.temp_sum[1] = NAN
+        self.temp_count = [0, 0]
+        self.tmp = zeros32(12)
+        self.dts = [0, 0]
     }
 
     fn _set_reset_interval(self, f: list[f32], us: int) -> void {
@@ -960,9 +848,9 @@ class VehicleImu extends Work {
         self.schedule_now()
     }
 
-    fn _mean(self, i: int) -> float { return self.w[i][k.WM_MEAN] }
+    fn _mean(self, i: int) -> float { return self.wf[i * k.WM_SIZE + k.WM_MEAN] }
 
-    fn _valid(self, i: int) -> bool { return self.wc[i][0] > 2 }
+    fn _valid(self, i: int) -> bool { return self.wn[i] > 2 }
 
     pub fn run(self) -> void {
         let now = self.bus.now
@@ -988,9 +876,7 @@ class VehicleImu extends Work {
             if self.configured and
                 not consume_all and
                 self.gyro_sub.updated() and
-                self._valid(5) and
-                self._valid(2) and
-                ie.gt(self._mean(5), self._mean(2)) {
+                fk.gyro_lagging(self.wf, self.wn) {
                 consume_all = true
             }
             if not k.integ_ready(self.gf, self.gn) or consume_all {
@@ -999,7 +885,7 @@ class VehicleImu extends Work {
             var m = 0
             while self.accel_sub.updated() and
                 m < 8 and
-                (not k.integ_ready(self.af, self.an) or not self.configured or self.data_gap or ie.lt(_uf(self.accel_ts_last), _r(_uf(self.gyro_ts_last) - _r(0.5 * self.accel_interval_us)))) {
+                (not k.integ_ready(self.af, self.an) or not self.configured or self.data_gap or fk.accel_behind(self.accel_ts_last, self.gyro_ts_last, self.accel_interval_us)) {
                 m += 1
                 if self._update_accel() { updated = true }
             }
@@ -1014,57 +900,52 @@ class VehicleImu extends Work {
         }
     }
 
-    fn _interval(self, ts: int, last: int, samples: int, mi: int, fi: int, member: float) -> void {
-        let interval = _uf(ts - last)
-        let _a = k.welford_update(self.w[mi], self.wc[mi], interval)
-        let _b = k.welford_update(self.w[fi], self.wc[fi], _r(interval / _f(max(samples, 1))))
-        if self._valid(mi) and self.wc[mi][0] % 10 == 0 {
-            let mean = self._mean(mi)
-            let d = _r(mean - member)
-            let exceeds = ie.gt(_r(d * d), k.welford_variance(self.w[mi], self.wc[mi]))
-            if not ie.finite(member) or exceeds { self.update_config = true }
-        }
-    }
-
     fn _update_accel(self) -> bool {
         let msg = self.accel_sub.update()
         if msg is null { return false }
         let a: SensorImu = msg
-        if self.accel_sub.last_generation() != self.accel_last_gen + 1 {
+        var interval = false
+        let gen = self.accel_sub.last_generation()
+        if gen != self.accel_last_gen + 1 {
             self.data_gap = true
         } elif a.timestamp_sample > self.accel_ts_last and self.accel_ts_last != 0 {
-            self._interval(
-                a.timestamp_sample,
-                self.accel_ts_last,
-                a.samples,
-                0,
-                1,
-                self.accel_interval_us
-            )
+            interval = true
         }
-        self.accel_last_gen = self.accel_sub.last_generation()
+        self.accel_last_gen = gen
         self.accel_cal.set_device_id(a.device_id, a.is_external)
         if a.error_count != self.status.accel_error_count {
             self.publish_status = true
             self.status.accel_error_count = a.error_count
         }
-        if ie.finite(a.temperature) {
-            if self.accel_temp_count == 0 or not ie.finite(self.accel_temp_sum) {
-                self.accel_temp_sum = a.temperature
-                self.accel_temp_count = 1
-            } else {
-                self.accel_temp_sum = _r(self.accel_temp_sum + a.temperature)
-                self.accel_temp_count += 1
-            }
+        if fk.imu_accumulate(
+            self.af,
+            self.an,
+            self.wf,
+            self.wn,
+            0,
+            interval,
+            a.timestamp_sample,
+            self.accel_ts_last,
+            a.samples,
+            self.accel_interval_us,
+            self.temp_sum,
+            self.temp_count,
+            0,
+            a.temperature,
+            a.x,
+            a.y,
+            a.z,
+            false
+        ) {
+            self.update_config = true
         }
-        let dt = _r(_uf(a.timestamp_sample - self.accel_ts_last) * _r(0.000001))
         self.accel_ts_last = a.timestamp_sample
         self.raw_accel_count += 1
-        k.integ_put(self.af, self.an, a.x, a.y, a.z, dt, false)
-        if a.clip[0] > 0 or a.clip[1] > 0 or a.clip[2] > 0 {
+        let c = a.clip
+        if c[0] > 0 or c[1] > 0 or c[2] > 0 {
             for i in 0..3 {
-                if a.clip[i] > 0 {
-                    self.status.accel_clipping[i] += a.clip[i]
+                if c[i] > 0 {
+                    self.status.accel_clipping[i] += c[i]
                     self.dv_clip = self.dv_clip | 1 << i
                 }
             }
@@ -1077,20 +958,36 @@ class VehicleImu extends Work {
         let msg = self.gyro_sub.update()
         if msg is null { return false }
         let g: SensorImu = msg
-        if self.gyro_sub.last_generation() != self.gyro_last_gen + 1 {
+        var interval = false
+        let gen = self.gyro_sub.last_generation()
+        if gen != self.gyro_last_gen + 1 {
             self.data_gap = true
         } elif g.timestamp_sample > self.gyro_ts_last and self.gyro_ts_last != 0 {
-            self._interval(
-                g.timestamp_sample,
-                self.gyro_ts_last,
-                g.samples,
-                2,
-                3,
-                self.gyro_interval_us
-            )
+            interval = true
         }
-        self.gyro_last_gen = self.gyro_sub.last_generation()
-        let dt = _r(_uf(g.timestamp_sample - self.gyro_ts_last) * _r(0.000001))
+        self.gyro_last_gen = gen
+        if fk.imu_accumulate(
+            self.gf,
+            self.gn,
+            self.wf,
+            self.wn,
+            2,
+            interval,
+            g.timestamp_sample,
+            self.gyro_ts_last,
+            g.samples,
+            self.gyro_interval_us,
+            self.temp_sum,
+            self.temp_count,
+            1,
+            g.temperature,
+            g.x,
+            g.y,
+            g.z,
+            true
+        ) {
+            self.update_config = true
+        }
         self.gyro_ts_last = g.timestamp_sample
         self.gyro_timestamp_last = g.timestamp
         self.gyro_cal.set_device_id(g.device_id, g.is_external)
@@ -1098,21 +995,12 @@ class VehicleImu extends Work {
             self.publish_status = true
             self.status.gyro_error_count = g.error_count
         }
-        if ie.finite(g.temperature) {
-            if self.gyro_temp_count == 0 or not ie.finite(self.gyro_temp_sum) {
-                self.gyro_temp_sum = g.temperature
-                self.gyro_temp_count = 1
-            } else {
-                self.gyro_temp_sum = _r(self.gyro_temp_sum + g.temperature)
-                self.gyro_temp_count += 1
-            }
-        }
         self.raw_gyro_count += 1
-        k.integ_put(self.gf, self.gn, g.x, g.y, g.z, dt, true)
-        if g.clip[0] > 0 or g.clip[1] > 0 or g.clip[2] > 0 {
+        let c = g.clip
+        if c[0] > 0 or c[1] > 0 or c[2] > 0 {
             for i in 0..3 {
-                if g.clip[i] > 0 {
-                    self.status.gyro_clipping[i] += g.clip[i]
+                if c[i] > 0 {
+                    self.status.gyro_clipping[i] += c[i]
                     self.da_clip = self.da_clip | 1 << i
                 }
             }
@@ -1121,21 +1009,21 @@ class VehicleImu extends Work {
         return true
     }
 
+    fn _temperature(self, i: int) -> float {
+        let s = self.temp_sum[i]
+        return if self.temp_count[i] > 0 and ie.finite(s) {
+            _r(s / _f(self.temp_count[i]))
+        } else {
+            NAN
+        }
+    }
+
     fn _publish(self) -> bool {
-        var beta: list[f32] = zeros32(3)
-        for i in 0..3 { beta[i] = self.gf[k.IF_BETA + i] }
-        var dv: list[f32] = zeros32(3)
-        var da: list[f32] = zeros32(3)
-        let dv_dt = k.integ_reset(self.af, self.an, dv, false)
-        if dv_dt < 0 { return false }
-        let da_dt = k.integ_reset(self.gf, self.gn, da, true)
-        if da_dt < 0 { return false }
-        if not (self.accel_cal.enabled() and self.gyro_cal.enabled()) { return false }
-        var dac: list[f32] = zeros32(3)
-        let gyro_dt_s = k.imu_publish(self.gyro_cal.cal, da, da_dt, self.gyro_vib, dac)
-        k.coning_accumulate(self.coning, beta, gyro_dt_s)
-        var dvc: list[f32] = zeros32(3)
-        let _adt = k.imu_publish(self.accel_cal.cal, dv, dv_dt, self.accel_vib, dvc)
+        let enabled = self.accel_cal.enabled() and self.gyro_cal.enabled()
+        let m = VehicleImuMsg()
+        if not fk.imu_publish(self.af, self.an, self.gf, self.gn, self.accel_cal.cal, self.gyro_cal.cal, self.accel_vib, self.gyro_vib, self.coning, enabled, self.tmp, m.delta_angle, m.delta_velocity, self.dts) {
+            return false
+        }
         let now = self.bus.now
         let exceeded = now - self.status.timestamp >= 100000
         if self.raw_accel_count > 2 and
@@ -1147,22 +1035,14 @@ class VehicleImu extends Work {
             s.accel_device_id = self.accel_cal.device_id
             s.accel_rate_hz = _r(1000000.0 / self._mean(0))
             s.accel_raw_rate_hz = _r(1000000.0 / self._mean(1))
-            s.temperature_accel = if self.accel_temp_count > 0 and ie.finite(self.accel_temp_sum) {
-                _r(self.accel_temp_sum / _f(self.accel_temp_count))
-            } else {
-                NAN
-            }
+            s.temperature_accel = self._temperature(0)
             s.gyro_device_id = self.gyro_cal.device_id
             s.gyro_rate_hz = _r(1000000.0 / self._mean(2))
             s.gyro_raw_rate_hz = _r(1000000.0 / self._mean(3))
             s.delta_angle_coning_metric = _r(self.coning[0] / self.coning[1])
             self.coning[0] = 0.0
             self.coning[1] = 0.0
-            s.temperature_gyro = if self.gyro_temp_count > 0 and ie.finite(self.gyro_temp_sum) {
-                _r(self.gyro_temp_sum / _f(self.gyro_temp_count))
-            } else {
-                NAN
-            }
+            s.temperature_gyro = self._temperature(1)
             s.accel_vibration_metric = self.accel_vib[0]
             s.gyro_vibration_metric = self.gyro_vib[0]
             s.timestamp = now
@@ -1170,21 +1050,18 @@ class VehicleImu extends Work {
             self.publish_status = false
             if exceeded {
                 self.raw_accel_count = 0
-                self.accel_temp_sum = NAN
-                self.accel_temp_count = 0
                 self.raw_gyro_count = 0
-                self.gyro_temp_sum = NAN
-                self.gyro_temp_count = 0
+                self.temp_sum[0] = NAN
+                self.temp_sum[1] = NAN
+                self.temp_count[0] = 0
+                self.temp_count[1] = 0
             }
         }
-        let m = VehicleImuMsg()
         m.timestamp_sample = self.gyro_ts_last
         m.accel_device_id = self.accel_cal.device_id
         m.gyro_device_id = self.gyro_cal.device_id
-        m.delta_angle = _vec64(dac)
-        m.delta_velocity = _vec64(dvc)
-        m.delta_angle_dt = da_dt
-        m.delta_velocity_dt = dv_dt
+        m.delta_angle_dt = self.dts[0]
+        m.delta_velocity_dt = self.dts[1]
         m.delta_angle_clipping = self.da_clip
         m.delta_velocity_clipping = self.dv_clip
         m.accel_calibration_count = self.accel_cal.count
@@ -1193,12 +1070,7 @@ class VehicleImu extends Work {
         self.bus.publish(self.imu_topic, m)
         self.da_clip = 0
         self.dv_clip = 0
-        let _l1 = k.welford_update(
-            self.w[5],
-            self.wc[5],
-            _uf(m.timestamp - self.gyro_timestamp_last)
-        )
-        let _l2 = k.welford_update(self.w[4], self.wc[4], _uf(m.timestamp - self.gyro_ts_last))
+        fk.imu_latency(self.wf, self.wn, now, self.gyro_timestamp_last, self.gyro_ts_last)
         return true
     }
 
@@ -1257,9 +1129,10 @@ class AngularVelocity extends Work {
     var topic: Topic
     var gy: list[f32]
     var prev: list[f32]
-    var bias: list[float]
-    var av: list[float]
-    var aa: list[float]
+    var bias: list[f32]
+    var av: list[f32]
+    var aa: list[f32]
+    var filt: list[f32]
     var selected: int
     var fs: float
     var update_rate: bool
@@ -1274,6 +1147,7 @@ class AngularVelocity extends Work {
         self.prio = WQ_RATE_CTRL
         self.queued = false
         self.deadline = 0
+        self.timed = false
         self.p = p
         self.out = AngularVelocityMsg()
         self.cal = Calibration(p, "GYRO")
@@ -1283,9 +1157,10 @@ class AngularVelocity extends Work {
         self.topic = bus.advertise("vehicle_angular_velocity", 0, 1)
         self.gy = zeros32(inner.GY_SIZE)
         self.prev = zeros32(3)
-        self.bias = [0.0, 0.0, 0.0]
-        self.av = [0.0, 0.0, 0.0]
-        self.aa = [0.0, 0.0, 0.0]
+        self.bias = zeros32(3)
+        self.av = zeros32(3)
+        self.aa = zeros32(3)
+        self.filt = zeros32(6)
         self.selected = 0
         self.fs = NAN
         self.update_rate = true
@@ -1348,7 +1223,7 @@ class AngularVelocity extends Work {
                         self.fs = _r(1.0 / _r(f.dt * _r(0.000001)))
                         self.update_rate = true
                         self.reset_filters = true
-                        self.bias = [0.0, 0.0, 0.0]
+                        _set3(self.bias, ZERO3)
                         self.fifo = true
                         if self.fifo_sub.register() { return true }
                     }
@@ -1401,11 +1276,11 @@ class AngularVelocity extends Work {
             if m is not null {
                 let b: EstimatorSensorBias = m
                 if b.gyro_device_id == self.selected {
-                    self.bias = b.gyro_bias.copy()
+                    _set3(self.bias, b.gyro_bias)
                     return
                 }
             }
-            self.bias = [0.0, 0.0, 0.0]
+            _set3(self.bias, ZERO3)
         }
     }
 
@@ -1472,14 +1347,10 @@ class AngularVelocity extends Work {
                 if m is null { break }
                 n += 1
                 let f: SensorFifo = m
-                let inv_dt = _r(1000000.0 / f.dt)
                 if f.dt > 0.0 and f.samples > 0 and f.samples <= 32 {
-                    var o: list[f32] = zeros32(6)
-                    k.gyro_fifo_filter(self.gy, f.raw, f.scale, inv_dt, self.prev, o)
+                    fk.av_filter(self.gy, f.raw, f.scale, f.dt, self.prev, self.filt)
                     if not self.fifo_sub.updated() {
-                        if self._publish(f.timestamp_sample, [o[0], o[1], o[2]], [o[3], o[4], o[5]]) {
-                            return
-                        }
+                        if self._publish(f.timestamp_sample) { return }
                     }
                 }
             }
@@ -1487,17 +1358,11 @@ class AngularVelocity extends Work {
         if now > self.last_publish + 500000 { let _s = self._selection(now, true) }
     }
 
-    fn _publish(self, ts: int, avu: list[float], aau: list[float]) -> bool {
+    fn _publish(self, ts: int) -> bool {
         if ts < self.last_publish + self.interval_min { return false }
-        let c = self.cal.correct(avu)
-        self.av = [_r(c[0] - self.bias[0]), _r(c[1] - self.bias[1]), _r(c[2] - self.bias[2])]
-        var a: list[f32] = zeros32(3)
-        k.rot_mul(self.cal.cal, _vec32(aau), a)
-        self.aa = _vec64(a)
         let m = AngularVelocityMsg()
+        fk.av_publish(self.cal.cal, self.filt, self.bias, self.av, self.aa, m.xyz, m.xyz_derivative)
         m.timestamp_sample = ts
-        m.xyz = self.av.copy()
-        m.xyz_derivative = self.aa.copy()
         m.timestamp = self.bus.now
         self.out = m
         self.bus.publish(self.topic, m)
@@ -1521,15 +1386,18 @@ class Acceleration extends Work {
     var lp: list[f32]
     var cutoff: float
     var fs: float
-    var bias: list[float]
-    var prev: list[float]
+    var bias: list[f32]
+    var prev: list[f32]
+    var filtered: list[f32]
 
     pub fn init(self, bus: Bus, p: Params) {
         self.bus = bus
         self.prio = WQ_NAV
         self.queued = false
         self.deadline = 0
+        self.timed = false
         self.p = p
+        self.filtered = zeros32(3)
         self.out = AccelerationMsg()
         self.cal = Calibration(p, "ACC")
         self.selection_sub = CallbackSub(bus, self, "sensor_selection", 0)
@@ -1540,8 +1408,8 @@ class Acceleration extends Work {
         self.lp[k.L3_B0] = 1.0
         self.cutoff = 0.0
         self.fs = NAN
-        self.bias = [0.0, 0.0, 0.0]
-        self.prev = [0.0, 0.0, 0.0]
+        self.bias = zeros32(3)
+        self.prev = zeros32(3)
         self._check_filters()
     }
 
@@ -1628,7 +1496,7 @@ class Acceleration extends Work {
                     a.device_id != 0 and
                     a.device_id == sel.accel_device_id {
                     if self.sensor_sub.change_instance(i) and self.sensor_sub.register() {
-                        self.bias = [0.0, 0.0, 0.0]
+                        _set3(self.bias, ZERO3)
                         self.cal.set_device_id(a.device_id, a.is_external)
                         self._check_filters()
                         return true
@@ -1647,11 +1515,11 @@ class Acceleration extends Work {
             let m = self.bias_sub.copy()
             if m is not null {
                 let b: EstimatorSensorBias = m
-                self.bias = if b.accel_device_id == self.cal.device_id {
-                    b.accel_bias.copy()
+                _set3(self.bias, if b.accel_device_id == self.cal.device_id {
+                    b.accel_bias
                 } else {
-                    [0.0, 0.0, 0.0]
-                }
+                    ZERO3
+                })
             }
         }
         if not ie.finite(self.fs) {
@@ -1664,21 +1532,15 @@ class Acceleration extends Work {
             if m is null { break }
             n += 1
             let a: SensorImu = m
-            let raw = [a.x, a.y, a.z]
-            if _finite3(raw) {
-                let c = self.cal.correct(raw)
-                let corrected = [
-                    _r(c[0] - self.bias[0]),
-                    _r(c[1] - self.bias[1]),
-                    _r(c[2] - self.bias[2]),
-                ]
-                var o: list[f32] = zeros32(3)
-                k.lpf3_apply(self.lp, _vec32(corrected), o)
-                self.prev = corrected
+            let o = self.filtered
+            if fk.acc_sample(self.cal.cal, self.lp, a.x, a.y, a.z, self.bias, self.prev, o) {
                 if not self.sensor_sub.updated() {
                     let msg = AccelerationMsg()
                     msg.timestamp_sample = a.timestamp_sample
-                    msg.xyz = _vec64(o)
+                    let x = msg.xyz
+                    x[0] = o[0]
+                    x[1] = o[1]
+                    x[2] = o[2]
                     msg.timestamp = self.bus.now
                     self.out = msg
                     self.bus.publish(self.topic, msg)
@@ -1723,12 +1585,17 @@ class AirData extends Work {
     var lpf_state: float
     var offset_t1: float
     var t_first_gnss: int
+    var param_version: int
+    var qnh: float
+    var rate: float
+    var autocal: int
 
     pub fn init(self, bus: Bus, p: Params) {
         self.bus = bus
         self.prio = WQ_NAV
         self.queued = false
         self.deadline = 0
+        self.timed = false
         self.p = p
         self.out = AirDataMsg()
         self.topic = bus.advertise("vehicle_air_data", 0, 1)
@@ -1764,6 +1631,11 @@ class AirData extends Work {
         self.lpf_state = 0.0
         self.offset_t1 = NAN
         self.t_first_gnss = 0
+        self.param_version = -1
+        self.qnh = 101325.0
+        self.rate = 20.0
+        self.autocal = 1
+        self._params()
     }
 
     pub fn start(self) -> void { self.schedule_now() }
@@ -1787,10 +1659,21 @@ class AirData extends Work {
         }
     }
 
-    fn _qnh(self) -> float { return _r(self.p.get("SENS_BARO_QNH", 1013.25) * 100.0) }
+    fn _qnh(self) -> float { return self.qnh }
+
+    fn _params(self) -> void {
+        let v = self.p.store.version
+        if v != self.param_version {
+            self.param_version = v
+            self.qnh = _r(self.p.get("SENS_BARO_QNH", 1013.25) * 100.0)
+            self.rate = self.p.get("SENS_BARO_RATE", 20.0)
+            self.autocal = self.p.get_int("SENS_BAR_AUTOCAL", 1)
+        }
+    }
 
     pub fn run(self) -> void {
         let now = self.bus.now
+        self._params()
         let fm = self.flags_sub.update()
         let flags_updated = fm is not null
         var updated = [false, false, false, false]
@@ -1870,7 +1753,7 @@ class AirData extends Work {
                 if not lf.cs_in_air {
                     if not self.relative_done {
                         self.relative_done = self._relative(now)
-                    } elif self.p.get_int("SENS_BAR_AUTOCAL", 1) != 0 and
+                    } elif self.autocal != 0 and
                         lf.cs_gps_hgt and
                         (not self.armed or not self.gnss_done) {
                         running = true
@@ -1880,7 +1763,7 @@ class AirData extends Work {
             }
         }
         if not running { self.t_first_gnss = 0 }
-        let rate = self.p.get("SENS_BARO_RATE", 20.0)
+        let rate = self.rate
         if rate > 0.0 {
             let interval = int(_r(1000000.0 / rate))
             for i in 0..4 {
@@ -2073,21 +1956,25 @@ class Magnetometer extends Work {
     var voter: Voter
     var last_failover: int
     var ts_sum: list[int]
-    var data_sum: list[list[float]]
+    var data_sum: list[f32]
     var count: list[int]
     var last_pub: list[int]
-    var last_data: list[list[float]]
+    var last_data: list[f32]
     var advertised: list[bool]
     var priority: list[int]
     var diff: list[f32]
     var selected: int
     var armed: bool
+    var param_version: int
+    var rate: float
+    var mode: int
 
     pub fn init(self, bus: Bus, p: Params) {
         self.bus = bus
         self.prio = WQ_NAV
         self.queued = false
         self.deadline = 0
+        self.timed = false
         self.p = p
         self.out = MagnetometerMsg()
         self.preflight = 0.0
@@ -2101,15 +1988,18 @@ class Magnetometer extends Work {
         self.voter = Voter(300000, 1000)
         self.last_failover = 0
         self.ts_sum = [0, 0, 0, 0]
-        self.data_sum = [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
+        self.data_sum = zeros32(12)
         self.count = [0, 0, 0, 0]
         self.last_pub = [0, 0, 0, 0]
-        self.last_data = [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]
+        self.last_data = zeros32(12)
         self.advertised = [false, false, false, false]
         self.priority = [0, 0, 0, 0]
         self.diff = zeros32(3)
         self.selected = -1
         self.armed = false
+        self.param_version = -1
+        self.rate = 15.0
+        self.mode = 1
         self._params_update()
         self.topic = bus.advertise("vehicle_magnetometer", 0, 1)
         self.preflight_topic = bus.advertise("sensor_preflight_mag", 0, 1)
@@ -2138,8 +2028,18 @@ class Magnetometer extends Work {
         }
     }
 
+    fn _params(self) -> void {
+        let v = self.p.store.version
+        if v != self.param_version {
+            self.param_version = v
+            self.rate = self.p.get("SENS_MAG_RATE", 15.0)
+            self.mode = self.p.get_int("SENS_MAG_MODE", 1)
+        }
+    }
+
     pub fn run(self) -> void {
         let now = self.bus.now
+        self._params()
         if self.control_sub.updated() {
             let m = self.control_sub.copy()
             if m is not null {
@@ -2177,13 +2077,24 @@ class Magnetometer extends Work {
                         }
                         self._params_update()
                     }
-                    let c = self.cal[i].correct([r.x, r.y, r.z])
-                    let v = [_r(c[0] - 0.0), _r(c[1] - 0.0), _r(c[2] - 0.0)]
-                    self.voter.put(i, r.timestamp, v, r.error_count, self.priority[i])
-                    self.last_data[i] = v
-                    if self.cal[i].enabled() {
+                    let enabled = self.cal[i].enabled()
+                    fk.mag_sample(
+                        self.cal[i].cal,
+                        r.x,
+                        r.y,
+                        r.z,
+                        self.voter.vi,
+                        self.voter.vf,
+                        i,
+                        r.timestamp,
+                        r.error_count,
+                        self.priority[i],
+                        enabled,
+                        self.last_data,
+                        self.data_sum
+                    )
+                    if enabled {
                         self.ts_sum[i] += r.timestamp_sample
-                        for a in 0..3 { self.data_sum[i][a] = _r(self.data_sum[i][a] + v[a]) }
                         self.count[i] += 1
                         updated[i] = true
                     }
@@ -2196,10 +2107,10 @@ class Magnetometer extends Work {
             self.selected = best
             if best >= 0 { let _g = self.subs[best].register() }
         }
-        let rate = self.p.get("SENS_MAG_RATE", 15.0)
+        let rate = self.rate
         if rate > 0.0 {
             let interval = int(_r(1000000.0 / rate))
-            let multi = self.p.get_int("SENS_MAG_MODE", 1) == 0
+            let multi = self.mode == 0
             for i in 0..4 {
                 if updated[i] and self.count[i] > 0 {
                     let ts = self.ts_sum[i] // self.count[i]
@@ -2216,9 +2127,9 @@ class Magnetometer extends Work {
                             o.timestamp_sample = ts
                             o.device_id = self.cal[i].device_id
                             o.magnetometer_ga = [
-                                _r(self.data_sum[i][0] * inv),
-                                _r(self.data_sum[i][1] * inv),
-                                _r(self.data_sum[i][2] * inv),
+                                _r(self.data_sum[3 * i] * inv),
+                                _r(self.data_sum[3 * i + 1] * inv),
+                                _r(self.data_sum[3 * i + 2] * inv),
                             ]
                             o.calibration_count = self.cal[i].count & 255
                             o.timestamp = self.bus.now
@@ -2227,13 +2138,13 @@ class Magnetometer extends Work {
                         }
                         self.last_pub[i] = ts
                         self.ts_sum[i] = 0
-                        self.data_sum[i] = [0.0, 0.0, 0.0]
+                        for a in 0..3 { self.data_sum[3 * i + a] = 0.0 }
                         self.count[i] = 0
                     }
                 }
             }
         }
-        if self.p.get_int("SENS_MAG_MODE", 1) != 0 and self.last_failover != self.voter.toggle_count {
+        if self.mode != 0 and self.last_failover != self.voter.toggle_count {
             let fi = self.voter.failover_index()
             if self.voter.failover_state() != 0 and fi >= 0 and fi < 4 and self.priority[fi] > 0 {
                 self.priority[fi] = 1
@@ -2250,22 +2161,8 @@ class Magnetometer extends Work {
 
     fn _status(self) -> void {
         if self.cal[0].device_id == 0 { return }
-        let v = self.last_data[0]
-        var n = 0
-        var mean: list[float] = [0.0, 0.0, 0.0]
-        if self.cal[0].enabled() {
-            n = 1
-            mean = [_r(0.0 + v[0]), _r(0.0 + v[1]), _r(0.0 + v[2])]
-            let inv = _r(1.0 / 1.0)
-            mean = [_r(mean[0] * inv), _r(mean[1] * inv), _r(mean[2] * inv)]
-        }
         var inc = NAN
-        if n > 0 {
-            for a in 0..3 {
-                self.diff[a] = _r(_r(_r(0.95) * self.diff[a]) + _r(_r(0.05) * _r(v[a] - mean[a])))
-            }
-            inc = k.norm3(self.diff, 0)
-        }
+        if self.cal[0].enabled() { inc = fk.mag_inconsistency(self.diff, self.last_data) }
         self.bus.publish(
             self.status_topic,
             SensorsStatus(self.bus.now, inc, self.voter.state(0) == 0)
@@ -2292,6 +2189,7 @@ class GpsPosition extends Work {
         self.prio = WQ_NAV
         self.queued = false
         self.deadline = 0
+        self.timed = false
         self.p = p
         self.out = null
         self.subs = [
@@ -2455,15 +2353,20 @@ class SensorsModule extends Work {
     var air_started: bool
     var gps_started: bool
     var mag_started: bool
+    var imu_mode: int
+    var param_version: int
 
     pub fn init(self, bus: Bus, p: Params) {
         self.air_started = false
         self.gps_started = false
         self.mag_started = false
+        self.imu_mode = 1
+        self.param_version = -1
         self.bus = bus
         self.prio = WQ_NAV
         self.queued = false
         self.deadline = 0
+        self.timed = false
         self.p = p
         self.combined = SensorCombined()
         self.combined.accelerometer_timestamp_relative = 2147483647
@@ -2589,6 +2492,15 @@ class SensorsModule extends Work {
     }
 
     fn _enabled(self, i: int) -> bool { return self.acc_prio[i] > 0 and self.gyr_prio[i] > 0 }
+
+    fn _imu_mode(self) -> int {
+        let v = self.p.store.version
+        if v != self.param_version {
+            self.param_version = v
+            self.imu_mode = self.p.get_int("SENS_IMU_MODE", 1)
+        }
+        return self.imu_mode
+    }
 
     fn _update_priority(self, accel: bool, i: int, configured: int, armed: bool) -> void {
         let cfg = if accel { self.acc_prio_cfg } else { self.gyr_prio_cfg }
@@ -2722,30 +2634,42 @@ class SensorsModule extends Work {
             }
             self.acc_ids[i] = imu.accel_device_id
             self.gyr_ids[i] = imu.gyro_device_id
-            var acc: list[f32] = zeros32(3)
-            k.per_second(_vec32(imu.delta_velocity), imu.delta_velocity_dt, acc)
-            var gyr: list[f32] = zeros32(3)
-            k.per_second(_vec32(imu.delta_angle), imu.delta_angle_dt, gyr)
             let l = self.last[i]
+            let av = self.acc_voter
+            let gv = self.gyr_voter
+            fk.imu_vote(
+                imu.delta_velocity,
+                imu.delta_velocity_dt,
+                imu.delta_angle,
+                imu.delta_angle_dt,
+                l.accelerometer_m_s2,
+                l.gyro_rad,
+                av.vi,
+                av.vf,
+                gv.vi,
+                gv.vf,
+                i,
+                imu.timestamp,
+                acc_err,
+                gyr_err,
+                self.acc_prio[i],
+                self.gyr_prio[i]
+            )
             l.timestamp = imu.timestamp_sample
-            l.accelerometer_m_s2 = _vec64(acc)
             l.accelerometer_integral_dt = imu.delta_velocity_dt
             l.accelerometer_clipping = imu.delta_velocity_clipping
-            l.gyro_rad = _vec64(gyr)
             l.gyro_integral_dt = imu.delta_angle_dt
             l.gyro_clipping = imu.delta_angle_clipping
             l.accel_calibration_count = imu.accel_calibration_count
             l.gyro_calibration_count = imu.gyro_calibration_count
             self.last_accel_ts[i] = imu.timestamp_sample
-            self.acc_voter.put(i, imu.timestamp, l.accelerometer_m_s2, acc_err, self.acc_prio[i])
-            self.gyr_voter.put(i, imu.timestamp, l.gyro_rad, gyr_err, self.gyr_prio[i])
         }
         var ab = self.acc_best
         var gb = self.gyr_best
         if not self.param_update {
             ab = self.acc_voter.get_best(now)
             gb = self.gyr_voter.get_best(now)
-            if self.p.get_int("SENS_IMU_MODE", 1) == 0 and
+            if self._imu_mode() == 0 and
                 (self.selection.timestamp != 0 or self.selection_sub.updated()) {
                 let sm = self.selection_sub.update()
                 if sm is not null {
@@ -2777,8 +2701,8 @@ class SensorsModule extends Work {
             self.gyr_ids[gb] != 0 {
             let c = self.combined
             c.timestamp = self.last[gb].timestamp
-            c.accelerometer_m_s2 = self.last[ab].accelerometer_m_s2.copy()
-            c.gyro_rad = self.last[gb].gyro_rad.copy()
+            c.accelerometer_m_s2 = self.last[ab].accelerometer_m_s2
+            c.gyro_rad = self.last[gb].gyro_rad
             c.accelerometer_integral_dt = self.last[ab].accelerometer_integral_dt
             c.accelerometer_clipping = self.last[ab].accelerometer_clipping
             c.accel_calibration_count = self.last[ab].accel_calibration_count
@@ -2806,7 +2730,7 @@ class SensorsModule extends Work {
                 }
             }
         }
-        if self.p.get_int("SENS_IMU_MODE", 1) != 0 or self.selection.timestamp == 0 {
+        if self._imu_mode() != 0 or self.selection.timestamp == 0 {
             if self.selection_changed {
                 if self.selection.accel_device_id > 0 and self.selection.gyro_device_id > 0 {
                     self.selection.timestamp = now
@@ -2825,18 +2749,16 @@ class SensorsModule extends Work {
         }
         let st = SensorsStatusImu()
         if self.acc_ids[0] != 0 and self._enabled(0) {
-            var d: list[f32] = zeros32(3)
-            for a in 0..3 { d[a] = self.acc_diff[a] }
-            st.accel_inconsistency = k.inconsistency_one(d, _vec32(self.last[0].accelerometer_m_s2))
-            for a in 0..3 { self.acc_diff[a] = d[a] }
+            st.accel_inconsistency = fk.inconsistency(
+                self.acc_diff,
+                0,
+                self.last[0].accelerometer_m_s2
+            )
             st.accel_healthy = self.acc_voter.state(0) == 0
             st.accel_priority = self.acc_voter.priority(0)
         }
         if self.gyr_ids[0] != 0 and self._enabled(0) {
-            var d: list[f32] = zeros32(3)
-            for a in 0..3 { d[a] = self.gyr_diff[a] }
-            st.gyro_inconsistency = k.inconsistency_one(d, _vec32(self.last[0].gyro_rad))
-            for a in 0..3 { self.gyr_diff[a] = d[a] }
+            st.gyro_inconsistency = fk.inconsistency(self.gyr_diff, 0, self.last[0].gyro_rad)
             st.gyro_healthy = self.gyr_voter.state(0) == 0
             st.gyro_priority = self.gyr_voter.priority(0)
         }
@@ -3196,7 +3118,7 @@ pub class SensorFrontEnd {
 
     #: Publish `vehicle_control_mode` and `vehicle_status` with the arming state at `t`.
     pub fn armed_state(self, t: int, armed: bool) -> void {
-        self.record(f"A {t} {if armed { 1 } else { 0 }}")
+        if self.tape is not null { self.record(f"A {t} {if armed { 1 } else { 0 }}") }
         self.bus.set_clock(t)
         let now = self.bus.now
         self.bus.publish(self.control_topic, ArmedMsg(now, armed))
@@ -3206,7 +3128,9 @@ pub class SensorFrontEnd {
 
     #: Publish `vehicle_land_detected` at `t`.
     pub fn land_state(self, t: int, landed: bool, at_rest: bool) -> void {
-        self.record(f"L {t} {if landed { 1 } else { 0 }} {if at_rest { 1 } else { 0 }}")
+        if self.tape is not null {
+            self.record(f"L {t} {if landed { 1 } else { 0 }} {if at_rest { 1 } else { 0 }}")
+        }
         self.bus.set_clock(t)
         self.bus.publish(self.land_topic, LandMsg(self.bus.now, landed, at_rest))
         self._drain()
@@ -3226,9 +3150,11 @@ pub class SensorFrontEnd {
     ) -> void {
         let gv = if gyro_valid { 1 } else { 0 }
         let av = if accel_valid { 1 } else { 0 }
-        self.record(
-            f"B {t} {timestamp_sample} {gyro_device_id} {accel_device_id} {_fmt(gyro_bias[0])} {_fmt(gyro_bias[1])} {_fmt(gyro_bias[2])} {_fmt(accel_bias[0])} {_fmt(accel_bias[1])} {_fmt(accel_bias[2])} {gv} {av}"
-        )
+        if self.tape is not null {
+            self.record(
+                f"B {t} {timestamp_sample} {gyro_device_id} {accel_device_id} {_fmt(gyro_bias[0])} {_fmt(gyro_bias[1])} {_fmt(gyro_bias[2])} {_fmt(accel_bias[0])} {_fmt(accel_bias[1])} {_fmt(accel_bias[2])} {gv} {av}"
+            )
+        }
         self.bus.set_clock(t)
         let b = EstimatorSensorBias()
         b.timestamp = t
@@ -3247,9 +3173,11 @@ pub class SensorFrontEnd {
     pub fn estimator_flags(self, t: int, in_air: bool, gps_hgt: bool, baro_fault: bool) -> void {
         self.flags_sent = true
         self.flags_last = [in_air, gps_hgt, baro_fault]
-        self.record(
-            f"F {t} {if in_air { 1 } else { 0 }} {if gps_hgt { 1 } else { 0 }} {if baro_fault { 1 } else { 0 }}"
-        )
+        if self.tape is not null {
+            self.record(
+                f"F {t} {if in_air { 1 } else { 0 }} {if gps_hgt { 1 } else { 0 }} {if baro_fault { 1 } else { 0 }}"
+            )
+        }
         self.bus.set_clock(t)
         let f = EstimatorStatusFlags()
         f.timestamp = t
@@ -3272,16 +3200,18 @@ pub class SensorFrontEnd {
         temperature: float,
         fields: int
     ) -> void {
-        let a = [_r(acc[0]), _r(acc[1]), _r(acc[2])]
-        let g = [_r(gyr[0]), _r(gyr[1]), _r(gyr[2])]
-        let m = [_r(mag[0]), _r(mag[1]), _r(mag[2])]
         let p = _r(abs_pressure)
         let tc = _r(temperature)
-        self.record(
-            f"S {t} {fields} {_fmt(a[0])} {_fmt(a[1])} {_fmt(a[2])} {_fmt(g[0])} {_fmt(g[1])} {_fmt(g[2])} {_fmt(m[0])} {_fmt(m[1])} {_fmt(m[2])} {_fmt(p)} {_fmt(tc)}"
-        )
+        if self.tape is not null {
+            let a = [_r(acc[0]), _r(acc[1]), _r(acc[2])]
+            let g = [_r(gyr[0]), _r(gyr[1]), _r(gyr[2])]
+            let m = [_r(mag[0]), _r(mag[1]), _r(mag[2])]
+            self.record(
+                f"S {t} {fields} {_fmt(a[0])} {_fmt(a[1])} {_fmt(a[2])} {_fmt(g[0])} {_fmt(g[1])} {_fmt(g[2])} {_fmt(m[0])} {_fmt(m[1])} {_fmt(m[2])} {_fmt(p)} {_fmt(tc)}"
+            )
+        }
         self.bus.set_clock(t)
-        self.sim.update_sensors(self.bus.now, fields, a, g, m, p, tc)
+        self.sim.update_sensors(self.bus.now, fields, acc, gyr, mag, p, tc)
         self._drain()
     }
 
@@ -3300,9 +3230,11 @@ pub class SensorFrontEnd {
         fix: int,
         sats: int
     ) -> void {
-        self.record(
-            f"G {t} {lat_e7} {lon_e7} {alt_mm} {eph_cm} {epv_cm} {vn_cm} {ve_cm} {vd_cm} {fix} {sats}"
-        )
+        if self.tape is not null {
+            self.record(
+                f"G {t} {lat_e7} {lon_e7} {alt_mm} {eph_cm} {epv_cm} {vn_cm} {ve_cm} {vd_cm} {fix} {sats}"
+            )
+        }
         self.bus.set_clock(t)
         self.sim.hil_gps(
             lat_e7,

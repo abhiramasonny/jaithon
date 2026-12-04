@@ -360,10 +360,14 @@ pub class SensorCombined {
     pub fn copy(self) -> SensorCombined {
         let c = SensorCombined()
         c.timestamp = self.timestamp
-        c.gyro_rad = self.gyro_rad.copy()
+        let g = c.gyro_rad
+        let a = c.accelerometer_m_s2
+        for i in 0..3 {
+            g[i] = self.gyro_rad[i]
+            a[i] = self.accelerometer_m_s2[i]
+        }
         c.gyro_integral_dt = self.gyro_integral_dt
         c.accelerometer_timestamp_relative = self.accelerometer_timestamp_relative
-        c.accelerometer_m_s2 = self.accelerometer_m_s2.copy()
         c.accelerometer_integral_dt = self.accelerometer_integral_dt
         c.accelerometer_clipping = self.accelerometer_clipping
         c.gyro_clipping = self.gyro_clipping
