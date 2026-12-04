@@ -7,6 +7,7 @@ from std.json import parse
 from std.time import monotonic_ns
 from std.re import Regex
 from std.test import assert_true
+from jairos.testing import claim_test_domain, release_test_domain
 
 #: The `packages/jairos/tests` directory.
 pub fn tests_dir() -> str {
@@ -291,12 +292,14 @@ pub fn check_demo(name: str, domain: int) -> list[str] {
     return compare(got, golden(name)["procs"])
 }
 
-var _serial = 0
-
 fn _demo(name: str) -> void {
-    _serial += 1
-    let domain = 140 + (os.pid() * 7 + _serial) % 90
-    let diffs = check_demo(name, domain)
+    let domain = claim_test_domain()
+    var diffs: list[str] = []
+    try {
+        diffs = check_demo(name, domain)
+    } finally {
+        release_test_domain(domain)
+    }
     assert_true(diffs.len() == 0, f"demo {name} differs from ROS 2:\n" + "\n\n".join(diffs))
 }
 
@@ -391,9 +394,14 @@ fn test_tf2_view_frames() -> void { _demo("tf2_view_frames") }
 #: plus the zero-copy invariant: each message is received at the address it was published from.
 fn test_intra_process_two_node_pipeline() -> void {
     let name = "intra_process_two_node_pipeline"
-    _serial += 1
     let spec = load_spec()
-    let got = run_scenario(spec, scenario(spec, name), 140 + (os.pid() * 7 + _serial) % 90)
+    let domain = claim_test_domain()
+    var got: dict[str, any] = {}
+    try {
+        got = run_scenario(spec, scenario(spec, name), domain)
+    } finally {
+        release_test_domain(domain)
+    }
     let erase = Regex("<ADDR[0-9]+>")
     let lines: list[any] = got["node"]["stdout"]
     let want: list[any] = golden(name)["procs"]["node"]["stdout"]
