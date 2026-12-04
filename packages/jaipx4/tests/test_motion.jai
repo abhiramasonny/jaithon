@@ -150,13 +150,17 @@ fn test_auto_trajectory_climbs_toward_the_waypoint() -> void {
     assert_eq(traj.landing_gear(), auto.GEAR_UP)
 }
 
-fn test_manual_nav_state_runs_no_task_and_descend_runs_descend() -> void {
+#: FlightModeManager::start_flight_task: Position mode without sticks fails both manual tasks and falls to Descend;
+#: a nav state without a task (Stabilized) runs none.
+fn test_manual_nav_state_without_sticks_descends() -> void {
     let traj = AutoTrajectory()
     let (t, lp, home) = _hover_inputs(-5.0)
     lp.timestamp = 1000000
-    let (sp, _con) = traj.update(1000000, 2, t, lp, home, TAKEOFF_STATE_FLIGHT)
+    let (sp, _con) = traj.update(1000000, 15, t, lp, home, TAKEOFF_STATE_FLIGHT)
     assert_eq(traj.task(), auto.TASK_NONE)
     assert_true(math.is_nan(sp.position[0]))
+    let (_sp1, _c1) = traj.update(1010000, 2, t, lp, home, TAKEOFF_STATE_FLIGHT)
+    assert_eq(traj.task(), auto.TASK_DESCEND)
     lp.timestamp = 1020000
     let (sp2, _c2) = traj.update(
         1020000,
