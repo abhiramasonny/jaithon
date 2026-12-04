@@ -2,13 +2,14 @@
 #: and exit codes, message YAML, daemon, security, multicast over loopback, and doctor on an empty domain.
 import std.os as os
 from std.os import Completed
+from jairos.testing import claim_test_domain
 from std.io import Path
 from std.json import parse
 from std.test import assert_eq, assert_true
 from jairos.cli.args import Parser
 from jairos.cli.msgfmt import resolve, build, parse_values, message_yaml, message_csv, Abbrev, py_repr
 
-let DOMAIN: int = 100 + os.pid() % 127
+let DOMAIN: int = claim_test_domain()
 
 fn tests_dir() -> str {
     for line in __prim__.traceback() {

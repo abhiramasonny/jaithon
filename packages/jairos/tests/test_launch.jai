@@ -4,6 +4,7 @@ import std.os as os
 from std.io import read_file
 from std.io.path import Path
 from std.test import assert_eq, assert_true, assert_false, assert_contains, fail
+from jairos.testing import claim_test_domain
 from jairos.launch.model import Description, Action, Sub, Cond, LaunchError, as_sub, arg_action, let_action, node_action, include_action, group_action, exec_action
 from jairos.launch.subst import parse_sub, truth
 from jairos.launch.plan import make_plan, PlanOptions, Plan, Unit, split_words
@@ -13,7 +14,9 @@ from jairos.launch.packages import package_index, jairos_root
 from jairos.launch.runner import Launcher, RunOptions
 from jairos.cli.launch_cmd import show_args
 
-const DOMAIN: int = 211
+let DOMAIN: int = claim_test_domain()
+let DOMAIN2: int = claim_test_domain()
+let DOMAIN3: int = claim_test_domain()
 
 fn here() -> str { return Path(__prim__.function_source(here)[0]).parent().text }
 
@@ -443,8 +446,8 @@ fn test_run_vendored_demos_across_processes() -> void {
 }
 
 fn test_run_container_and_lifecycle_autostart() -> void {
-    os.set_env("ROS_DOMAIN_ID", f"{DOMAIN + 1}")
-    defer { __prim__.shm_unlink(f"/jairos.{DOMAIN + 1}.registry") }
+    os.set_env("ROS_DOMAIN_ID", f"{DOMAIN2}")
+    defer { __prim__.shm_unlink(f"/jairos.{DOMAIN2}.registry") }
     let p = make_plan(load_launch_file(fixture("composition.launch.xml")), {}, opts())
     let lines = run_plan(p, 15.0)
     for needle in [
@@ -475,8 +478,8 @@ fn test_show_args_matches_ros2() -> void {
 }
 
 fn test_run_python_demo_launch_files() -> void {
-    os.set_env("ROS_DOMAIN_ID", "215")
-    defer { __prim__.shm_unlink("/jairos.215.registry") }
+    os.set_env("ROS_DOMAIN_ID", f"{DOMAIN3}")
+    defer { __prim__.shm_unlink(f"/jairos.{DOMAIN3}.registry") }
     let s = make_plan(
         load_launch_file(share("demo_nodes_cpp/launch/services/add_two_ints_launch.py")),
         {},
