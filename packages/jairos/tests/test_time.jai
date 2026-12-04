@@ -132,3 +132,24 @@ fn test_rate_on_a_manual_clock_returns_at_once() -> void {
     let real = ros.Rate(1000.0)
     real.sleep()
 }
+
+fn test_clock_thread_and_clock_qos() -> void {
+    let ctx = fresh()
+    let fed = Node("fed", context: ctx, enable_rosout: false, parameter_overrides: {"use_sim_time": true})
+    let opts = ros.NodeOptions(clock_qos: QoS.clock().replace(depth: 3), use_clock_thread: false)
+    let unfed = Node("unfed", context: ctx, enable_rosout: false, options: opts, parameter_overrides: {"use_sim_time": true})
+    let infos = fed.get_subscriptions_info_by_topic("/clock")
+    assert_eq(sorted(infos.map(|i| i.qos_profile.depth)), [1, 3])
+    let clock_pub = Node("bag", context: ctx, enable_rosout: false).publisher(ClockMsg, "/clock", qos: QoS.clock())
+    clock_pub.publish(ClockMsg(TimeMsg(sec: 7, nanosec: 0)))
+    assert_eq(fed.now().nanoseconds, 7_000_000_000)
+    assert_eq(unfed.now().nanoseconds, 0)
+    let ex = SingleThreadedExecutor(ctx)
+    ex.add_node(unfed)
+    ex.spin_all()
+    assert_eq(unfed.now().nanoseconds, 7_000_000_000)
+    clock_pub.publish(ClockMsg(TimeMsg(sec: 9, nanosec: 0)))
+    assert_true(fed.get_clock().sleep_until(9_000_000_000, || false))
+    assert_eq(fed.now().nanoseconds, 9_000_000_000)
+    ctx.shutdown()
+}
