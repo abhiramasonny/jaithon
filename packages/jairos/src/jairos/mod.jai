@@ -46,7 +46,7 @@ from .log import Logger, Severity, get_logger, set_logger_level, set_default_lev
 from .runtime import Context, ContextError, init, ok, shutdown, default_context
 from .endpoint import Publisher, Subscription, SerializedMessage, TypeAdapter, MessageInfo, LinkStats
 from .endpoint import DeadlineMissedStatus, LivelinessLostStatus, LivelinessChangedStatus, MessageLostStatus
-from .endpoint import IncompatibleQoSStatus, MatchedStatus, PublisherEventCallbacks, SubscriptionEventCallbacks
+from .endpoint import IncompatibleQoSStatus, IncompatibleTypeStatus, MatchedStatus, PublisherEventCallbacks, SubscriptionEventCallbacks
 from .endpoint import TypeMismatchError, BackPressureError, MessageMutatedError, LoanError
 from .entities import Timer, TimerInfo, GuardCondition, GuardHandle, CallbackGroup, CallbackGroupType, Future, Waitable
 from .node import Node, NodeOptions
@@ -98,7 +98,7 @@ export { Context, ContextError, init, ok, shutdown, default_context }
 pub fn vec3(x: float = 0.0, y: float = 0.0, z: float = 0.0) -> Vector3 { return Vector3(x, y, z) }
 export { Publisher, Subscription, SerializedMessage, TypeAdapter, MessageInfo, LinkStats }
 export { DeadlineMissedStatus, LivelinessLostStatus, LivelinessChangedStatus, MessageLostStatus }
-export { IncompatibleQoSStatus, MatchedStatus, PublisherEventCallbacks, SubscriptionEventCallbacks }
+export { IncompatibleQoSStatus, IncompatibleTypeStatus, MatchedStatus, PublisherEventCallbacks, SubscriptionEventCallbacks }
 export { TypeMismatchError, BackPressureError, MessageMutatedError, LoanError }
 export { Timer, TimerInfo, GuardCondition, GuardHandle, CallbackGroup, CallbackGroupType, Future, Waitable }
 export { Node, NodeOptions }

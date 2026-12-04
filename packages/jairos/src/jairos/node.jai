@@ -322,11 +322,12 @@ pub class Node {
         on_matched: any = null,
         event_callbacks: PublisherEventCallbacks? = null,
         adapter: TypeAdapter? = null,
-        qos_overriding_options: QosOverridingOptions? = null
+        qos_overriding_options: QosOverridingOptions? = null,
+        on_incompatible_type: any = null
     ) -> Publisher[any] {
         self.check_alive()
         let q = self.overridden(topic, "publisher", _depth_or_qos(qos, QoS(10)), qos_overriding_options)
-        let cbs = event_callbacks ?? PublisherEventCallbacks(on_deadline_missed, on_liveliness_lost, on_incompatible_qos, on_matched)
+        let cbs = event_callbacks ?? PublisherEventCallbacks(on_deadline_missed, on_liveliness_lost, on_incompatible_qos, on_matched, on_incompatible_type)
         let p = Publisher[any](self, msg_type, self.resolve_qos_name(topic, q), q, cbs, adapter)
         self.publishers.push(p)
         self.rt.structure += 1
@@ -366,11 +367,12 @@ pub class Node {
         on_matched: any = null,
         event_callbacks: SubscriptionEventCallbacks? = null,
         topic_statistics: TopicStatisticsOptions? = null,
-        qos_overriding_options: QosOverridingOptions? = null
+        qos_overriding_options: QosOverridingOptions? = null,
+        on_incompatible_type: any = null
     ) -> Subscription[any] {
         self.check_alive()
         let q = self.overridden(topic, "subscription", _depth_or_qos(qos, QoS(10)), qos_overriding_options)
-        let cbs = event_callbacks ?? SubscriptionEventCallbacks(on_deadline_missed, on_liveliness_changed, on_incompatible_qos, on_message_lost, on_matched)
+        let cbs = event_callbacks ?? SubscriptionEventCallbacks(on_deadline_missed, on_liveliness_changed, on_incompatible_qos, on_message_lost, on_matched, on_incompatible_type)
         let g = group ?? self.default_group
         let s = Subscription[any](self, msg_type, self.resolve_qos_name(topic, q), callback, q, cbs, with_info, raw, _as_filter(content_filter), ignore_local_publications, adapter, g)
         self.subscriptions.push(s)
