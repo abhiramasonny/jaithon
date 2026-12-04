@@ -140,7 +140,7 @@ pub class World {
         self.grad = [0.0] * max(1, nv)
         self.search = [0.0] * max(1, nv)
         self.mv = [0.0] * max(1, nv)
-        self.hc = [0.0] * (36 + 6 * nv + nv * nv)
+        self.hc = [0.0] * (100 + 10 * nv + nv * nv)
         self.hfirst = [0] * max(1, nv)
         self.chain = [0] * max(1, nv)
         self.jac = [0.0] * (6 * max(1, nv))
@@ -571,7 +571,6 @@ pub class World {
             self.nefc,
             m.iterations,
             m.opt[5],
-            1.0 / (m.meaninertia * max(1, nv)),
             m.opt[4],
             self.M,
             self.efc_type,
@@ -598,7 +597,9 @@ pub class World {
             self.hc,
             self.H,
             self.hfirst,
-            m.dof_parentid
+            m.dof_parentid,
+            self.L,
+            self.Dinv
         )
     }
 

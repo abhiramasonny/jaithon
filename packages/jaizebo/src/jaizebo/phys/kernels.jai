@@ -1253,15 +1253,23 @@ pub fn make_rows(
             } else {
                 -con[o + 12 + pick]
             }
-            for k in 0..nnz {
-                let v = if cone == 1 or dim == 1 {
-                    jac[6 * k + pick]
-                } else {
-                    jac[6 * k] + fsg * jac[6 * k + pick]
+            let rb = row * nv
+            if cone == 1 or dim == 1 {
+                for k in 0..nnz {
+                    let v = jac[6 * k + pick]
+                    let d = chain[k]
+                    efc_ind[rb + k] = d
+                    efc_J[rb + k] = v
+                    vel += v * qvel[d]
                 }
-                efc_ind[row * nv + k] = chain[k]
-                efc_J[row * nv + k] = v
-                vel += v * qvel[chain[k]]
+            } else {
+                for k in 0..nnz {
+                    let v = jac[6 * k] + fsg * jac[6 * k + pick]
+                    let d = chain[k]
+                    efc_ind[rb + k] = d
+                    efc_J[rb + k] = v
+                    vel += v * qvel[d]
+                }
             }
             var w = invw
             var pa = pos
@@ -1555,71 +1563,158 @@ pub fn hessian(
     }
     var r = 0
     while r < nefc {
-        if state[r] == 4 {
-            let dim = _ell_dim(nefc, r, efc_type, efc_id)
+        let t = efc_type[r]
+        var e = r + 1
+        if t >= 3 {
+            while e < nefc and efc_type[e] == t and efc_id[e] == efc_id[r] { e += 1 }
+        }
+        let k = e - r
+        let n = efc_nnz[r]
+        let b0 = r * nv
+        let cone = t == 5 and state[r] == 4
+        let wo = k * k
+        var any = cone
+        if cone {
             let mu = efc_mu[r] / sqrt(impratio)
-            _cone_hess(r, dim, 0.0, mu, efc_D, efc_mu, jaref, jaref, hc)
-            let b0 = r * nv
-            let n = efc_nnz[r]
-            let wo = dim * dim
-            for i in 0..dim {
+            _cone_hess(r, k, 0.0, mu, efc_D, efc_mu, jaref, jaref, hc)
+            for i in 0..k {
                 for c in 0..n {
                     var s = 0.0
-                    for j in 0..dim { s += hc[i * dim + j] * efc_J[(r + j) * nv + c] }
+                    for j in 0..k { s += hc[i * k + j] * efc_J[(r + j) * nv + c] }
                     hc[wo + i * n + c] = s
                 }
             }
-            for a in 0..n {
-                let row = efc_ind[b0 + a] * nv
-                for c in a..n {
-                    var s = 0.0
-                    for i in 0..dim { s += efc_J[(r + i) * nv + a] * hc[wo + i * n + c] }
-                    H[row + efc_ind[b0 + c]] += s
-                }
+        } else {
+            for i in 0..k {
+                if state[r + i] == 1 { any = true }
             }
-            r += dim
-            continue
         }
-        let t = efc_type[r]
-        if t == 3 or t == 4 {
-            var e = r + 1
-            while e < nefc and efc_type[e] == t and efc_id[e] == efc_id[r] { e += 1 }
-            let n = efc_nnz[r]
-            var any = false
-            for q in r..e {
-                if state[q] == 1 { any = true }
-            }
-            if any {
-                for x in 0..n * n { hc[x] = 0.0 }
-                for q in r..e {
-                    if state[q] != 1 { continue }
-                    let d = efc_D[q]
-                    let b = q * nv
-                    for a in 0..n {
-                        let va = d * efc_J[b + a]
-                        for c in a..n { hc[a * n + c] += va * efc_J[b + c] }
-                    }
-                }
-                let b0 = r * nv
-                for a in 0..n {
-                    let row = efc_ind[b0 + a] * nv
-                    for c in a..n { H[row + efc_ind[b0 + c]] += hc[a * n + c] }
-                }
-            }
+        if not any {
             r = e
             continue
         }
-        if state[r] == 1 {
-            let d = efc_D[r]
-            let b = r * nv
-            let n = efc_nnz[r]
+        if cone {
             for a in 0..n {
-                let ia = efc_ind[b + a]
-                let va = d * efc_J[b + a]
-                for c in a..n { H[ia * nv + efc_ind[b + c]] += va * efc_J[b + c] }
+                let row = efc_ind[b0 + a] * nv
+                let v0 = efc_J[b0 + a]
+                if k == 1 {
+                    for c in a..n { H[row + efc_ind[b0 + c]] += v0 * hc[wo + c] }
+                    continue
+                }
+                let v1 = efc_J[b0 + 1 * nv + a]
+                if k == 2 {
+                    for c in a..n {
+                        H[row + efc_ind[b0 + c]] += v0 * hc[wo + c] + v1 * hc[wo + 1 * n + c]
+                    }
+                    continue
+                }
+                let v2 = efc_J[b0 + 2 * nv + a]
+                if k == 3 {
+                    for c in a..n {
+                        H[row + efc_ind[b0 + c]] += v0 * hc[wo + c] +
+                            v1 * hc[wo + 1 * n + c] +
+                            v2 * hc[wo + 2 * n + c]
+                    }
+                    continue
+                }
+                let v3 = efc_J[b0 + 3 * nv + a]
+                if k == 4 {
+                    for c in a..n {
+                        H[row + efc_ind[b0 + c]] += v0 * hc[wo + c] +
+                            v1 * hc[wo + 1 * n + c] +
+                            v2 * hc[wo + 2 * n + c] +
+                            v3 * hc[wo + 3 * n + c]
+                    }
+                    continue
+                }
+                if k == 6 {
+                    let v4 = efc_J[b0 + 4 * nv + a]
+                    let v5 = efc_J[b0 + 5 * nv + a]
+                    for c in a..n {
+                        H[row + efc_ind[b0 + c]] += v0 * hc[wo + c] +
+                            v1 * hc[wo + 1 * n + c] +
+                            v2 * hc[wo + 2 * n + c] +
+                            v3 * hc[wo + 3 * n + c] +
+                            v4 * hc[wo + 4 * n + c] +
+                            v5 * hc[wo + 5 * n + c]
+                    }
+                    continue
+                }
+                for c in a..n {
+                    var s = 0.0
+                    for i in 0..k {
+                        s += efc_J[b0 + i * nv + a] * hc[wo + i * n + c]
+                    }
+                    H[row + efc_ind[b0 + c]] += s
+                }
+            }
+        } else {
+            let w0 = if state[r] == 1 { efc_D[r] } else { 0.0 }
+            let w1 = if k > 1 and state[r + 1] == 1 { efc_D[r + 1] } else { 0.0 }
+            let w2 = if k > 2 and state[r + 2] == 1 { efc_D[r + 2] } else { 0.0 }
+            let w3 = if k > 3 and state[r + 3] == 1 { efc_D[r + 3] } else { 0.0 }
+            let w4 = if k > 4 and state[r + 4] == 1 { efc_D[r + 4] } else { 0.0 }
+            let w5 = if k > 5 and state[r + 5] == 1 { efc_D[r + 5] } else { 0.0 }
+            for a in 0..n {
+                let row = efc_ind[b0 + a] * nv
+                let v0 = w0 * efc_J[b0 + a]
+                if k == 1 {
+                    for c in a..n { H[row + efc_ind[b0 + c]] += v0 * efc_J[b0 + c] }
+                    continue
+                }
+                let v1 = w1 * efc_J[b0 + 1 * nv + a]
+                if k == 2 {
+                    for c in a..n {
+                        H[row + efc_ind[b0 + c]] += v0 * efc_J[b0 + c] + v1 * efc_J[b0 + 1 * nv + c]
+                    }
+                    continue
+                }
+                let v2 = w2 * efc_J[b0 + 2 * nv + a]
+                if k == 3 {
+                    for c in a..n {
+                        H[row + efc_ind[b0 + c]] += v0 * efc_J[b0 + c] +
+                            v1 * efc_J[b0 + 1 * nv + c] +
+                            v2 * efc_J[b0 + 2 * nv + c]
+                    }
+                    continue
+                }
+                let v3 = w3 * efc_J[b0 + 3 * nv + a]
+                if k == 4 {
+                    for c in a..n {
+                        H[row + efc_ind[b0 + c]] += v0 * efc_J[b0 + c] +
+                            v1 * efc_J[b0 + 1 * nv + c] +
+                            v2 * efc_J[b0 + 2 * nv + c] +
+                            v3 * efc_J[b0 + 3 * nv + c]
+                    }
+                    continue
+                }
+                if k == 6 {
+                    let v4 = w4 * efc_J[b0 + 4 * nv + a]
+                    let v5 = w5 * efc_J[b0 + 5 * nv + a]
+                    for c in a..n {
+                        H[row + efc_ind[b0 + c]] += v0 * efc_J[b0 + c] +
+                            v1 * efc_J[b0 + 1 * nv + c] +
+                            v2 * efc_J[b0 + 2 * nv + c] +
+                            v3 * efc_J[b0 + 3 * nv + c] +
+                            v4 * efc_J[b0 + 4 * nv + c] +
+                            v5 * efc_J[b0 + 5 * nv + c]
+                    }
+                    continue
+                }
+                for c in a..n {
+                    var s = 0.0
+                    for i in 0..k {
+                        s += (if state[r + i] == 1 {
+                            efc_D[r + i] * efc_J[b0 + i * nv + a]
+                        } else {
+                            0.0
+                        }) * efc_J[b0 + i * nv + c]
+                    }
+                    H[row + efc_ind[b0 + c]] += s
+                }
             }
         }
-        r += 1
+        r = e
     }
     for q in 0..nefc {
         if state[q] != 1 and state[q] != 4 { continue }
@@ -1889,15 +1984,16 @@ pub fn linesearch(
     return a
 }
 
-#: Newton iterations from `qacc` (warm start); leaves `qacc`, `force`, `state` and `qfrc_constraint` solved.
-#: Returns the iteration count.
+#: Newton iterations from `qacc` (warm start), terminating as MuJoCo 4.0.1's primal solver does: with scale
+#: 1/trace(M), no iteration when the warm start's duality-gap bound and gradient are both below `tolerance` (or, after
+#: the Hessian, its Newton decrement and gradient are); in the loop, stop on small improvement, gradient or decrement.
+#: `L`/`Dinv` factor `M`. Leaves `qacc`, `force`, `state` and `qfrc_constraint` solved; returns the iteration count.
 @compile
 pub fn newton(
     nv: int,
     nefc: int,
     iterations: int,
     tolerance: float,
-    scale: float,
     impratio: float,
     M: list[float],
     efc_type: list[int],
@@ -1924,8 +2020,13 @@ pub fn newton(
     hc: list[float],
     H: list[float],
     hfirst: list[int],
-    dof_parentid: list[int]
+    dof_parentid: list[int],
+    L: list[float],
+    Dinv: list[float]
 ) -> int {
+    var trace = 0.0
+    for i in 0..nv { trace += M[i * nv + i] }
+    let scale = 1.0 / max(1e-15, trace)
     mulm(nv, dof_parentid, M, qacc, ma)
     jmul(nefc, nv, efc_nnz, efc_ind, efc_J, qacc, jaref)
     for r in 0..nefc { jaref[r] -= efc_aref[r] }
@@ -1942,20 +2043,29 @@ pub fn newton(
         state
     )
     for i in 0..nv { cost += 0.5 * (ma[i] - qfrc_smooth[i]) * (qacc[i] - qacc_smooth[i]) }
+    jtmul(nefc, nv, efc_nnz, efc_ind, efc_J, force, qfrc_constraint)
+    var gn = 0.0
+    for i in 0..nv {
+        grad[i] = ma[i] - qfrc_smooth[i] - qfrc_constraint[i]
+        gn += grad[i] * grad[i]
+        search[i] = grad[i]
+    }
+    let small_gradient = scale * sqrt(gn) < tolerance
+    solve(nv, dof_parentid, L, Dinv, search, 0)
+    var gap = 0.0
+    for i in 0..nv { gap += grad[i] * search[i] }
+    if small_gradient and max(0.0, 0.5 * scale * gap) < tolerance { return 0 }
+    if not hessian(nv, nefc, impratio, M, efc_type, efc_id, efc_nnz, efc_ind, efc_J, efc_D, efc_mu, jaref, state, hc, H, hfirst, dof_parentid) {
+        return 0
+    }
+    for i in 0..nv { search[i] = grad[i] }
+    chol_solve(nv, H, hfirst, search)
+    var dec = 0.0
+    for i in 0..nv { dec += grad[i] * search[i] }
+    if small_gradient and max(0.0, 0.5 * scale * dec) < tolerance { return 0 }
+    for i in 0..nv { search[i] = -search[i] }
     var it = 0
     while it < iterations {
-        jtmul(nefc, nv, efc_nnz, efc_ind, efc_J, force, qfrc_constraint)
-        var gn = 0.0
-        for i in 0..nv {
-            grad[i] = ma[i] - qfrc_smooth[i] - qfrc_constraint[i]
-            gn += grad[i] * grad[i]
-        }
-        if scale * sqrt(gn) < tolerance { break }
-        if not hessian(nv, nefc, impratio, M, efc_type, efc_id, efc_nnz, efc_ind, efc_J, efc_D, efc_mu, jaref, state, hc, H, hfirst, dof_parentid) {
-            break
-        }
-        for i in 0..nv { search[i] = -grad[i] }
-        chol_solve(nv, H, hfirst, search)
         mulm(nv, dof_parentid, M, search, mv)
         jmul(nefc, nv, efc_nnz, efc_ind, efc_J, search, jv)
         let alpha = linesearch(
@@ -1977,7 +2087,6 @@ pub fn newton(
             scale,
             0.01
         )
-        it += 1
         if alpha == 0.0 { break }
         for i in 0..nv {
             qacc[i] += alpha * search[i]
@@ -1998,9 +2107,29 @@ pub fn newton(
             state
         )
         for i in 0..nv { cost += 0.5 * (ma[i] - qfrc_smooth[i]) * (qacc[i] - qacc_smooth[i]) }
-        if scale * (old - cost) < tolerance { break }
+        jtmul(nefc, nv, efc_nnz, efc_ind, efc_J, force, qfrc_constraint)
+        gn = 0.0
+        for i in 0..nv {
+            grad[i] = ma[i] - qfrc_smooth[i] - qfrc_constraint[i]
+            gn += grad[i] * grad[i]
+        }
+        it += 1
+        let improvement = scale * (old - cost)
+        if improvement > 0.0 and improvement < tolerance or
+            scale * sqrt(gn) < tolerance or
+            it >= iterations {
+            break
+        }
+        if not hessian(nv, nefc, impratio, M, efc_type, efc_id, efc_nnz, efc_ind, efc_J, efc_D, efc_mu, jaref, state, hc, H, hfirst, dof_parentid) {
+            break
+        }
+        for i in 0..nv { search[i] = grad[i] }
+        chol_solve(nv, H, hfirst, search)
+        dec = 0.0
+        for i in 0..nv { dec += grad[i] * search[i] }
+        if max(0.0, 0.5 * scale * dec) < tolerance { break }
+        for i in 0..nv { search[i] = -search[i] }
     }
-    jtmul(nefc, nv, efc_nnz, efc_ind, efc_J, force, qfrc_constraint)
     return it
 }
 
@@ -3007,7 +3136,6 @@ pub fn step_fused(
                     nefc,
                     iterations,
                     tolerance,
-                    scale,
                     impratio,
                     M,
                     efc_type,
@@ -3034,7 +3162,9 @@ pub fn step_fused(
                     hc,
                     H,
                     hfirst,
-                    dof_parentid
+                    dof_parentid,
+                    L,
+                    Dinv
                 )
             }
             for i in 0..nv { qacc_warm[i] = qacc[i] }
