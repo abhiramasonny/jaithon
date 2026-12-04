@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build a Jaithon program for Cortex-M7: build.sh <program.jai> [-b mps2-an500|stm32h743] [-o out.elf]
+# Build a Jaithon program for Cortex-M7: build.sh <program.jai> [-b mps2-an500|stm32h743|stm32f767] [-o out.elf]
 # Emits C through the typed tier, compiles it with arm-none-eabi-gcc and links the runtime.
 set -euo pipefail
 
@@ -18,11 +18,12 @@ while (($#)); do
         *) src="$1"; shift ;;
     esac
 done
-[[ -n "$src" ]] || { echo "usage: build.sh <program.jai> [-b mps2-an500|stm32h743] [-o out.elf]" >&2; exit 2; }
+[[ -n "$src" ]] || { echo "usage: build.sh <program.jai> [-b mps2-an500|stm32h743|stm32f767] [-o out.elf]" >&2; exit 2; }
 [[ -z "$out" ]] && out="$root/build/baremetal/$(basename "${src%.jai}")-$board.elf"
 case "$board" in
     mps2-an500) board_c=board_mps2.c; script=link_mps2_an500.ld; board_id=2 ;;
     stm32h743) board_c=board_stm32h7.c; script=link_stm32h743.ld; board_id=1 ;;
+    stm32f767) board_c=board_stm32f7.c; script=link_stm32f767.ld; board_id=3 ;;
     *) echo "build.sh: unknown board $board" >&2; exit 2 ;;
 esac
 command -v arm-none-eabi-gcc >/dev/null || { echo "build.sh: arm-none-eabi-gcc not found" >&2; exit 3; }

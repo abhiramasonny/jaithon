@@ -105,6 +105,23 @@ if [[ -x "$renode" ]]; then
         fail "stm32_drivers: build"; cat "$out/drivers.build.log" >&2
     fi
 
+    if "$root/scripts/baremetal/build.sh" "$root/tests/baremetal/stm32f7_drivers.jai" -b stm32f767 >"$out/f7drivers.build.log" 2>&1; then
+        printf '%s\n' 'using sysbus' 'mach create "f7"' 'machine LoadPlatformDescription @platforms/boards/nucleo_f767zi.repl' \
+            "machine LoadPlatformDescription @$root/scripts/baremetal/renode/f767_sensors.repl" \
+            'emulation CreateUARTHub "hub"' 'connector Connect usart1 hub' 'connector Connect usart2 hub' \
+            "usart3 CreateFileBackend @$out/f7drivers.txt true" "sysbus LoadELF @$out/stm32f7_drivers-stm32f767.elf" \
+            'emulation RunFor "2"' 'quit' >"$out/f7drivers.resc"
+        rm -f "$out/f7drivers.txt"
+        (cd "$renode_dir" && perl -e 'alarm 120; exec @ARGV' ./renode --disable-xwt --console --plain "$out/f7drivers.resc") >"$out/f7drivers.renode.log" 2>&1
+        if diff "$root/tests/baremetal/stm32f7_drivers.expected" "$out/f7drivers.txt" >"$out/f7drivers.diff"; then
+            echo "ok   stm32f7_drivers: second target, Nucleo-F767ZI: PLL 216 MHz, TIM6 interrupts, GPIO, DMA2, USART interrupt receive, SPI ICM-20948, I2C BMP180 on Renode"
+        else
+            fail "stm32f7_drivers: Renode output differs"; cat "$out/f7drivers.diff" >&2
+        fi
+    else
+        fail "stm32f7_drivers: build"; cat "$out/f7drivers.build.log" >&2
+    fi
+
     hil_mode="${BAREMETAL_HIL:-short}"
     case "$hil_mode" in 0|short|full) ;; *) fail "BAREMETAL_HIL must be 0, short or full, not $hil_mode"; hil_mode=0 ;; esac
     if [[ "$hil_mode" != 0 ]] && command -v socat >/dev/null; then
