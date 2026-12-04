@@ -342,3 +342,15 @@ fn test_qos_incompatible_liveliness() -> void { _demo("qos_incompatible_liveline
 fn test_qos_incompatible_lease() -> void { _demo("qos_incompatible_lease") }
 
 fn test_qos_overrides() -> void { _demo("qos_overrides") }
+
+fn test_fibonacci_action() -> void { _demo("fibonacci_action") }
+
+fn test_fibonacci_action_cli() -> void { _demo("fibonacci_action_cli") }
+
+fn test_lifecycle_cli() -> void { _demo("lifecycle_cli") }
+
+fn test_composition_manual() -> void { _demo("composition_manual") }
+
+fn test_composition_container() -> void { _demo("composition_container") }
+
+fn test_composition_launch() -> void { _demo("composition_launch") }

@@ -99,7 +99,7 @@ class Proc:
             return
         self.stopped = True
         try:
-            os.killpg(self.popen.pid, signal.SIGINT)
+            os.kill(self.popen.pid, signal.SIGINT)
         except ProcessLookupError:
             return
         try:
@@ -154,6 +154,7 @@ def run(scenario, domain):
     finally:
         for p in reversed(order):
             p.stop()
+        subprocess.run([ros2, "daemon", "stop"], env=env, capture_output=True)
     result = {}
     for p in order:
         take = p.conf.get("take", {})

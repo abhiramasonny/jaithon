@@ -2,7 +2,12 @@
  "normalize": [
   ["\u001b\\[[0-9;?]*[A-Za-z]", ""],
   ["\\[[0-9]{9,}\\.[0-9]+\\]", "[T]"],
-  ["sent at \\[[0-9]+\\.[0-9]+\\]", "sent at [T]"]
+  ["sent at \\[[0-9]+\\.[0-9]+\\]", "sent at [T]"],
+  ["[0-9a-f]{32}", "<ID>"],
+  ["pid \\[[0-9]+\\]", "pid [PID]"],
+  ["\\[pid [0-9]+\\]", "[pid PID]"],
+  ["Load Library: .*", "Load Library: <LIB>"],
+  ["All log files can be found below .*", "All log files can be found below <LOGDIR>"]
  ],
  "scenarios": [
   {
@@ -232,6 +237,67 @@
     {"id": "list", "cli": ["param", "list", "--no-daemon", "--spin-time", "2", "/qos_overrides_talker"], "after": [{"proc": "depth", "exit": true}]}
    ],
    "until": [{"proc": "list", "exit": true}, {"proc": "talker", "pattern": "Publishing an image"}]
+  },
+  {
+   "name": "fibonacci_action",
+   "procs": [
+    {"id": "server", "run": ["action_tutorials_cpp", "fibonacci_action_server"]},
+    {"id": "client", "run": ["action_tutorials_cpp", "fibonacci_action_client"], "delay": 1.0}
+   ],
+   "until": [{"proc": "client", "exit": true}],
+   "settle": 0.3
+  },
+  {
+   "name": "fibonacci_action_cli",
+   "procs": [
+    {"id": "server", "run": ["action_tutorials_cpp", "fibonacci_action_server"]},
+    {"id": "list", "cli": ["action", "list", "-t"], "delay": 2.0},
+    {"id": "goal", "cli": ["action", "send_goal", "--feedback", "/fibonacci", "action_tutorials_interfaces/action/Fibonacci", "{order: 3}"], "after": [{"proc": "list", "exit": true}]},
+    {"id": "rejected", "cli": ["action", "send_goal", "/fibonacci", "action_tutorials_interfaces/action/Fibonacci", "{order: 50}"], "after": [{"proc": "goal", "exit": true}]}
+   ],
+   "until": [{"proc": "rejected", "exit": true}],
+   "settle": 0.3
+  },
+  {
+   "name": "lifecycle_cli",
+   "procs": [
+    {"id": "talker", "run": ["lifecycle", "lifecycle_talker"], "take": {"stderr": 1}},
+    {"id": "listener", "run": ["lifecycle", "lifecycle_listener"]},
+    {"id": "nodes", "cli": ["lifecycle", "nodes"], "delay": 2.0},
+    {"id": "get0", "cli": ["lifecycle", "get", "/lc_talker"], "after": [{"proc": "nodes", "exit": true}]},
+    {"id": "list0", "cli": ["lifecycle", "list", "/lc_talker"], "after": [{"proc": "get0", "exit": true}]},
+    {"id": "configure", "cli": ["lifecycle", "set", "/lc_talker", "configure"], "after": [{"proc": "list0", "exit": true}]},
+    {"id": "get1", "cli": ["lifecycle", "get", "/lc_talker"], "after": [{"proc": "configure", "exit": true}]},
+    {"id": "cleanup", "cli": ["lifecycle", "set", "/lc_talker", "cleanup"], "after": [{"proc": "get1", "exit": true}]},
+    {"id": "bad", "cli": ["lifecycle", "set", "/lc_talker", "deactivate"], "after": [{"proc": "cleanup", "exit": true}]},
+    {"id": "shutdown", "cli": ["lifecycle", "set", "/lc_talker", "shutdown"], "after": [{"proc": "bad", "exit": true}]},
+    {"id": "get2", "cli": ["lifecycle", "get", "/lc_talker"], "after": [{"proc": "shutdown", "exit": true}]}
+   ],
+   "until": [{"proc": "get2", "exit": true}],
+   "settle": 0.3
+  },
+  {
+   "name": "composition_manual",
+   "procs": [{"id": "node", "run": ["composition", "manual_composition"]}],
+   "until": [{"proc": "node", "pattern": "Got result", "count": 2}]
+  },
+  {
+   "name": "composition_container",
+   "procs": [
+    {"id": "container", "run": ["rclcpp_components", "component_container"], "take": {"stderr": 10}},
+    {"id": "load_listener", "cli": ["component", "load", "/ComponentManager", "composition", "composition::Listener"], "delay": 2.0},
+    {"id": "load_talker", "cli": ["component", "load", "/ComponentManager", "composition", "composition::Talker"], "after": [{"proc": "load_listener", "exit": true}]},
+    {"id": "list", "cli": ["component", "list"], "after": [{"proc": "container", "pattern": "I heard", "count": 2}]},
+    {"id": "unload", "cli": ["component", "unload", "/ComponentManager", "1"], "after": [{"proc": "list", "exit": true}]}
+   ],
+   "until": [{"proc": "unload", "exit": true}],
+   "settle": 0.3
+  },
+  {
+   "name": "composition_launch",
+   "procs": [{"id": "launch", "launch": ["composition", "composition_demo_launch.py"], "take": {"stdout": 15}}],
+   "until": [{"proc": "launch", "stream": "stdout", "pattern": "I heard", "count": 2}],
+   "settle": 0.3
   },
   {
    "name": "use_logger_service",

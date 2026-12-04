@@ -908,7 +908,7 @@ pub class Launcher {
     #: every isolate.
     pub fn begin_shutdown(self, reason: str) -> void {
         if self.shutting_down { return }
-        self.say("INFO", "launch", f"shutting down: {reason}")
+        if reason != "interrupted" { self.say("INFO", "launch", f"shutting down: {reason}") }
         self.emit("shutdown", null, text: reason)
         self.shutting_down = true
         self.shutdown_reason = reason

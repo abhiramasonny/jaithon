@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>action_tutorials_cpp</name>
+  <version>0.33.11</version>
+  <description>jaiROS equivalents of the ROS 2 action_tutorials_cpp executables (ros2/demos jazzy, Apache-2.0, see LICENSE).</description>
+  <maintainer email="noreply@jaithon.dev">jaiROS</maintainer>
+  <license>Apache License 2.0</license>
+  <export>
+    <jairos>
+      <module name="jairos.demos.actions"/>
+      <executable name="fibonacci_action_server" component="jairos.demos.actions" plugin="action_tutorials_cpp::FibonacciActionServer"/>
+      <executable name="fibonacci_action_client" component="jairos.demos.actions" plugin="action_tutorials_cpp::FibonacciActionClient"/>
+    </jairos>
+  </export>
+</package>

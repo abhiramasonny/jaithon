@@ -8,6 +8,8 @@
   <export>
     <jairos>
       <module name="jairos.demos.composition"/>
+      <module name="jairos.demos.composition_main"/>
+      <executable name="manual_composition" component="jairos.demos.composition_main" plugin="composition::ManualComposition"/>
     </jairos>
   </export>
 </package>
