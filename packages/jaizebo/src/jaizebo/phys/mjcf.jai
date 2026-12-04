@@ -7,6 +7,7 @@ from std.render.load import load_model
 from .multibody import Builder, JointSpec, GeomSpec, ActuatorSpec, KeySpec, normalize, quat_to_mat, mat_to_quat
 from .multibody import JNT_FREE, JNT_BALL, JNT_SLIDE, JNT_HINGE
 from .multibody import GEOM_PLANE, GEOM_SPHERE, GEOM_CAPSULE, GEOM_ELLIPSOID, GEOM_CYLINDER, GEOM_BOX, GEOM_MESH
+from .multibody import GEOM_HFIELD
 from .multibody import CONE_PYRAMIDAL, CONE_ELLIPTIC
 
 let _ORIENT = ["quat", "axisangle", "euler", "xyaxes", "zaxis"]
@@ -25,6 +26,7 @@ let _ACTUATORS = [
 ]
 let _GEOM_TYPES: dict[str, int] = {
     "plane": GEOM_PLANE,
+    "hfield": GEOM_HFIELD,
     "sphere": GEOM_SPHERE,
     "capsule": GEOM_CAPSULE,
     "ellipsoid": GEOM_ELLIPSOID,
@@ -296,6 +298,7 @@ pub class MjcfLoader {
     var classes: dict[str, _Class]
     var materials: dict[str, list[float]]
     var mesh_ids: dict[str, int]
+    var hfield_ids: dict[str, int]
     var nact: int
     var kept: list[int]
 
@@ -311,6 +314,7 @@ pub class MjcfLoader {
         self.classes = {}
         self.materials = {}
         self.mesh_ids = {}
+        self.hfield_ids = {}
         self.nact = 0
         self.kept = []
     }
@@ -329,6 +333,7 @@ pub class MjcfLoader {
         self.classes = {"main": _Class("main", null)}
         self.materials = {}
         self.mesh_ids = {}
+        self.hfield_ids = {}
         self.nact = 0
         self.kept = []
         let root = parse_xml(text)
@@ -551,6 +556,8 @@ pub class MjcfLoader {
                 self.materials[a.get("name") ?? ""] = _vec(a, "rgba", [1.0, 1.0, 1.0, 1.0])
             } elif c.name == "mesh" {
                 self._mesh(self._attrs(c, "main"))
+            } elif c.name == "hfield" {
+                self._hfield(c.attrs)
             } elif c.name not in ["texture"] {
                 self._issue(f"asset <{c.name}> is not supported")
             }
@@ -595,6 +602,33 @@ pub class MjcfLoader {
             self._issue(f"mesh {name}: refpos/refquat are ignored")
         }
         self.mesh_ids[name] = self.b.add_mesh(name, vert, face, path)
+    }
+
+    fn _hfield(self, a: dict[str, str]) -> void {
+        let name = a.get("name") ?? ""
+        if a.has("file") {
+            self._issue(f"hfield {name}: file= is not supported; hfield skipped")
+            return
+        }
+        let nrow = _int(a, "nrow", 0)
+        let ncol = _int(a, "ncol", 0)
+        let given = _floats(a.get("elevation") ?? "")
+        var elevation: list[float] = [0.0] * (nrow * ncol)
+        if given.len() > 0 {
+            if given.len() != nrow * ncol {
+                throw ValueError(f"MJCF: hfield {name}: elevation data length must match nrow*ncol")
+            }
+            for r in 0..nrow {
+                for c in 0..ncol { elevation[(nrow - 1 - r) * ncol + c] = given[r * ncol + c] }
+            }
+        }
+        self.hfield_ids[name] = self.b.add_hfield(
+            name,
+            nrow,
+            ncol,
+            _vec(a, "size", [0.0] * 4),
+            elevation
+        )
     }
 
     fn _own_items(
@@ -780,6 +814,12 @@ pub class MjcfLoader {
             let mid = self.mesh_ids.get(mname)
             if mid is null { throw ValueError(f"MJCF: geom {g.name} uses unknown mesh {mname}") }
             g.mesh = mid ?? -1
+        }
+        if k == GEOM_HFIELD {
+            let hname = a.get("hfield") ?? ""
+            let hid = self.hfield_ids.get(hname)
+            if hid is null { throw ValueError(f"MJCF: geom {g.name} uses unknown hfield {hname}") }
+            g.mesh = hid ?? -1
         }
         g.contype = _int(a, "contype", 1)
         g.conaffinity = _int(a, "conaffinity", 1)
