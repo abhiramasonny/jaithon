@@ -230,6 +230,7 @@ pub class SceneSync {
     pub var nodes: list[Node?]
     pub var part_nodes: list[Node]
     pub var part_geoms: list[int]
+    pub var part_meshes: list[Mesh]
     pub var batches: list[Node]
     pub var batch_geoms: list[int]
     pub var batch_start: list[int]
@@ -252,6 +253,7 @@ pub class SceneSync {
         self.nodes = []
         self.part_nodes = []
         self.part_geoms = []
+        self.part_meshes = []
         self.batches = []
         self.batch_geoms = []
         self.batch_start = []
@@ -418,6 +420,7 @@ pub class SceneSync {
         n.set_ids(body_instance_id(b), body_instance_id(m.body_rootid[b]))
         self.part_nodes.push(n)
         self.part_geoms.push(g)
+        self.part_meshes.push(mesh)
         self._local.extend(local)
         return n
     }
@@ -499,6 +502,9 @@ pub class SceneSync {
         }
         return out
     }
+
+    #: The row-major world matrix part `k` was last placed at.
+    pub fn part_matrix(self, k: int) -> list[float] { return self._out[16 * k:16 * k + 16] }
 
     #: Move every node to the world's current geom frames (call `world.sync()` first after stepping).
     pub fn update(self) -> void {

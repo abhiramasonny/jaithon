@@ -3,6 +3,7 @@
 from std.gpu.launch import CPU, U32, array
 from std.io import read_bytes
 from std.render import Material, Texture, encode_rgba
+from std.render.data import MeshData
 from .phys.appearance import MaterialSpec, TextureSpec
 
 #: A display-space (sRGB) channel in linear light.
@@ -232,6 +233,9 @@ fn _surface_pixels(
             } elif kind == 1 {
                 t = 0.35 * n + 0.65 * fine
                 if fine > 0.985 { spot = -0.6 }
+            } elif kind == 3 {
+                let rib = (x * 16 % size) * 1.0 / size
+                t = 0.55 + 0.35 * (if rib < 0.5 { rib * 2.0 } else { 2.0 - rib * 2.0 }) + 0.1 * n
             } else {
                 let blades = _hash(x, y // 3, seed + 3)
                 t = 0.55 * n + 0.45 * blades
@@ -241,7 +245,9 @@ fn _surface_pixels(
             var r = c1[0] + (c2[0] - c1[0]) * t
             var g = c1[1] + (c2[1] - c1[1]) * t
             var b = c1[2] + (c2[2] - c1[2]) * t
-            if kind == 2 {
+            if kind == 3 {
+                spot = 0.0
+            } elif kind == 2 {
                 r += spot * 0.35
                 g += spot * 0.12
             } else {
@@ -257,15 +263,17 @@ fn _surface_pixels(
     }
 }
 
-#: PNG bytes of a seamless procedural surface: "concrete", "asphalt" or "grass", `size` pixels square.
+#: PNG bytes of a seamless procedural surface: "concrete", "asphalt", "grass" or "siding" (ribbed metal), `size` pixels square.
 pub fn surface_png(kind: str, size: int = 512, seed: int = 7) -> bytes {
-    let k = if kind == "concrete" { 0 } elif kind == "asphalt" { 1 } else { 2 }
+    let k = if kind == "concrete" { 0 } elif kind == "asphalt" { 1 } elif kind == "siding" { 3 } else { 2 }
     let (c1, c2) = if k == 0 {
         ([0.47, 0.46, 0.43], [0.70, 0.69, 0.66])
     } elif k == 1 {
         ([0.13, 0.13, 0.14], [0.33, 0.33, 0.34])
+    } elif k == 3 {
+        ([0.35, 0.37, 0.4], [0.85, 0.87, 0.9])
     } else {
-        ([0.16, 0.26, 0.08], [0.38, 0.52, 0.18])
+        ([0.17, 0.21, 0.09], [0.36, 0.42, 0.2])
     }
     let px: list[int] = [0] * (size * size)
     _surface_pixels(k, size, seed, c1, c2, px)
@@ -314,4 +322,84 @@ pub fn pad_png(size: int = 512) -> bytes {
     let px: list[int] = [0] * (size * size)
     _pad_pixels(size, 11, px)
     return png_of(px, size, size)
+}
+
+@compile
+fn _terrain_height(x: float, y: float, flat: float, rise: float, peak: float) -> float {
+    let r = (x * x + y * y) ** 0.5
+    if r <= flat { return 0.0 }
+    var s = (r - flat) / (rise - flat)
+    if s > 1.0 { s = 1.0 }
+    s = s * s * (3.0 - 2.0 * s)
+    let n = _fbm(x / 160.0 + 50.0, y / 160.0 + 50.0, 64, 5, 21)
+    return s * peak * (0.25 + n * n * 1.6)
+}
+
+@compile
+fn _terrain_fill(
+    n: int,
+    extent: float,
+    tile: float,
+    flat: float,
+    rise: float,
+    peak: float,
+    pos: list[float],
+    nrm: list[float],
+    uv: list[float],
+    idx: list[int]
+) -> void {
+    let step = extent / (n - 1)
+    for j in 0..n {
+        for i in 0..n {
+            let x = -extent / 2.0 + i * step
+            let y = -extent / 2.0 + j * step
+            let v = j * n + i
+            let h = _terrain_height(x, y, flat, rise, peak)
+            pos[3 * v] = x
+            pos[3 * v + 1] = y
+            pos[3 * v + 2] = h
+            let e = step * 0.5
+            let dx = _terrain_height(x + e, y, flat, rise, peak) - _terrain_height(x - e, y, flat, rise, peak)
+            let dy = _terrain_height(x, y + e, flat, rise, peak) - _terrain_height(x, y - e, flat, rise, peak)
+            var nx = -dx / (2.0 * e)
+            var ny = -dy / (2.0 * e)
+            let l = (nx * nx + ny * ny + 1.0) ** 0.5
+            nrm[3 * v] = nx / l
+            nrm[3 * v + 1] = ny / l
+            nrm[3 * v + 2] = 1.0 / l
+            uv[2 * v] = x / tile
+            uv[2 * v + 1] = y / tile
+        }
+    }
+    var t = 0
+    for j in 0..n - 1 {
+        for i in 0..n - 1 {
+            let a = j * n + i
+            idx[t] = a
+            idx[t + 1] = a + 1
+            idx[t + 2] = a + n + 1
+            idx[t + 3] = a
+            idx[t + 4] = a + n + 1
+            idx[t + 5] = a + n
+            t += 6
+        }
+    }
+}
+
+#: A square terrain `extent` meters wide on an `n` by `n` grid: flat within `flat` meters of the origin, rising
+#: smoothly into noise hills up to about `peak` meters by `rise` meters out; uvs repeat every `tile` meters.
+pub fn terrain(
+    extent: float = 1600.0,
+    n: int = 241,
+    tile: float = 4.0,
+    flat: float = 90.0,
+    rise: float = 420.0,
+    peak: float = 32.0
+) -> MeshData {
+    let pos: list[float] = [0.0] * (3 * n * n)
+    let nrm: list[float] = [0.0] * (3 * n * n)
+    let uv: list[float] = [0.0] * (2 * n * n)
+    let idx: list[int] = [0] * (6 * (n - 1) * (n - 1))
+    _terrain_fill(n, extent, tile, flat, rise, peak, pos, nrm, uv, idx)
+    return MeshData(pos, idx, nrm, uv)
 }
