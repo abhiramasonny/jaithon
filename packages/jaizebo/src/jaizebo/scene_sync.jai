@@ -219,7 +219,17 @@ fn _mesh_data(m: Model, id: int) -> MeshData {
     let pos: list[float] = [0.0] * (9 * nf)
     let nrm: list[float] = [0.0] * (9 * nf)
     let idx: list[int] = [0] * (3 * nf)
-    _unweld(m.mesh_vert, m.mesh_face, m.mesh_vertadr[id], m.mesh_faceadr[id], nf, m.mesh_vertnum[id], pos, nrm, idx)
+    _unweld(
+        m.mesh_vert,
+        m.mesh_face,
+        m.mesh_vertadr[id],
+        m.mesh_faceadr[id],
+        nf,
+        m.mesh_vertnum[id],
+        pos,
+        nrm,
+        idx
+    )
     return MeshData(pos, idx, nrm)
 }
 
