@@ -510,6 +510,7 @@ typedef struct {
     int   maxBounces, sppPerFrame, tonemap;
     float bloomStrength, motionBlurScale, aoRadius, aoStrength, exposureComp, vignette, grain, clampRadiance;
     float aperture, focusDistance, sharpen;
+    float noiseShot, noiseRead, noiseSeed;
 } JaiRenderSettings;
 
 typedef struct {
@@ -566,6 +567,8 @@ bool        jaiRenderPassOverlay(void *target, const uint32_t *argb, int width, 
                                  int x, int y);
 bool        jaiRenderFrameEnd(void *target, bool wait, double *gpuMs);
 int         jaiRenderCapture(void *target, void *buffer, size_t bytes);
+void        jaiRenderSourceIntrinsics(const JaiRenderView *view, float *out);
+int         jaiRenderTargetRemap(void *target, const JaiRenderView *view, void *rgb);
 int         jaiRenderCamera(void *scene, const JaiRenderView *view, void *rgb, void *depth,
                             void *instances, void *classes);
 int         jaiRenderLidarScan(void *scene, const JaiRenderLidar *lidar, void *ranges,

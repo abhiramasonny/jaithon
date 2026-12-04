@@ -1434,6 +1434,58 @@ static Intr sourceIntr(const JaiRenderView *v) {
     return in;
 }
 
+void jaiRenderSourceIntrinsics(const JaiRenderView *view, float *out) {
+    Intr in = distorted(view) ? sourceIntr(view) : jrIntrOf(view);
+    out[0] = in.fx;
+    out[1] = in.fy;
+    out[2] = in.cx;
+    out[3] = in.cy;
+    out[4] = (float)in.w;
+    out[5] = (float)in.h;
+}
+
+int jaiRenderTargetRemap(void *target, const JaiRenderView *view, void *rgb) {
+    if (!jrEnsure()) return -1;
+    JaiRTarget *t = (__bridge JaiRTarget *)target;
+    if (t->layer != nil || t->frame != nil) {
+        jrFail("only an idle offscreen target can be remapped");
+        return -1;
+    }
+    @autoreleasepool {
+        const JaiRenderView *v = view;
+        Intr in = sourceIntr(v);
+        if (in.w != t->w || in.h != t->h) {
+            jrFail("the target is %dx%d but the lens needs %dx%d", t->w, t->h, in.w, in.h);
+            return -1;
+        }
+        id<MTLCommandBuffer> cmd = [gQueue commandBuffer];
+        id<MTLComputeCommandEncoder> c = [cmd computeCommandEncoder];
+        [c setComputePipelineState:jrComputePipe(gLib, @"remap")];
+        RemapU u;
+        memset(&u, 0, sizeof u);
+        u.dst = simd_make_float4(v->fx, v->fy, v->cx, v->cy);
+        u.src = simd_make_float4(in.fx, in.fy, in.cx, in.cy);
+        u.k = simd_make_float4(v->k1, v->k2, v->k3, 0);
+        u.p = simd_make_float4(v->p1, v->p2, 0, 0);
+        u.size = simd_make_uint4((uint32_t)v->width, (uint32_t)v->height, (uint32_t)in.w, (uint32_t)in.h);
+        u.flags = simd_make_uint4(1, 0, 0, 0);
+        [c setBytes:&u length:sizeof u atIndex:0];
+        [c setTexture:t->out atIndex:0];
+        [c setTexture:gRWhite atIndex:1];
+        [c setTexture:gRWhite atIndex:2];
+        [c setTexture:gRWhite atIndex:3];
+        [c setBuffer:(__bridge id<MTLBuffer>)rgb offset:0 atIndex:1];
+        [c setBuffer:gRDummy offset:0 atIndex:2];
+        [c setBuffer:gRDummy offset:0 atIndex:3];
+        [c setBuffer:gRDummy offset:0 atIndex:4];
+        [c dispatchThreads:MTLSizeMake((NSUInteger)v->width, (NSUInteger)v->height, 1)
+            threadsPerThreadgroup:MTLSizeMake(16, 16, 1)];
+        [c endEncoding];
+        [cmd commit];
+        return adoptCommands(cmd);
+    }
+}
+
 int jaiRenderCamera(void *scene, const JaiRenderView *view, void *rgb, void *depth, void *instances, void *classes) {
     if (!jrEnsure()) return -1;
     JaiRScene *s = (__bridge JaiRScene *)scene;

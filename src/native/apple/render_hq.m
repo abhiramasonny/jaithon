@@ -1023,6 +1023,15 @@ bool jrHqPost(JaiRTarget *t, float exposure) {
                 src = q->tmp;
             }
         }
+        if (st->noiseShot > 0 || st->noiseRead > 0) {
+            simd_float4 p = simd_make_float4(st->noiseShot, st->noiseRead, st->noiseSeed, (float)q->frame);
+            [c setComputePipelineState:hqKernel(@"sensorNoise")];
+            [c setTexture:src atIndex:0];
+            [c setTexture:q->tmp atIndex:1];
+            [c setBytes:&p length:sizeof p atIndex:0];
+            dispatch2(c, W, H, 1);
+            src = q->tmp;
+        }
         if (st->autoExposure) {
             bool snap = !q->expoValid || pt || st->accumulate;
             simd_float4 p = simd_make_float4(snap ? 1.0f : 0.0f, 0.05f, 0, 0);

@@ -212,6 +212,20 @@ kernel void mbGather(texture2d<float> cur [[texture(0)]], texture2d<float> depth
     out.write(float4(sum / ws, 1.0), g);
 }
 
+kernel void sensorNoise(texture2d<float> src [[texture(0)]], texture2d<float, access::write> dst [[texture(1)]],
+                        constant float4 &p [[buffer(0)]], uint2 g [[thread_position_in_grid]]) {
+    if (g.x >= dst.get_width() || g.y >= dst.get_height()) return;
+    float3 c = max(src.read(g).rgb, 0.0);
+    Rng rng = rngAt(g, uint(p.z) * 7919u + uint(p.w), 41u);
+    float3 n;
+    for (int k = 0; k < 3; k++) {
+        float2 u = rng.next2();
+        n[k] = sqrt(-2.0 * log(max(u.x, 1e-7))) * cos(2.0 * PI * u.y);
+    }
+    float3 sigma = sqrt(p.x * c + p.y * p.y);
+    dst.write(float4(max(c + n * sigma, 0.0), 1.0), g);
+}
+
 kernel void bloomDown(texture2d<float> src [[texture(0)]], texture2d<float, access::write> dst [[texture(1)]],
                       constant float4 &p [[buffer(0)]], uint2 g [[thread_position_in_grid]]) {
     uint w = dst.get_width(), h = dst.get_height();

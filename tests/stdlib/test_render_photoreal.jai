@@ -7,7 +7,7 @@ from std.linalg import quat, transform, vec3
 from std.os import temp_dir
 from std.render import BASIC, Camera, CameraSensor, EnvironmentMap, Intrinsics, Material, PATHTRACE, RASTER, RenderSettings, Renderer
 from std.render import SURFACE_CONCRETE, Scene, Sky, Target, Texture, encode_rgba, has_raytracing, is_available
-from std.render import Terrain, grass, look_at, plane, procedural_textures
+from std.render import Terrain, grass, look_at, plane, procedural_textures, sphere
 from std.render.dae import parse_dae
 from std.render.gltf import parse_gltf
 from std.render.obj import load_obj
@@ -49,7 +49,7 @@ fn _center(mode: int, scene: Scene) -> int {
 }
 
 fn test_settings_and_records_have_the_native_lengths() -> void {
-    assert_eq(RenderSettings().record(RASTER).len(), 24)
+    assert_eq(RenderSettings().record(RASTER).len(), 27)
     assert_eq(Material().record().len(), 30)
     assert_eq(Sky().record().len(), 34)
 }
@@ -260,5 +260,100 @@ fn test_alpha_masked_parts_are_holes_for_ids_and_both_photoreal_modes() -> void 
         assert_eq((orange, green), (2, 2), f"mode {mode} shows the floor through the cut-out quadrants")
     }
     target.free()
+    scene.free()
+}
+
+fn _marker_scene() -> Scene {
+    let scene = Scene()
+    scene.sky.zenith = [0.02, 0.02, 0.02]
+    scene.sky.horizon = [0.02, 0.02, 0.02]
+    scene.sky.ground = [0.02, 0.02, 0.02]
+    scene.sky.sun_intensity = 0.0
+    scene.update_sky()
+    for (i, p) in [vec3(4.0, 0.8, 0.5), vec3(5.0, -1.2, -0.6), vec3(3.5, 0.0, 0.0)].enumerate() {
+        let n = scene.add_mesh(sphere(0.12, 32, 16), Material([1.0, 1.0, 1.0, 1.0], unlit: true), transform(quat(), p))
+        n.set_ids(i + 1)
+    }
+    return scene
+}
+
+fn _centroids(cam: CameraSensor, w: int, h: int) -> list[list[float]] {
+    let rgb = cam.rgb()
+    let ids = cam.instances()
+    var out: list[list[float]] = []
+    for id in 1..4 {
+        var sx = 0.0
+        var sy = 0.0
+        var n = 0.0
+        var bx = 0.0
+        var by = 0.0
+        var bn = 0.0
+        for v in 0..h {
+            for u in 0..w {
+                let i = v * w + u
+                let lum = float(rgb[i] & 255)
+                if ids[i] == id {
+                    sx += u
+                    sy += v
+                    n += 1.0
+                }
+                if lum > 60.0 and ids[i] == id {
+                    bx += u * lum
+                    by += v * lum
+                    bn += lum
+                }
+            }
+        }
+        out.push([sx / n, sy / n, bx / bn, by / bn])
+    }
+    return out
+}
+
+fn test_photoreal_sensors_line_up_with_segmentation_with_and_without_distortion() -> void {
+    if not _rt() { return }
+    let scene = _marker_scene()
+    let pose = look_at(vec3(0.0, 0.0, 0.0), vec3(4.0, 0.0, 0.0))
+    for k in [Intrinsics(160, 120, 120.0, 118.0, 81.5, 58.0), Intrinsics(160, 120, 120.0, 118.0, 81.5, 58.0, -0.25, 0.08)] {
+        for mode in [RASTER, PATHTRACE] {
+            let cam = CameraSensor(k, rgb: true, segmentation: true, mode: mode, spp: 16)
+            cam.settings.bloom = false
+            cam.render(scene, pose)
+            for c in _centroids(cam, 160, 120) {
+                assert_near(c[2], c[0], 0.35, f"mode {mode} color matches ids in x")
+                assert_near(c[3], c[1], 0.35, f"mode {mode} color matches ids in y")
+            }
+            cam.free()
+        }
+    }
+    scene.free()
+}
+
+fn test_sensor_noise_is_repeatable_per_seed() -> void {
+    if not _rt() { return }
+    let scene = _uniform_scene()
+    let k = Intrinsics(64, 48, 50.0, 50.0, 31.5, 23.5)
+    let pose = look_at(vec3(0.0, 0.0, 3.0), vec3(0.0, 0.0, 0.0), vec3(1.0, 0.0, 0.0))
+    var images: list[list[int]] = []
+    for seed in [3, 3, 4] {
+        let cam = CameraSensor(k, mode: RASTER, spp: 2)
+        cam.settings.noise_shot = 0.02
+        cam.settings.noise_read = 0.01
+        cam.settings.noise_seed = seed
+        cam.render(scene, pose)
+        images.push([cam.rgb()[i] for i in 0..64 * 48])
+        cam.free()
+    }
+    assert_eq(images[0], images[1], "the same seed repeats")
+    assert_true(images[0] != images[2], "another seed differs")
+    var mean = 0.0
+    var sq = 0.0
+    for p in images[0] {
+        let g = float(p >> 8 & 255)
+        mean += g
+        sq += g * g
+    }
+    mean /= 64.0 * 48.0
+    let sd = (sq / (64.0 * 48.0) - mean * mean) ** 0.5
+    assert_true(sd > 2.0 and sd < 30.0, f"noise is visible but bounded, sd {sd}")
     scene.free()
 }

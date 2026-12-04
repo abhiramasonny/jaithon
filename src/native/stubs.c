@@ -1157,6 +1157,14 @@ bool jaiRenderFrameEnd(void *target, bool wait, double *gpuMs) {
     if (gpuMs != NULL) *gpuMs = 0.0;
     return false;
 }
+void jaiRenderSourceIntrinsics(const JaiRenderView *view, float *out) {
+    (void)view;
+    for (int i = 0; i < 6; i++) out[i] = 0.0f;
+}
+int jaiRenderTargetRemap(void *target, const JaiRenderView *view, void *rgb) {
+    (void)target; (void)view; (void)rgb;
+    return -1;
+}
 int jaiRenderCapture(void *target, void *buffer, size_t bytes) {
     (void)target; (void)buffer; (void)bytes;
     return -1;

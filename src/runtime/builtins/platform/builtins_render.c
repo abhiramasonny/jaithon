@@ -16,7 +16,7 @@
 #define ENV_FLOATS_FULL 34
 #define MATERIAL_FLOATS 13
 #define MATERIAL_FLOATS_FULL 30
-#define SETTINGS_FLOATS 24
+#define SETTINGS_FLOATS 27
 #define LIGHT_FLOATS 16
 
 static bool renderFail(const char *fnName) {
@@ -604,7 +604,7 @@ static bool nRenderTargetSettings(int argc, Value *args, Value *out) {
     int *ints = &st.mode;
     for (int i = 0; i < 13; i++) ints[i] = (int)f[i];
     float *fl = &st.bloomStrength;
-    for (int i = 0; i < 11; i++) fl[i] = f[13 + i];
+    for (int i = 0; i < 14; i++) fl[i] = f[13 + i];
     if (st.mode < 0 || st.mode > 2) return jaiThrow(vm.cValueError, "render_target_settings(): bad mode %d", st.mode);
     if (st.mode == 2 && !jaiRenderRaytracing())
         return jaiThrow(vm.cRuntimeError, "render_target_settings(): path tracing needs GPU ray tracing");
@@ -721,6 +721,31 @@ static bool nRenderCapture(int argc, Value *args, Value *out) {
     jaiRenderTargetSize(t, &w, &h);
     if (!arrayArg(args[1], 2, "render_capture", (size_t)w * (size_t)h * 4, false, &buf)) return false;
     return slotResult(jaiRenderCapture(t, buf, (size_t)w * (size_t)h * 4), "render_capture", out);
+}
+
+static bool nRenderSourceIntrinsics(int argc, Value *args, Value *out) {
+    (void)argc;
+    JaiRenderView view;
+    if (!viewArg(args[0], 1, "render_source_intrinsics", &view)) return false;
+    float in[6];
+    jaiRenderSourceIntrinsics(&view, in);
+    ObjList *list = jaiListNew(6);
+    jaiGCPushRoot(OBJ_VAL(list));
+    for (int i = 0; i < 6; i++) jaiListPush(list, FLOAT_VAL(in[i]));
+    jaiGCPopRoot();
+    *out = OBJ_VAL(list);
+    return true;
+}
+
+static bool nRenderTargetRemap(int argc, Value *args, Value *out) {
+    (void)argc;
+    void *t, *rgb;
+    JaiRenderView view;
+    if (!handleArg(args[0], 1, HANDLE_RENDER_TARGET, "render_target_remap", &t)) return false;
+    if (!viewArg(args[1], 2, "render_target_remap", &view)) return false;
+    if (!arrayArg(args[2], 3, "render_target_remap", (size_t)view.width * (size_t)view.height * 4, false, &rgb))
+        return false;
+    return slotResult(jaiRenderTargetRemap(t, &view, rgb), "render_target_remap", out);
 }
 
 static bool nRenderCamera(int argc, Value *args, Value *out) {
@@ -935,6 +960,8 @@ void jaiRegisterRenderPrimitives(void) {
     jaiDefineNative("__prim__.render_frame_end", nRenderFrameEnd, 2, 2);
     jaiDefineNative("__prim__.render_capture", nRenderCapture, 2, 2);
     jaiDefineNative("__prim__.render_camera", nRenderCamera, 6, 6);
+    jaiDefineNative("__prim__.render_source_intrinsics", nRenderSourceIntrinsics, 1, 1);
+    jaiDefineNative("__prim__.render_target_remap", nRenderTargetRemap, 3, 3);
     jaiDefineNative("__prim__.render_lidar", nRenderLidar, 6, 6);
     jaiDefineNative("__prim__.render_png", nRenderPng, 6, 6);
 }

@@ -2,19 +2,31 @@
 #: ray-traced lidar, writing `std.gpu` arrays in place (reading one waits for the render).
 from std.gpu.launch import F32, GPU, Launch, U32, adopt, array
 from std.linalg import transform, vec3
-from std.render.camera import Intrinsics, pose16, view_record
+from std.render.camera import Camera, Intrinsics, pose16, view_record
+from std.render.frame import BASIC, RenderSettings, Renderer, Target
 from std.render.scene import Scene
 import std.math
 
 #: A camera sensor. `rgb()` holds packed RGBA8 (red in the low byte, sRGB), `depth()` metric distance
 #: along the optical axis in meters (+inf where nothing was hit), `instances()` and `classes()` the
 #: segmentation ids of each pixel's node (0 for background). Row `v` starts at `v * width`.
+#:
+#: With `mode` `RASTER` or `PATHTRACE` the color image is photoreal: it renders through that `Renderer` mode
+#: at exactly these intrinsics (distorted cameras render a wider pinhole image and undistort it, as in
+#: `BASIC`), averaging `spp` jittered frames or path samples, with `settings` noise and exposure applied
+#: before the display transform. Depth and segmentation always come from the exact geometry pass, so they
+#: match the color image pixel for pixel, alpha masks and wind included.
 pub class CameraSensor {
     pub let intrinsics: Intrinsics
     pub var near: float
     pub var far: float
     pub var exposure: float
     pub var samples: int
+    pub var mode: int
+    pub var settings: RenderSettings
+    pub var spp: int
+    var _target: Target?
+    var _renderer: Renderer?
     let _rgb: array[any]?
     let _depth: array[any]?
     let _instances: array[any]?
@@ -30,13 +42,21 @@ pub class CameraSensor {
         near: float = 0.05,
         far: float = 200.0,
         exposure: float = 1.0,
-        samples: int = 4
+        samples: int = 4,
+        mode: int = BASIC,
+        settings: RenderSettings? = null,
+        spp: int = 8
     ) {
         self.intrinsics = intrinsics
         self.near = near
         self.far = far
         self.exposure = exposure
         self.samples = samples
+        self.mode = mode
+        self.settings = settings ?? RenderSettings()
+        self.spp = spp
+        self._target = null
+        self._renderer = null
         let n = intrinsics.width * intrinsics.height
         self._rgb = if rgb { array(U32, n, device: GPU) } else { null }
         self._depth = if depth { array(F32, n, device: GPU) } else { null }
@@ -83,6 +103,9 @@ pub class CameraSensor {
             self.samples
         )
         let st = |a| if a is not null { a._storage() } else { null }
+        if self.mode != BASIC {
+            return self._photoreal(scene, pose, rec, wait)
+        }
         let slot = __prim__.render_camera(
             scene.handle,
             rec,
@@ -94,6 +117,61 @@ pub class CameraSensor {
         let l = adopt("camera", slot, self.outputs())
         if wait { l.wait() }
         return l
+    }
+
+    fn _photoreal(self, scene: Scene, pose: transform, rec: list[float], wait: bool) -> Launch {
+        let st = |a| if a is not null { a._storage() } else { null }
+        var last: Launch? = null
+        if self._depth is not null or self._instances is not null {
+            let slot = __prim__.render_camera(scene.handle, rec, null, st(self._depth), st(self._instances), st(self._classes))
+            var outs: list[array[any]] = []
+            for a in [self._depth, self._instances, self._classes] {
+                if a is not null { outs.push(a) }
+            }
+            last = adopt("camera", slot, outs)
+        }
+        let rgb = self._rgb
+        if rgb is not null {
+            let k = self.intrinsics
+            let src = __prim__.render_source_intrinsics(rec)
+            let warp = k.distorted()
+            let w = if warp { int(src[4]) } else { k.width }
+            let h = if warp { int(src[5]) } else { k.height }
+            var t = self._target
+            if t is null or t.size() != (w, h) {
+                if t is not null { t.free() }
+                let fresh = Target.offscreen_target(w, h, 1)
+                self._target = fresh
+                self._renderer = Renderer(fresh, self.mode, self.settings)
+                t = fresh
+            }
+            let target = t ?? (throw RuntimeError("no target"))
+            let r = self._renderer ?? (throw RuntimeError("no renderer"))
+            r.mode = self.mode
+            r.settings = self.settings
+            let cam = Camera(pose, near: self.near, far: self.far, exposure: self.exposure)
+            cam.lens = Intrinsics(w, h, src[0], src[1], src[2], src[3])
+            r.render_still(scene, cam, self.spp)
+            let slot = if warp {
+                __prim__.render_target_remap(target.handle, rec, rgb._storage())
+            } else {
+                __prim__.render_capture(target.handle, rgb._storage())
+            }
+            last = adopt("camera", slot, [rgb])
+        }
+        let l = last ?? (throw ValueError("this camera has no outputs"))
+        if wait {
+            for a in self.outputs() { a.sync() }
+        }
+        return l
+    }
+
+    #: Release the photoreal render target, if one was made.
+    pub fn free(self) -> void {
+        let t = self._target
+        if t is not null { t.free() }
+        self._target = null
+        self._renderer = null
     }
 }
 
