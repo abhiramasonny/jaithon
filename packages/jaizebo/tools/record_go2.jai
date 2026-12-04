@@ -6,7 +6,7 @@ import std.os as os
 from std.linalg import vec3
 from std.render import Camera, look_at, record_scene
 from std.time import monotonic_ns
-from jaizebo.cinema import ChaseCam, OrbitRig
+from jaizebo.cinema import ChaseCam, OrbitRig, blend
 from jaizebo.environment import Environment
 from jaizebo.phys.mjcf import load_mjcf
 from jaizebo.gait import Trot
@@ -75,6 +75,7 @@ let sync = SceneSync(w, planes: false)
 let env = Environment(sync.scene, "airfield", pad: false)
 let orbit = OrbitRig(vec3(0.0, 0.0, 0.25), 1.6, 0.45, 0.12, -2.0, 0.6)
 let chase = ChaseCam(0.9, 0.35, 1.7, fov_y: 0.6, rate: 2.0)
+chase.thirds = -1.0 / 3.0
 
 class Clock {
     pub var last: float
@@ -99,8 +100,7 @@ fn camera_at(t: float) -> Camera {
     let ahead = states[min(frames - 1, f + 6)]
     let vel = vec3((ahead[0] - s[0]) * 10.0, (ahead[1] - s[1]) * 10.0, 0.0)
     let chase_cam = chase.update(pos, yaw, vel, max(1e-3, dtf))
-    if t < 5.0 { return orbit.at(t, pos + vec3(0.0, 0.0, -0.05)) }
-    return chase_cam
+    return blend(orbit.at(t, pos + vec3(0.0, 0.0, -0.05)), chase_cam, (t - 4.0) / 2.0)
 }
 
 let start = monotonic_ns()

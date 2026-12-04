@@ -6,7 +6,7 @@ import std.os as os
 from std.linalg import vec3
 from std.render import Camera, record_scene
 from std.time import monotonic_ns
-from jaizebo.cinema import OrbitRig, Tripod
+from jaizebo.cinema import OrbitRig, Tripod, blend
 from jaizebo.environment import Environment
 from jaizebo.phys.appearance import MaterialSpec
 from jaizebo.phys.mjcf import load_mjcf
@@ -251,6 +251,7 @@ let sync = SceneSync(w, planes: false)
 let env = Environment(sync.scene, "lab", pad: false)
 let orbit = OrbitRig(vec3(0.45, 0.0, 0.35), 1.45, 0.55, 0.07, -0.9, 0.62)
 let close = Tripod(vec3(1.1, -0.6, 0.62), 0.65)
+close.thirds = 1.0 / 3.0
 
 class Clock {
     pub var last: float
@@ -270,9 +271,9 @@ fn camera_at(t: float) -> Camera {
     cam_clock.last = t
     let p = tcp_of(w)
     let close_cam = close.update(vec3(p[0], p[1], p[2] + 0.02), dtf)
-    let seg = int(t / 7.0)
-    if seg % 2 == 1 { return close_cam }
-    return orbit.at(t, vec3(0.5, 0.0, 0.38))
+    let wide = orbit.at(t, vec3(0.5, 0.0, 0.38))
+    let mix = 0.5 - 0.5 * math.cos(2.0 * math.PI * t / 14.0)
+    return blend(wide, close_cam, (mix - 0.35) / 0.3)
 }
 
 let start = monotonic_ns()

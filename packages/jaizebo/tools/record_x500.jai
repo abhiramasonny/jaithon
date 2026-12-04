@@ -8,7 +8,7 @@ from std.linalg import vec3
 from std.render import Camera, record_scene
 from std.time import monotonic_ns
 import jaizebo.x500 as x500
-from jaizebo.cinema import ChaseCam, Tripod
+from jaizebo.cinema import ChaseCam, Tripod, blend
 from jaizebo.environment import Environment
 from jaizebo.phys.sdf import load_sdf
 from jaizebo.phys.world import World
@@ -103,8 +103,11 @@ class Clock {
 
 let clock = Clock(rows[0][0])
 let chase = ChaseCam(1.7, 0.55, 0.55, fov_y: 0.6, rate: 2.6)
-let launch = Tripod(vec3(2.4, -1.9, 0.35), 1.2)
-let landing = Tripod(vec3(-2.4, -2.8, 1.1), 1.6)
+chase.thirds = -0.18
+let launch = Tripod(vec3(2.6, -2.1, 0.4), 1.6, rate: 6.0)
+launch.thirds = -0.25
+let landing = Tripod(vec3(-3.6, -3.4, 1.8), 2.2, rate: 5.0)
+landing.thirds = 0.2
 
 fn _row_at(t: float) -> list[float] {
     while clock.cursor + 1 < rows.len() and rows[clock.cursor + 1][0] <= t {
@@ -150,9 +153,8 @@ fn camera_at(tv: float) -> Camera {
     let chase_cam = chase.update(pos, yaw, vel, dt)
     let launch_cam = launch.update(pos + vec3(0.0, 0.0, 0.05), dt)
     let landing_cam = landing.update(pos, dt)
-    if t < t_takeoff + 5.0 { return launch_cam }
-    if t > t_land - 7.0 { return landing_cam }
-    return chase_cam
+    let first = blend(launch_cam, chase_cam, (t - t_takeoff - 5.0) / 2.5)
+    return blend(first, landing_cam, (t - t_land + 8.0) / 2.5)
 }
 
 let frames = int((t1 - t0) * fps)
