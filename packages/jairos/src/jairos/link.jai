@@ -17,9 +17,9 @@ from .security.crypto import random_bytes, gcm_hardware
 from .security.guard import ALG_GCM, open_payload
 
 const DATA: int = 0
-const SPIN_START_NS: int = 20_000
+let SPIN_START_NS: int = (__prim__.os_env().get("JAIROS_SPIN_START_NS") ?? "").to_int() ?? 20_000
 const SPIN_MIN_NS: int = 2_000
-const SPIN_MAX_NS: int = 200_000
+let SPIN_MAX_NS: int = (__prim__.os_env().get("JAIROS_SPIN_MAX_NS") ?? "").to_int() ?? 200_000
 const HOUSEKEEP_NS: int = 50_000_000
 const KEEP_ALL_DEFAULT_CAP: int = 1000
 
