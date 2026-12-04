@@ -469,7 +469,7 @@ fn test_live_verbs_lifecycle_components_and_params() -> void {
         let wrong = j(["param", "set", "/param_node", "rate", "fast"])
         d.check(
             f"param set wrong type: {wrong.stderr}",
-            wrong.exit_code == 1 and wrong.stderr.starts_with("Setting parameter failed")
+            wrong.exit_code == 0 and wrong.stderr.starts_with("Setting parameter failed")
         )
         let file = f"{os.temp_dir()}/jros_params_{os.pid()}.yaml"
         Path(file).write_text(
@@ -505,7 +505,7 @@ fn test_live_verbs_lifecycle_components_and_params() -> void {
         let static_ = j(["param", "delete", "/param_node", "label"])
         d.check(
             f"deleting a statically typed parameter: {static_.stderr}",
-            static_.exit_code == 1 and static_.stderr.starts_with("Deleting parameter failed")
+            static_.exit_code == 0 and static_.stderr.starts_with("Deleting parameter failed")
         )
         let missing = j(["param", "get", "/nobody", "x"])
         d.check(

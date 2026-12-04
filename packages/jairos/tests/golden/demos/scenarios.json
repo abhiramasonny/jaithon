@@ -1,7 +1,7 @@
 {
  "normalize": [
   ["\u001b\\[[0-9;?]*[A-Za-z]", ""],
-  ["\\[[0-9]+\\.[0-9]+\\]", "[T]"]
+  ["\\[[0-9]{9,}\\.[0-9]+\\]", "[T]"]
  ],
  "scenarios": [
   {
@@ -11,6 +11,174 @@
     {"id": "talker", "run": ["demo_nodes_cpp", "talker"], "delay": 1.0, "take": {"stderr": 3}}
    ],
    "until": [{"proc": "listener", "pattern": "I heard", "count": 3}]
+  },
+  {
+   "name": "listener_best_effort",
+   "procs": [
+    {"id": "listener", "run": ["demo_nodes_cpp", "listener_best_effort"], "take": {"stderr": 3}},
+    {"id": "talker", "run": ["demo_nodes_cpp", "talker"], "delay": 1.0, "take": {"stderr": 3}}
+   ],
+   "until": [{"proc": "listener", "pattern": "I heard", "count": 3}]
+  },
+  {
+   "name": "add_two_ints",
+   "procs": [
+    {"id": "server", "run": ["demo_nodes_cpp", "add_two_ints_server"]},
+    {"id": "client", "run": ["demo_nodes_cpp", "add_two_ints_client"], "delay": 1.0}
+   ],
+   "until": [{"proc": "client", "exit": true}],
+   "settle": 0.3
+  },
+  {
+   "name": "add_two_ints_async",
+   "procs": [
+    {"id": "server", "run": ["demo_nodes_cpp", "add_two_ints_server"]},
+    {"id": "client", "run": ["demo_nodes_cpp", "add_two_ints_client_async"], "delay": 1.0}
+   ],
+   "until": [{"proc": "client", "exit": true}],
+   "settle": 0.3
+  },
+  {
+   "name": "add_two_ints_one_shot",
+   "procs": [
+    {"id": "server", "run": ["demo_nodes_cpp", "add_two_ints_server", "--ros-args", "-p", "one_shot:=true"]},
+    {"id": "client", "run": ["demo_nodes_cpp", "add_two_ints_client"], "delay": 1.0}
+   ],
+   "until": [{"proc": "client", "exit": true}, {"proc": "server", "exit": true}]
+  },
+  {
+   "name": "add_two_ints_waiting",
+   "procs": [
+    {"id": "client", "run": ["demo_nodes_cpp", "add_two_ints_client"], "take": {"stderr": 1}},
+    {"id": "server", "run": ["demo_nodes_cpp", "add_two_ints_server"], "after": [{"proc": "client", "pattern": "service not available"}]}
+   ],
+   "until": [{"proc": "client", "pattern": "Result of add_two_ints"}],
+   "settle": 0.3
+  },
+  {
+   "name": "one_off_timer",
+   "procs": [
+    {"id": "node", "run": ["demo_nodes_cpp", "one_off_timer"], "take": {"stderr": 9}}
+   ],
+   "until": [{"proc": "node", "pattern": "in periodic_timer callback", "count": 4}],
+   "settle": 0.2
+  },
+  {
+   "name": "reuse_timer",
+   "procs": [
+    {"id": "node", "run": ["demo_nodes_cpp", "reuse_timer"], "take": {"stderr": 9}}
+   ],
+   "until": [{"proc": "node", "pattern": "in periodic_timer callback", "count": 4}],
+   "settle": 0.2
+  },
+  {
+   "name": "even_parameters",
+   "procs": [
+    {"id": "node", "run": ["demo_nodes_cpp", "even_parameters_node"]},
+    {"id": "set_even", "cli": ["param", "set", "--no-daemon", "--spin-time", "2", "/even_parameters_node", "myint", "2"], "after": [{"proc": "node", "pattern": "successfully set a parameter"}]},
+    {"id": "set_odd", "cli": ["param", "set", "--no-daemon", "--spin-time", "2", "/even_parameters_node", "myint", "3"], "after": [{"proc": "set_even", "exit": true}]},
+    {"id": "set_str", "cli": ["param", "set", "--no-daemon", "--spin-time", "2", "/even_parameters_node", "mystr", "hello"], "after": [{"proc": "set_odd", "exit": true}]},
+    {"id": "delete", "cli": ["param", "delete", "--no-daemon", "--spin-time", "2", "/even_parameters_node", "myint"], "after": [{"proc": "set_str", "exit": true}]}
+   ],
+   "until": [{"proc": "delete", "exit": true}],
+   "settle": 0.3
+  },
+  {
+   "name": "list_parameters",
+   "procs": [{"id": "node", "run": ["demo_nodes_cpp", "list_parameters"]}],
+   "until": [{"proc": "node", "exit": true}]
+  },
+  {
+   "name": "list_parameters_async",
+   "procs": [{"id": "node", "run": ["demo_nodes_cpp", "list_parameters_async"]}],
+   "until": [{"proc": "node", "exit": true}]
+  },
+  {
+   "name": "set_and_get_parameters",
+   "procs": [{"id": "node", "run": ["demo_nodes_cpp", "set_and_get_parameters"]}],
+   "until": [{"proc": "node", "exit": true}]
+  },
+  {
+   "name": "set_and_get_parameters_async",
+   "procs": [{"id": "node", "run": ["demo_nodes_cpp", "set_and_get_parameters_async"]}],
+   "until": [{"proc": "node", "exit": true}]
+  },
+  {
+   "name": "parameter_events",
+   "procs": [{"id": "node", "run": ["demo_nodes_cpp", "parameter_events"]}],
+   "until": [{"proc": "node", "exit": true}]
+  },
+  {
+   "name": "parameter_events_async",
+   "procs": [{"id": "node", "run": ["demo_nodes_cpp", "parameter_events_async"]}],
+   "until": [{"proc": "node", "exit": true}]
+  },
+  {
+   "name": "parameter_event_handler",
+   "procs": [
+    {"id": "node", "run": ["demo_nodes_cpp", "parameter_event_handler"]},
+    {"id": "set_int", "cli": ["param", "set", "--no-daemon", "--spin-time", "2", "/this_node", "an_int_param", "21"], "after": [{"proc": "node", "stream": "stdout", "pattern": "string value to set"}], "delay": 0.5},
+    {"id": "set_str", "cli": ["param", "set", "--no-daemon", "--spin-time", "2", "/a_namespace/a_remote_node", "a_string_param", "string value to set"], "after": [{"proc": "set_int", "exit": true}]}
+   ],
+   "until": [{"proc": "set_str", "exit": true}, {"proc": "node", "pattern": "cb2:"}],
+   "settle": 0.5
+  },
+  {
+   "name": "set_parameters_callback",
+   "procs": [
+    {"id": "node", "run": ["demo_nodes_cpp", "set_parameters_callback"]},
+    {"id": "set_bad", "cli": ["param", "set", "--no-daemon", "--spin-time", "2", "/set_param_callback_node", "param1", "10.0"], "after": [{"proc": "node", "pattern": "The 2nd command"}]},
+    {"id": "set_good", "cli": ["param", "set", "--no-daemon", "--spin-time", "2", "/set_param_callback_node", "param1", "3.0"], "after": [{"proc": "set_bad", "exit": true}]},
+    {"id": "get2", "cli": ["param", "get", "--no-daemon", "--spin-time", "2", "/set_param_callback_node", "param2"], "after": [{"proc": "set_good", "exit": true}]}
+   ],
+   "until": [{"proc": "get2", "exit": true}],
+   "settle": 0.3
+  },
+  {
+   "name": "parameter_blackboard",
+   "procs": [
+    {"id": "node", "run": ["demo_nodes_cpp", "parameter_blackboard", "--ros-args", "-p", "foo:=1", "-p", "bar:=hi"]},
+    {"id": "set", "cli": ["param", "set", "--no-daemon", "--spin-time", "2", "/parameter_blackboard", "baz", "2.5"], "after": [{"proc": "node", "pattern": "ready"}]},
+    {"id": "list", "cli": ["param", "list", "--no-daemon", "--spin-time", "2", "/parameter_blackboard"], "after": [{"proc": "set", "exit": true}]},
+    {"id": "get", "cli": ["param", "get", "--no-daemon", "--spin-time", "2", "/parameter_blackboard", "baz"], "after": [{"proc": "list", "exit": true}]}
+   ],
+   "until": [{"proc": "get", "exit": true}]
+  },
+  {
+   "name": "content_filtering",
+   "env": {"RMW_IMPLEMENTATION": "rmw_fastrtps_cpp"},
+   "procs": [
+    {"id": "subscriber", "run": ["demo_nodes_cpp", "content_filtering_subscriber"], "take": {"stderr": 4}},
+    {"id": "publisher", "run": ["demo_nodes_cpp", "content_filtering_publisher"], "delay": 1.0, "take": {"stderr": 3}}
+   ],
+   "until": [{"proc": "subscriber", "pattern": "temperature data", "count": 3}]
+  },
+  {
+   "name": "serialized_messages",
+   "procs": [
+    {"id": "listener", "run": ["demo_nodes_cpp", "listener_serialized_message"], "take": {"stdout": 9}},
+    {"id": "talker", "run": ["demo_nodes_cpp", "talker_serialized_message"], "delay": 1.0, "take": {"stdout": 12}}
+   ],
+   "until": [{"proc": "listener", "stream": "stdout", "pattern": "after deserialization", "count": 3}]
+  },
+  {
+   "name": "loaned_messages",
+   "procs": [
+    {"id": "listener", "run": ["demo_nodes_cpp", "listener"], "take": {"stderr": 3}},
+    {"id": "echo_pod", "cli": ["topic", "echo", "--no-daemon", "--spin-time", "2", "/chatter_pod", "std_msgs/msg/Float64"], "take": {"stdout": 6}},
+    {"id": "talker", "run": ["demo_nodes_cpp", "talker_loaned_message"], "delay": 1.5, "take": {"stderr": 6}}
+   ],
+   "until": [{"proc": "listener", "pattern": "I heard", "count": 3}, {"proc": "echo_pod", "stream": "stdout", "pattern": "---", "count": 3}]
+  },
+  {
+   "name": "matched_event_detect",
+   "procs": [{"id": "node", "run": ["demo_nodes_cpp", "matched_event_detect"]}],
+   "until": [{"proc": "node", "exit": true}]
+  },
+  {
+   "name": "use_logger_service",
+   "procs": [{"id": "node", "run": ["demo_nodes_cpp", "use_logger_service"]}],
+   "until": [{"proc": "node", "exit": true}]
   }
  ]
 }

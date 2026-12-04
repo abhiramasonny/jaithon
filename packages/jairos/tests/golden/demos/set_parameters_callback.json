@@ -1,0 +1,47 @@
+{
+ "scenario": "set_parameters_callback",
+ "procs": {
+  "node": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [set_param_callback_node]: This node demonstrates the use of parameter callbacks.",
+    "[INFO] [T] [set_param_callback_node]: As an example, it exhibits the following behavior:",
+    "[INFO] [T] [set_param_callback_node]:  * Two parameters of type double are declared in the node: 'param1' and 'param2'",
+    "[INFO] [T] [set_param_callback_node]:  * 'param1' cannot be set to a value > 5.0",
+    "[INFO] [T] [set_param_callback_node]:  * 'param2' cannot be set to a value < -5.0",
+    "[INFO] [T] [set_param_callback_node]:  * Each time 'param1' is set, 'param2' is automatically set to 4.0",
+    "[INFO] [T] [set_param_callback_node]:  * Member variables 'value_1_' and 'value_2_' are updated upon change of the parameters.",
+    "[INFO] [T] [set_param_callback_node]: To try it out set a parameter, e.g.:",
+    "[INFO] [T] [set_param_callback_node]:   ros2 param set set_param_callback_node param1 10.0",
+    "[INFO] [T] [set_param_callback_node]:   ros2 param set set_param_callback_node param1 3.0",
+    "[INFO] [T] [set_param_callback_node]: The first command will fail.",
+    "[INFO] [T] [set_param_callback_node]: The 2nd command will set 'param1' to 3.0 and 'param2' to 4.0.",
+    "[INFO] [T] [set_param_callback_node]: Member variable 'value_1_' set to: 3.000000.",
+    "[INFO] [T] [set_param_callback_node]: Member variable 'value_2_' set to: 4.000000.",
+    "[INFO] [T] [rclcpp]: signal_handler(SIGINT/SIGTERM)"
+   ],
+   "exit": null
+  },
+  "set_bad": {
+   "stdout": [],
+   "stderr": [
+    "Setting parameter failed: cannot set 'param1' > 5.0"
+   ],
+   "exit": 0
+  },
+  "set_good": {
+   "stdout": [
+    "Set parameter successful"
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "get2": {
+   "stdout": [
+    "Double value is: 4.0"
+   ],
+   "stderr": [],
+   "exit": 0
+  }
+ }
+}

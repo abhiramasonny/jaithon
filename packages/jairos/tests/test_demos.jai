@@ -278,3 +278,47 @@ fn _demo(name: str) -> void {
 }
 
 fn test_talker_listener() -> void { _demo("talker_listener") }
+
+fn test_listener_best_effort() -> void { _demo("listener_best_effort") }
+
+fn test_add_two_ints() -> void { _demo("add_two_ints") }
+
+fn test_add_two_ints_async() -> void { _demo("add_two_ints_async") }
+
+fn test_add_two_ints_one_shot() -> void { _demo("add_two_ints_one_shot") }
+
+fn test_add_two_ints_waiting() -> void { _demo("add_two_ints_waiting") }
+
+fn test_one_off_timer() -> void { _demo("one_off_timer") }
+
+fn test_reuse_timer() -> void { _demo("reuse_timer") }
+
+fn test_even_parameters() -> void { _demo("even_parameters") }
+
+fn test_list_parameters() -> void { _demo("list_parameters") }
+
+fn test_list_parameters_async() -> void { _demo("list_parameters_async") }
+
+fn test_set_and_get_parameters() -> void { _demo("set_and_get_parameters") }
+
+fn test_set_and_get_parameters_async() -> void { _demo("set_and_get_parameters_async") }
+
+fn test_parameter_events() -> void { _demo("parameter_events") }
+
+fn test_parameter_events_async() -> void { _demo("parameter_events_async") }
+
+fn test_parameter_event_handler() -> void { _demo("parameter_event_handler") }
+
+fn test_set_parameters_callback() -> void { _demo("set_parameters_callback") }
+
+fn test_parameter_blackboard() -> void { _demo("parameter_blackboard") }
+
+fn test_content_filtering() -> void { _demo("content_filtering") }
+
+fn test_serialized_messages() -> void { _demo("serialized_messages") }
+
+fn test_loaned_messages() -> void { _demo("loaned_messages") }
+
+fn test_matched_event_detect() -> void { _demo("matched_event_detect") }
+
+fn test_use_logger_service() -> void { _demo("use_logger_service") }

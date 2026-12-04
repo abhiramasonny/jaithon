@@ -30,6 +30,7 @@ def environment(domain, extra):
         FASTDDS_BUILTIN_TRANSPORTS="UDPv4",
         PYTHONUNBUFFERED="1",
         RCUTILS_COLORIZED_OUTPUT="0",
+        RMW_IMPLEMENTATION="rmw_cyclonedds_cpp",
     )
     env.pop("ROS_LOCALHOST_ONLY", None)
     env.pop("RCUTILS_LOGGING_USE_STDOUT", None)

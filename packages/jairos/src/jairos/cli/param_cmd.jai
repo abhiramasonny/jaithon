@@ -227,7 +227,7 @@ fn cmd_set(args: list[str]) -> int {
             msg += f": {result.reason}"
         }
         eprint(msg)
-        return 1
+        return 0
     })
 }
 
@@ -241,7 +241,6 @@ fn cmd_delete(args: list[str]) -> int {
         if c == null {
             return 1
         }
-        var code = 0
         for result in c.delete_parameters(a["parameter_name"]) {
             if result.successful {
                 emit("Deleted parameter successfully")
@@ -251,10 +250,9 @@ fn cmd_delete(args: list[str]) -> int {
                     msg += f": {result.reason}"
                 }
                 eprint(msg)
-                code = 1
             }
         }
-        return code
+        return 0
     })
 }
 

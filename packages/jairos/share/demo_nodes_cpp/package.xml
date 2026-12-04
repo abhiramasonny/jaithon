@@ -13,6 +13,17 @@
       <executable name="listener_best_effort" component="jairos.demos.nodes" plugin="demo_nodes_cpp::ListenerBestEffort"/>
       <executable name="add_two_ints_server" component="jairos.demos.nodes" plugin="demo_nodes_cpp::AddTwoIntsServer"/>
       <executable name="add_two_ints_client" component="jairos.demos.nodes" plugin="demo_nodes_cpp::AddTwoIntsClient"/>
+      <module name="jairos.demos.params"/>
+      <executable name="even_parameters_node" component="jairos.demos.params" plugin="demo_nodes_cpp::EvenParameterNode"/>
+      <executable name="list_parameters" component="jairos.demos.params" plugin="demo_nodes_cpp::ListParameters"/>
+      <executable name="list_parameters_async" component="jairos.demos.params" plugin="demo_nodes_cpp::ListParametersAsync"/>
+      <executable name="set_and_get_parameters" component="jairos.demos.params" plugin="demo_nodes_cpp::SetAndGetParameters"/>
+      <executable name="set_and_get_parameters_async" component="jairos.demos.params" plugin="demo_nodes_cpp::SetAndGetParametersAsync"/>
+      <executable name="parameter_events" component="jairos.demos.params" plugin="demo_nodes_cpp::ParameterEvents"/>
+      <executable name="parameter_events_async" component="jairos.demos.params" plugin="demo_nodes_cpp::ParameterEventsAsync"/>
+      <executable name="parameter_event_handler" component="jairos.demos.params" plugin="demo_nodes_cpp::ParameterEventHandler"/>
+      <executable name="set_parameters_callback" component="jairos.demos.params" plugin="demo_nodes_cpp::SetParametersCallback"/>
+      <executable name="parameter_blackboard" component="jairos.demos.params" plugin="demo_nodes_cpp::ParameterBlackboard"/>
     </jairos>
   </export>
 </package>
