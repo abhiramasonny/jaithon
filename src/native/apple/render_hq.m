@@ -485,12 +485,19 @@ static id<MTLRenderPipelineState> hqPipe(NSString *kind, MTLPixelFormat out) {
       id<MTLLibrary> lib = jrHqLibrary();
       bool full = [kind isEqualToString:@"sky"] || [kind isEqualToString:@"tonemap"];
       d.vertexFunction = [lib newFunctionWithName:full ? @"vsFullH" : @"vsHq"];
-      NSString *fs = [kind isEqualToString:@"pre"]     ? @"fsPre"
+      NSString *fs = [kind hasPrefix:@"pre"]           ? @"fsPre"
                      : [kind isEqualToString:@"sky"]     ? @"fsSkyHq"
                      : [kind isEqualToString:@"tonemap"] ? @"fsTonemapHq"
                                                          : @"fsHq";
-      d.fragmentFunction = [lib newFunctionWithName:fs];
-      if ([kind isEqualToString:@"pre"]) {
+      bool mask = [kind hasSuffix:@"mask"];
+      if ([fs isEqualToString:@"fsPre"] || [fs isEqualToString:@"fsHq"]) {
+          MTLFunctionConstantValues *cv = [[MTLFunctionConstantValues alloc] init];
+          [cv setConstantValue:&mask type:MTLDataTypeBool atIndex:0];
+          d.fragmentFunction = [lib newFunctionWithName:fs constantValues:cv error:nil];
+      } else {
+          d.fragmentFunction = [lib newFunctionWithName:fs];
+      }
+      if ([kind hasPrefix:@"pre"]) {
           d.colorAttachments[0].pixelFormat = MTLPixelFormatRGBA16Float;
           d.colorAttachments[1].pixelFormat = MTLPixelFormatRG16Float;
       } else {
@@ -604,18 +611,40 @@ static void writeNodesH(JaiRFrame *f, JaiRScene *s, Slice *out) {
     }
 }
 
-static void drawNodesH(id<MTLRenderCommandEncoder> e, JaiRScene *s, Slice nodes, int pass) {
+static bool needsDiscard(JaiRNode *n) { return n->mat.alphaMode == 2 || n->mat.fade > 0; }
+
+static bool lateFoliage(JaiRNode *n) {
+    return n->mat.translucency > 0 && !n->mat.castShadows && !needsDiscard(n) && !jrTranslucent(n);
+}
+
+static void drawNodesH(id<MTLRenderCommandEncoder> e, JaiRScene *s, Slice nodes, int pass, simd_float3 eye) {
     NSUInteger count = s->nodes.count;
     NSMutableArray *order = [[NSMutableArray alloc] init];
+    NSMutableArray *keys = [[NSMutableArray alloc] init];
     for (NSUInteger i = 0; i < count; i++) {
         JaiRNode *n = s->nodes[i];
         if (!n->alive || !n->visible || !jrDrawsTriangles(n) || n->mesh->icount == 0) continue;
         if (n->instances != nil && n->instanceCount == 0) continue;
         bool tr = jrTranslucent(n);
         if ((pass == 2) != tr) continue;
+        if (pass == 3) {
+            if (!lateFoliage(n)) continue;
+        } else if (pass != 2) {
+            if (lateFoliage(n) || (pass == 1) != needsDiscard(n)) continue;
+        }
+        simd_float3 c = simd_mul(n->model, simd_make_float4(n->mesh->center, 1)).xyz;
+        float d = simd_length(c - eye);
         [order addObject:@(i)];
+        [keys addObject:@(pass == 2 ? -d : d)];
     }
-    for (NSNumber *num in order) {
+    NSMutableArray *idx = [[NSMutableArray alloc] init];
+    for (NSUInteger k = 0; k < order.count; k++) [idx addObject:@(k)];
+    [idx sortUsingComparator:^NSComparisonResult(NSNumber *a, NSNumber *b) {
+      return [keys[a.unsignedIntegerValue] compare:keys[b.unsignedIntegerValue]];
+    }];
+    NSMutableArray *sorted = [[NSMutableArray alloc] init];
+    for (NSNumber *k in idx) [sorted addObject:order[k.unsignedIntegerValue]];
+    for (NSNumber *num in sorted) {
         NSUInteger i = num.unsignedIntegerValue;
         JaiRNode *n = s->nodes[i];
         size_t off = nodes.off + i * sizeof(NodeH);
@@ -724,6 +753,7 @@ static bool rasterMain(JaiRTarget *t, JaiRScene *s, const JaiRenderView *view) {
     if (!rtOn) fh->fx = simd_make_float4(0, 0, 0, 0);
     Slice nodes;
     writeNodesH(f, s, &nodes);
+    simd_float3 eye = simd_make_float3(v->pose[3], v->pose[7], v->pose[11]);
     Slice lights = jrArenaAlloc(f, s->lightCount > 0 ? (size_t)s->lightCount * 64 : 64);
     if (s->lightCount > 0) memcpy(lights.ptr, [s->lights bytes], (size_t)s->lightCount * 64);
     Slice localMats = jrArenaAlloc(f, sizeof(simd_float4x4) * LOCAL_VIEWS);
@@ -746,10 +776,12 @@ static bool rasterMain(JaiRTarget *t, JaiRScene *s, const JaiRenderView *view) {
         }
     }
     id<MTLRenderPipelineState> pre = hqPipe(@"pre", MTLPixelFormatInvalid);
+    id<MTLRenderPipelineState> preMask = hqPipe(@"premask", MTLPixelFormatInvalid);
     id<MTLRenderPipelineState> opaque = hqPipe(@"opaque", MTLPixelFormatRGBA16Float);
+    id<MTLRenderPipelineState> opaqueMask = hqPipe(@"opaquemask", MTLPixelFormatRGBA16Float);
     id<MTLRenderPipelineState> blend = hqPipe(@"blend", MTLPixelFormatRGBA16Float);
     id<MTLRenderPipelineState> sky = hqPipe(@"sky", MTLPixelFormatRGBA16Float);
-    if (pre == nil || opaque == nil || blend == nil || sky == nil) return false;
+    if (pre == nil || preMask == nil || opaque == nil || opaqueMask == nil || blend == nil || sky == nil) return false;
     MTLRenderPassDescriptor *rp = [MTLRenderPassDescriptor renderPassDescriptor];
     rp.colorAttachments[0].texture = q->nr;
     rp.colorAttachments[0].loadAction = MTLLoadActionClear;
@@ -771,7 +803,9 @@ static bool rasterMain(JaiRTarget *t, JaiRScene *s, const JaiRenderView *view) {
     [e setVertexBuffer:fu.buf offset:fu.off atIndex:1];
     [e setFragmentBuffer:fu.buf offset:fu.off atIndex:1];
     [e setFragmentSamplerState:gRLinear atIndex:0];
-    drawNodesH(e, s, nodes, 0);
+    drawNodesH(e, s, nodes, 0, eye);
+    [e setRenderPipelineState:preMask];
+    drawNodesH(e, s, nodes, 1, eye);
     [e endEncoding];
     if (rtOn && st->ao) {
         id<MTLComputePipelineState> ka = hqKernel(@"aoTrace"), kb = hqKernel(@"aoBlur"), kt = hqKernel(@"aoTemporal");
@@ -846,14 +880,20 @@ static bool rasterMain(JaiRTarget *t, JaiRScene *s, const JaiRenderView *view) {
     [e setFragmentTexture:gBrdfLut atIndex:7];
     [e setFragmentTexture:st->ao && rtOn ? q->aoHist[q->frame & 1] : gRWhite atIndex:8];
     [e setFragmentSamplerState:gRLinear atIndex:0];
-    drawNodesH(e, s, nodes, 0);
+    drawNodesH(e, s, nodes, 0, eye);
+    [e setRenderPipelineState:opaqueMask];
+    drawNodesH(e, s, nodes, 1, eye);
+    [e setRenderPipelineState:opaque];
+    [e setDepthStencilState:gRDepthLess];
+    drawNodesH(e, s, nodes, 3, eye);
+    [e setDepthStencilState:gRDepthEqual];
     jrDrawExtras(e, f, s, v, jrIntrOf(v));
     [e setVertexBuffer:fu.buf offset:fu.off atIndex:1];
     [e setFragmentBuffer:fu.buf offset:fu.off atIndex:1];
     [e setRenderPipelineState:blend];
     [e setDepthStencilState:gRDepthRead];
     [e setFragmentSamplerState:gRLinear atIndex:0];
-    drawNodesH(e, s, nodes, 2);
+    drawNodesH(e, s, nodes, 2, eye);
     [e endEncoding];
     if (st->accumulate) {
         ensureAccum(q, false);

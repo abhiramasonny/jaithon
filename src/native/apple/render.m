@@ -859,6 +859,13 @@ void *jaiRenderMeshNew(const float *vertices, uint32_t vertexCount, const uint32
         m->vcount = vertexCount;
         m->icount = indexCount;
         m->prim = primitive;
+        simd_float3 lo = simd_make_float3(1e30f, 1e30f, 1e30f), hi = -lo;
+        for (uint32_t i = 0; i < vertexCount; i++) {
+            simd_float3 p = simd_make_float3(vertices[i * 8], vertices[i * 8 + 1], vertices[i * 8 + 2]);
+            lo = simd_min(lo, p);
+            hi = simd_max(hi, p);
+        }
+        m->center = vertexCount ? (lo + hi) * 0.5f : simd_make_float3(0, 0, 0);
         m->tb = meshTangents(vertices, vertexCount, indices, primitive == 0 ? indexCount : 0);
         if (m->tb == nil) {
             jrFail("could not allocate mesh tangents");
