@@ -644,3 +644,223 @@ pub class MissionResult {
         self.execution_mode = 0
     }
 }
+
+#: mission: the active mission's storage state (MAVLink mission manager and navigator).
+pub class Mission {
+    pub var timestamp: int
+    pub var mission_dataman_id: int
+    pub var fence_dataman_id: int
+    pub var safepoint_dataman_id: int
+    pub var count: int
+    pub var current_seq: int
+    pub var land_start_index: int
+    pub var land_index: int
+    pub var mission_id: int
+    pub var geofence_id: int
+    pub var safe_points_id: int
+
+    pub fn init(self) {
+        self.timestamp = 0
+        self.mission_dataman_id = 0
+        self.fence_dataman_id = 0
+        self.safepoint_dataman_id = 0
+        self.count = 0
+        self.current_seq = 0
+        self.land_start_index = -1
+        self.land_index = -1
+        self.mission_id = 0
+        self.geofence_id = 0
+        self.safe_points_id = 0
+    }
+
+    pub fn copy(self) -> Mission {
+        let m = Mission()
+        m.timestamp = self.timestamp
+        m.mission_dataman_id = self.mission_dataman_id
+        m.fence_dataman_id = self.fence_dataman_id
+        m.safepoint_dataman_id = self.safepoint_dataman_id
+        m.count = self.count
+        m.current_seq = self.current_seq
+        m.land_start_index = self.land_start_index
+        m.land_index = self.land_index
+        m.mission_id = self.mission_id
+        m.geofence_id = self.geofence_id
+        m.safe_points_id = self.safe_points_id
+        return m
+    }
+}
+
+pub const GF_ACTION_NONE: int = 0
+pub const GF_ACTION_WARN: int = 1
+pub const GF_ACTION_LOITER: int = 2
+pub const GF_ACTION_RTL: int = 3
+pub const GF_ACTION_TERMINATE: int = 4
+pub const GF_ACTION_LAND: int = 5
+
+#: geofence_result.
+pub class GeofenceResult {
+    pub var timestamp: int
+    pub var geofence_max_dist_triggered: bool
+    pub var geofence_max_alt_triggered: bool
+    pub var geofence_custom_fence_triggered: bool
+    pub var geofence_action: int
+
+    pub fn init(self) {
+        self.timestamp = 0
+        self.geofence_max_dist_triggered = false
+        self.geofence_max_alt_triggered = false
+        self.geofence_custom_fence_triggered = false
+        self.geofence_action = 0
+    }
+}
+
+#: navigator_mission_item (logging).
+pub class NavigatorMissionItem {
+    pub var timestamp: int
+    pub var sequence_current: int
+    pub var nav_cmd: int
+    pub var latitude: float
+    pub var longitude: float
+    pub var time_inside: float
+    pub var acceptance_radius: float
+    pub var loiter_radius: float
+    pub var yaw: float
+    pub var altitude: float
+    pub var frame: int
+    pub var origin: int
+    pub var loiter_exit_xtrack: bool
+    pub var force_heading: bool
+    pub var altitude_is_relative: bool
+    pub var autocontinue: bool
+    pub var vtol_back_transition: bool
+
+    pub fn init(self) {
+        self.timestamp = 0
+        self.sequence_current = 0
+        self.nav_cmd = 0
+        self.latitude = 0.0
+        self.longitude = 0.0
+        self.time_inside = 0.0
+        self.acceptance_radius = 0.0
+        self.loiter_radius = 0.0
+        self.yaw = 0.0
+        self.altitude = 0.0
+        self.frame = 0
+        self.origin = 0
+        self.loiter_exit_xtrack = false
+        self.force_heading = false
+        self.altitude_is_relative = false
+        self.autocontinue = false
+        self.vtol_back_transition = false
+    }
+}
+
+pub const ROI_NONE: int = 0
+pub const ROI_WPNEXT: int = 1
+pub const ROI_WPINDEX: int = 2
+pub const ROI_LOCATION: int = 3
+pub const ROI_TARGET: int = 4
+
+#: vehicle_roi.
+pub class VehicleRoi {
+    pub var timestamp: int
+    pub var mode: int
+    pub var lat: float
+    pub var lon: float
+    pub var alt: float
+    pub var roll_offset: float
+    pub var pitch_offset: float
+    pub var yaw_offset: float
+
+    pub fn init(self) {
+        self.timestamp = 0
+        self.mode = 0
+        self.lat = 0.0
+        self.lon = 0.0
+        self.alt = 0.0
+        self.roll_offset = 0.0
+        self.pitch_offset = 0.0
+        self.yaw_offset = 0.0
+    }
+}
+
+pub const VEHICLE_CMD_RESULT_ACCEPTED: int = 0
+pub const VEHICLE_CMD_RESULT_TEMPORARILY_REJECTED: int = 1
+pub const VEHICLE_CMD_RESULT_DENIED: int = 2
+pub const VEHICLE_CMD_RESULT_UNSUPPORTED: int = 3
+pub const VEHICLE_CMD_RESULT_FAILED: int = 4
+pub const VEHICLE_CMD_RESULT_IN_PROGRESS: int = 5
+pub const VEHICLE_CMD_RESULT_CANCELLED: int = 6
+
+#: vehicle_command_ack.
+pub class VehicleCommandAck {
+    pub var timestamp: int
+    pub var command: int
+    pub var result: int
+    pub var result_param1: int
+    pub var result_param2: int
+    pub var target_system: int
+    pub var target_component: int
+    pub var from_external: bool
+
+    pub fn init(self, command: int = 0, result: int = 0) {
+        self.timestamp = 0
+        self.command = command
+        self.result = result
+        self.result_param1 = 0
+        self.result_param2 = 0
+        self.target_system = 0
+        self.target_component = 0
+        self.from_external = false
+    }
+}
+
+#: mode_completed: a navigator mode tells the commander it finished (`result` 0 is success).
+pub class ModeCompleted {
+    pub var timestamp: int
+    pub var result: int
+    pub var nav_state: int
+
+    pub fn init(self, nav_state: int = 0, result: int = 0) {
+        self.timestamp = 0
+        self.result = result
+        self.nav_state = nav_state
+    }
+}
+
+pub const RTL_STATUS_TYPE_NONE: int = 0
+pub const RTL_STATUS_TYPE_DIRECT_SAFE_POINT: int = 1
+pub const RTL_STATUS_TYPE_DIRECT_MISSION_LAND: int = 2
+pub const RTL_STATUS_TYPE_FOLLOW_MISSION: int = 3
+pub const RTL_STATUS_TYPE_FOLLOW_MISSION_REVERSE: int = 4
+
+#: rtl_status.
+pub class RtlStatus {
+    pub var timestamp: int
+    pub var safe_points_id: int
+    pub var is_evaluation_pending: bool
+    pub var has_vtol_approach: bool
+    pub var rtl_type: int
+    pub var safe_point_index: int
+
+    pub fn init(self) {
+        self.timestamp = 0
+        self.safe_points_id = 0
+        self.is_evaluation_pending = false
+        self.has_vtol_approach = false
+        self.rtl_type = 0
+        self.safe_point_index = 255
+    }
+}
+
+pub const TAKEOFF_STATE_UNINITIALIZED: int = 0
+pub const TAKEOFF_STATE_DISARMED: int = 1
+pub const TAKEOFF_STATE_SPOOLUP: int = 2
+pub const TAKEOFF_STATE_READY_FOR_TAKEOFF: int = 3
+pub const TAKEOFF_STATE_RAMPUP: int = 4
+pub const TAKEOFF_STATE_FLIGHT: int = 5
+
+pub const VEHICLE_TYPE_UNSPECIFIED: int = 0
+pub const VEHICLE_TYPE_ROTARY_WING: int = 1
+pub const VEHICLE_TYPE_FIXED_WING: int = 2
+pub const VEHICLE_TYPE_ROVER: int = 3
