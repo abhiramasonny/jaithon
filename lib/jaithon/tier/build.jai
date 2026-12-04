@@ -107,8 +107,11 @@ pub class Unit {
     pub var twice: set[str]
     #: Constants imported from other user modules: local name to the declaring unit.
     pub var const_home: dict[str, any]
-    #: Local names bound to other user modules (`import a.b as m`) whose constants code may read.
-    pub var const_mods: dict[str, any]
+    #: Local names bound to other user modules (`import a.b as m`), to the module source; their
+    #: units are loaded when code first reads one of their constants.
+    pub var const_mods: dict[str, str]
+    #: The declared types of module constants that have one.
+    pub var const_types: dict[str, TypeExpr]
 
     pub fn init(self, ctx: Ctx) {
         self.lib = ""
@@ -116,6 +119,7 @@ pub class Unit {
         self.twice = set()
         self.const_home = {}
         self.const_mods = {}
+        self.const_types = {}
         self.text = ""
         self.user_mods = {}
         self.deps = []
@@ -481,6 +485,9 @@ fn _wrap_const(x: int, st: str) -> int {
 }
 
 var _LIBS: dict[str, Unit] = {}
+#: Set by the tier's front end: `(unit, module source, name)` to the unit of a user module that
+#: declares constant `name`, or null.
+pub var CONST_LOADER: list[any] = []
 #: Set by the tier's front end: loads a library unit by module name.
 pub var LIB_LOADER: list[any] = []
 
@@ -2767,8 +2774,11 @@ pub class Builder {
         if kind == NodeKind.Member {
             let mo = node.require("object")
             if mo.kind == NodeKind.Ident and mo.text("name") in self.unit.const_mods and mo.text("name") not in self.names {
-                let mu: Unit = self.unit.const_mods[mo.text("name")]
                 let cn = node.text("name")
+                let loader = CONST_LOADER[0]
+                let found: Unit? = loader(self.unit, self.unit.const_mods[mo.text("name")], cn)
+                if found is null { _unsupported(f"`{mo.text("name")}.{cn}` is not a constant") }
+                let mu = found ?? (throw ValueError("tier: unit"))
                 if cn not in mu.consts { _unsupported(f"`{mo.text("name")}.{cn}` is not a constant") }
                 return self._const_in(mu, mu.consts[cn], cn)
             }
@@ -2929,13 +2939,16 @@ pub class Builder {
         self.unit = home
         self.ctx = home.ctx
         self.quiet += 1
-        let v = self._expr(init)
+        var v = self._expr(init)
+        let declared = if name in home.const_types { self.tt(home.const_types[name], home) } else { "" }
         self.quiet -= 1
         self.env = saved_env
         self.names = saved_names
         self.unit = saved_unit
         self.ctx = saved_ctx
-        let x = self.f.vals[v]
+        var x = self.f.vals[v]
+        if x.op == O_CI and declared == "f64" { v = self.cf(float(x.imm)) }
+        x = self.f.vals[v]
         if x.op != O_CI and x.op != O_CF { _unsupported(f"constant `{name}` is not a literal") }
         return v
     }

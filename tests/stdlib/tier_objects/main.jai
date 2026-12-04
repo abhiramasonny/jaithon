@@ -3,6 +3,10 @@
 #: the call interpreted), aliasing, and constants imported from another module.
 from params import RC_P, OFF, GAIN as G, ON
 import params as pm
+import params
+
+let SPAN = 0.0045
+let STEPS: float = 4
 
 class Stream {
     pub var next: int
@@ -118,6 +122,7 @@ fn consts(xs: list[float], k: int) -> float {
     var acc = 0.0
     if ON { acc += G }
     acc += xs[RC_P] * float(k + OFF) + float(pm.BASE) * pm.GAIN
+    acc += SPAN * STEPS + float(params.RC_P)
     return acc
 }
 

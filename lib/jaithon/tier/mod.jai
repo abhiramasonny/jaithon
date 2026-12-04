@@ -9,7 +9,7 @@ from jaithon.compile.diag import DiagnosticBag
 from jaithon.compile.mod import read_text
 from .ir import Func, T_I64, T_F64, T_BOOL, O_CALL
 from .build import Builder, Unit, ClassInfo, kind_code, load_lib, LIB_LOADER, REWRITE, EDITS
-from .build import REWRITE_HOME, CALLEES, callee_key
+from .build import REWRITE_HOME, CALLEES, callee_key, CONST_LOADER
 from jaithon.compile.check.modsig.path import resolve_module_path
 from .opt import cleanup, gvn, licm, by_lane, contract
 from .range import check_elim
@@ -54,9 +54,15 @@ pub fn front(path: str, text: str) -> tuple[Unit, Node] {
             let kind: DeclKind = stmt.get("varDeclKind")
             let pat = stmt.child("pattern")
             let init = stmt.child("init")
-            if kind == DeclKind.Const and pat is not null and init is not null {
+            if kind != DeclKind.Var and pat is not null and init is not null {
                 let p = pat ?? (throw ValueError("tier: pattern"))
-                if p.kind == NodeKind.PatBind { unit.consts[p.text("name")] = init ?? (throw ValueError("tier: init")) }
+                if p.kind == NodeKind.PatBind {
+                    let cname = p.text("name")
+                    unit.consts[cname] = init ?? (throw ValueError("tier: init"))
+                    var cte = stmt.type_field("declaredType")
+                    if cte is null { cte = p.type_field("type") }
+                    if cte is not null { unit.const_types[cname] = cte ?? (throw ValueError("tier: type")) }
+                }
             }
         } elif stmt.kind == NodeKind.FromImport {
             let source: str = stmt.get("path")
@@ -117,10 +123,17 @@ pub fn front(path: str, text: str) -> tuple[Unit, Node] {
                 let alias: str? = stmt.get("alias")
                 if alias is not null { unit.user_mods[alias ?? ""] = mu }
             }
+            var local = ""
             if stmt.has("alias") {
                 let alias: str? = stmt.get("alias")
-                let cu = mu ?? _const_unit(unit, path, source, [])
-                if alias is not null and cu is not null { unit.const_mods[alias ?? ""] = cu }
+                local = alias ?? ""
+            }
+            if local == "" {
+                let parts = source.split(".")
+                local = parts[parts.len() - 1]
+            }
+            if local != "" {
+                unit.const_mods[local] = source
             }
             if source == "std.math" or source == "std.bits" {
                 let alias: str? = if stmt.has("alias") { stmt.get("alias") } else { null }
@@ -200,10 +213,10 @@ fn _const_unit(unit: Unit, path: str, source: str, names: list[str]) -> Unit? {
         let text = read_text(p)
         var any = false
         if names.len() == 0 {
-            any = "const " in text
+            any = "const " in text or "let " in text
         } else {
             for n in names {
-                if f"const {n}" in text { any = true }
+                if f"const {n}" in text or f"let {n}" in text { any = true }
             }
         }
         if not any or not _is_ascii(text) { return null }
@@ -241,6 +254,14 @@ fn _load_lib(name: str) -> Unit {
 }
 
 LIB_LOADER.push(_load_lib)
+
+fn _load_const(unit: Unit, source: str, name: str) -> Unit? {
+    let mu = _user_unit(unit, unit.path, source)
+    if mu is not null { return mu }
+    return _const_unit(unit, unit.path, source, [name])
+}
+
+CONST_LOADER.push(_load_const)
 
 fn _calls_of(node: Node, out: set[str]) -> void {
     if node.kind == NodeKind.Call {
