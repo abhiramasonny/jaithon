@@ -122,16 +122,18 @@ pub class HostRegistry {
     #: How many graph changes the registry has seen.
     pub fn changes(self) -> int { return __prim__.shm_load_u64(self.handle, H_CHANGES) }
 
-    #: Record a graph change: bump the counter and ring every runtime's doorbell.
-    pub fn bump(self) -> void {
+    #: Record a graph change: bump the counter and ring every runtime's doorbell. Returns the
+    #: counter value this bump set.
+    pub fn bump(self) -> int {
         let h = self.handle
-        __prim__.shm_fetch_add_u64(h, H_CHANGES, 1)
+        let reached = __prim__.shm_fetch_add_u64(h, H_CHANGES, 1) + 1
         __prim__.shm_fetch_add_u32(h, H_CHANGE_WORD, 1)
         __prim__.shm_wake_u32(h, H_CHANGE_WORD, 0)
         let top = __prim__.shm_load_u64(h, H_RT_HWM)
         for i in 0..top {
             if __prim__.shm_load_u32(h, RT_BASE + i * RT_BYTES) == LIVE { self.ring(i) }
         }
+        return reached
     }
 
     #: Wait until the change counter moves past `seen` or `timeout_ns` passes.

@@ -853,6 +853,7 @@ pub class Launcher {
             extra_arguments: extra
         )
         c.call_async(req).then(fn(resp: any) -> void {
+            self.drain_output()
             if resp.success {
                 self.say("INFO", "launch_ros.actions.load_composable_nodes", f"Loaded node '{resp.full_node_name}' in container '{container}'")
             } else {

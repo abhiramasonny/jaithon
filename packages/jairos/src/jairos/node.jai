@@ -242,6 +242,56 @@ pub class Node {
         let me = self.id
         let isolate_rid = rt.rid
         let enclave = ctx.args.enclave ?? "/"
+        ctx.domain.hold()
+        try {
+            self.build(
+                ctx,
+                rt,
+                me,
+                new_name,
+                new_ns,
+                isolate_rid,
+                enclave,
+                logger_name,
+                with_rosout,
+                start_parameter_event_publisher,
+                with_services,
+                start_type_description_service,
+                enable_logger_service
+            )
+        } finally {
+            ctx.domain.release()
+        }
+        self.parameters.listener = self.on_parameters_changed
+        if automatically_declare_parameters_from_overrides {
+            for (k, v) in overrides.items() { self.declare_parameter(k, v) }
+        }
+        if not self.parameters.has("use_sim_time") { self.declare_parameter("use_sim_time", false) }
+        if not self.parameters.has("start_type_description_service") {
+            self.declare_parameter(
+                "start_type_description_service",
+                start_type_description_service,
+                ParameterDescriptor(read_only: true)
+            )
+        }
+    }
+
+    fn build(
+        self,
+        ctx: Context,
+        rt: any,
+        me: int,
+        new_name: str,
+        new_ns: str,
+        isolate_rid: int,
+        enclave: str,
+        logger_name: str,
+        with_rosout: bool,
+        start_parameter_event_publisher: bool,
+        with_services: bool,
+        start_type_description_service: bool,
+        enable_logger_service: bool
+    ) -> void {
         ctx.domain.update(fn(gr: dict[str, any]) -> any {
             gr["nodes"][me] = {"name": new_name, "ns": new_ns, "rid": isolate_rid, "enclave": enclave}
             return null
@@ -279,22 +329,10 @@ pub class Node {
                 PublisherEventCallbacks()
             )
         }
-        self.parameters.listener = self.on_parameters_changed
-        if automatically_declare_parameters_from_overrides {
-            for (k, v) in overrides.items() { self.declare_parameter(k, v) }
-        }
-        if not self.parameters.has("use_sim_time") { self.declare_parameter("use_sim_time", false) }
         if with_services { self.own(ParameterService(self)) }
-        if not self.parameters.has("start_type_description_service") {
-            self.declare_parameter(
-                "start_type_description_service",
-                start_type_description_service,
-                ParameterDescriptor(read_only: true)
-            )
-        }
-        if self.parameters.get("start_type_description_service").value == true {
-            self.own(TypeDescriptionService(self))
-        }
+        let override = self.parameters.overrides.get("start_type_description_service")
+        let describe = if override is bool { override } else { start_type_description_service }
+        if describe { self.own(TypeDescriptionService(self)) }
         if enable_logger_service { self.own(LoggerService(self)) }
     }
 
