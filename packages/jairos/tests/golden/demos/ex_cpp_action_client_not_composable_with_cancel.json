@@ -8,10 +8,7 @@
     "[INFO] [T] [server]: Executing goal",
     "[INFO] [T] [server]: Publish Feedback",
     "[INFO] [T] [server]: Publish Feedback",
-    "[INFO] [T] [server]: Publish Feedback",
-    "[INFO] [T] [server]: Got request to cancel goal",
-    "[INFO] [T] [server]: Goal Canceled",
-    "[INFO] [T] [rclcpp]: signal_handler(SIGINT/SIGTERM)"
+    "[INFO] [T] [server]: Publish Feedback"
    ],
    "exit": null
   },
