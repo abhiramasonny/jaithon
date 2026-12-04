@@ -219,12 +219,16 @@ pub class Scenario {
             self._mark("offboard")
             let until = g.time_ms + 20000
             let next: list[int] = [0]
+            let entered: list[bool] = [false]
             let flying = fn() -> bool {
                 if g.time_ms >= next[0] {
                     g.offboard_velocity(2.0, 0.0, 0.0, yaw0)
                     next[0] = g.time_ms + 50
                 }
-                return g.custom_mode != OFFBOARD or g.time_ms >= until
+                if g.custom_mode == OFFBOARD {
+                    entered[0] = true
+                }
+                return entered[0] and g.custom_mode != OFFBOARD or g.time_ms >= until
             }
             if not self._until(flying, 25.0, "the geofence breach") { return false }
             self._mark("breach")
