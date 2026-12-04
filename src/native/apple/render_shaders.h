@@ -58,6 +58,15 @@ struct POut {
 
 static float3x3 upper3(float4x4 m) { return float3x3(m[0].xyz, m[1].xyz, m[2].xyz); }
 
+static float3 windOffset(float3 w, float v, float2 wind, float gust, float t, float weight) {
+    float s = length(wind);
+    if (s <= 0.0 || weight <= 0.0) return float3(0.0);
+    float ph = t * (1.3 + 0.4 * s) + dot(w.xy, float2(0.31, 0.23));
+    float sway = 0.55 + 0.45 * sin(ph) + 0.18 * sin(ph * 2.7 + w.x * 1.7) * (1.0 + gust);
+    float2 o = wind * (0.035 * sway * v * v * weight);
+    return float3(o, -0.5 * dot(o, o) / max(0.05, v));
+}
+
 static float4x4 instMatrix(device const float *inst, uint iid, uint fmt) {
     if (fmt == 1) {
         device const float *m = inst + iid * 16;
@@ -86,6 +95,7 @@ vertex VOut vsMain(uint vid [[vertex_id]], uint iid [[instance_id]],
     }
     Vtx x = v[vid];
     float4 w = m * float4(float3(x.p), 1.0);
+    w.xyz += windOffset(w.xyz, x.uv[1], float2(f.horizon.w, f.ground.w), 0.0, f.viewport.w, n.params.z);
     VOut o;
     o.pos = f.viewProj * w;
     o.world = w.xyz;
@@ -103,7 +113,9 @@ vertex float4 vsShadow(uint vid [[vertex_id]], uint iid [[instance_id]],
                        constant NodeU &n [[buffer(2)]], device const float *inst [[buffer(3)]]) {
     float4x4 m = n.model;
     if (n.counts.w != 0) m = m * instMatrix(inst, iid, n.counts.w);
-    return f.viewProj * (m * float4(float3(v[vid].p), 1.0));
+    float4 w = m * float4(float3(v[vid].p), 1.0);
+    w.xyz += windOffset(w.xyz, v[vid].uv[1], float2(f.horizon.w, f.ground.w), 0.0, f.viewport.w, n.params.z);
+    return f.viewProj * w;
 }
 
 vertex POut vsPoints(uint vid [[vertex_id]], device const float *pts [[buffer(0)]],

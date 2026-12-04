@@ -15,6 +15,7 @@ struct EnvP {
     float4 p;
     float4 groundAlbedo;
     float4 sky;
+    float4 wind;
 };
 
 struct FrameH {
@@ -49,6 +50,7 @@ struct NodeH {
     float4 p1;
     float4 p2;
     float4 uv;
+    float4 p3;
     uint4 ids;
     uint4 counts;
     uint4 tex;
@@ -75,6 +77,7 @@ struct RtMat {
     float4 p1;
     float4 p2;
     float4 uv;
+    float4 p3;
     int4 tex;
     int4 tex2;
 };
@@ -107,6 +110,24 @@ static float4x4 instMatrixH(device const float *inst, uint iid, uint fmt) {
 }
 
 static float3x3 upper3H(float4x4 m) { return float3x3(m[0].xyz, m[1].xyz, m[2].xyz); }
+
+static float3 windOffsetH(float3 w, float v, float4 wind, float weight) {
+    float s = length(wind.xy);
+    if (s <= 0.0 || weight <= 0.0) return float3(0.0);
+    float ph = wind.w * (1.3 + 0.4 * s) + dot(w.xy, float2(0.31, 0.23));
+    float sway = 0.55 + 0.45 * sin(ph) + 0.18 * sin(ph * 2.7 + w.x * 1.7) * (1.0 + wind.z);
+    float2 o = wind.xy * (0.035 * sway * v * v * weight);
+    return float3(o, -0.5 * dot(o, o) / max(0.05, v));
+}
+
+static float fogAmount(float3 cam, float3 p, float density, float height) {
+    if (density <= 0.0) return 0.0;
+    float d = length(p - cam);
+    float hc = max(cam.z, 0.0), hp = max(p.z, 0.0);
+    float dh = hp - hc;
+    float avg = abs(dh) > 1e-3 ? (exp(-hc / height) - exp(-hp / height)) * height / dh : exp(-hc / height);
+    return 1.0 - exp(-density * d * avg);
+}
 
 static uint pcgHash(uint v) {
     uint state = v * 747796405u + 2891336453u;

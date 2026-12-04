@@ -494,11 +494,11 @@ static Slice frameUniforms(JaiRFrame *f, JaiRScene *s, const JaiRenderView *v, I
                                  sunPower > 0 ? 1.0f : 0.0f);
     u->sunColor = simd_make_float4(v3(e->sunColor), 0);
     u->zenith = simd_make_float4(v3(e->zenith), e->ambient);
-    u->horizon = simd_make_float4(v3(e->horizon), 0);
-    u->ground = simd_make_float4(v3(e->ground), 0);
+    u->horizon = simd_make_float4(v3(e->horizon), e->wind[0]);
+    u->ground = simd_make_float4(v3(e->ground), e->wind[1]);
     u->misc = simd_make_float4(v->exposure, (float)s->lightCount, v->nearZ, v->farZ);
     u->intr = simd_make_float4(in.fx, in.fy, in.cx, in.cy);
-    u->viewport = simd_make_float4((float)in.w, (float)in.h, v->ortho ? 1.0f : 0.0f, 0);
+    u->viewport = simd_make_float4((float)in.w, (float)in.h, v->ortho ? 1.0f : 0.0f, s->time);
     jrCascades(v, in, u->invView, e, u->cascade, &u->splits, &u->texel, &u->shadow, shadowed && sunPower > 0);
     return sl;
 }
@@ -524,7 +524,7 @@ static void writeNodes(JaiRFrame *f, JaiRScene *s) {
         x->normalM = jrNormalMatrix(n->model);
         x->base = simd_make_float4(n->mat.base[0], n->mat.base[1], n->mat.base[2], n->mat.base[3]);
         x->emissive = simd_make_float4(v3(n->mat.emissive), n->mat.metallic);
-        x->params = simd_make_float4(n->mat.roughness, n->tex[0] != nil ? 1.0f : 0.0f, 0, n->mat.pointSize);
+        x->params = simd_make_float4(n->mat.roughness, n->tex[0] != nil ? 1.0f : 0.0f, n->mat.wind, n->mat.pointSize);
         x->ids = simd_make_uint4(n->inst, n->cls, n->perInstance ? 1u : 0u, n->mat.unlit ? 1u : 0u);
         x->counts = simd_make_uint4(n->pointStride, n->colorStride, n->colors != nil ? 1u : 0u,
                                     n->instances != nil ? n->instanceFormat : 0u);
@@ -554,6 +554,8 @@ static void drawMesh(id<MTLRenderCommandEncoder> e, JaiRNode *n) {
 
 enum { DRAW_OPAQUE, DRAW_BLEND, DRAW_SHADOW, DRAW_IDS, DRAW_POINTS, DRAW_LINES };
 
+static int gShadowCascade;
+
 static void drawNodes(id<MTLRenderCommandEncoder> e, JaiRFrame *f, JaiRScene *s, int mode) {
     NSUInteger count = s->nodes.count;
     for (NSUInteger i = 0; i < count; i++) {
@@ -574,6 +576,7 @@ static void drawNodes(id<MTLRenderCommandEncoder> e, JaiRFrame *f, JaiRScene *s,
         if (mode == DRAW_BLEND && (!tri || !translucent)) continue;
         if ((mode == DRAW_SHADOW || mode == DRAW_IDS) && !tri) continue;
         if (mode == DRAW_SHADOW && !n->mat.castShadows) continue;
+        if (mode == DRAW_SHADOW && n->mat.translucency > 0 && gShadowCascade >= 2) continue;
         bindNode(e, f, n, i);
         if (mode == DRAW_OPAQUE || mode == DRAW_BLEND || mode == DRAW_LINES)
             [e setFragmentTexture:n->tex[0] != nil ? n->tex[0] : gRWhite atIndex:0];
@@ -634,6 +637,7 @@ static void jrEncodeShadow(JaiRFrame *f, JaiRScene *s, const JaiRenderView *v, I
         [e setCullMode:MTLCullModeNone];
         [e setDepthBias:1.0f slopeScale:1.5f clamp:0.0006f];
         [e setVertexBuffer:sl.buf offset:sl.off atIndex:1];
+        gShadowCascade = c;
         drawNodes(e, f, s, DRAW_SHADOW);
         [e endEncoding];
     }
@@ -1047,6 +1051,8 @@ void jaiRenderSceneLights(void *scene, const float *lights, int count) {
     s->lightCount = count;
     s->version++;
 }
+
+void jaiRenderSceneTime(void *scene, float seconds) { ((__bridge JaiRScene *)scene)->time = seconds; }
 
 void jaiRenderSceneEnv(void *scene, const JaiRenderEnv *env, void *map) {
     JaiRScene *s = (__bridge JaiRScene *)scene;

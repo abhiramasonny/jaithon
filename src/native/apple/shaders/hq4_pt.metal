@@ -17,6 +17,7 @@ struct PtHit {
     float trans;
     float ior;
     float spec;
+    float thin;
     bool unlit;
 };
 
@@ -82,6 +83,7 @@ static PtHit ptIntersect(instance_acceleration_structure as, device const RtInst
     h.trans = m.p2.y;
     h.ior = max(m.p2.z, 1.01);
     h.spec = m.p2.w;
+    h.thin = m.p3.y;
     h.unlit = m.p1.y > 3.5;
     if (h.trans > 0.0 && flip) h.ior = 1.0 / h.ior;
     return h;
@@ -272,7 +274,7 @@ kernel void ptTrace(texture2d<float, access::read_write> acc [[texture(0)]],
                 firstZ = h.t;
                 if (f.env.sky.z > 0.0 && f.viewport.z == 0.0) {
                     constexpr sampler hs(filter::linear, mip_filter::linear);
-                    fogK = 1.0 - exp(-f.env.sky.z * h.t);
+                    fogK = fogAmount(o, h.p, f.env.sky.z, f.env.sky.w);
                     haze = cube.sample(hs, normalize(float3(d.xy, 0.03)), level(5.0)).rgb;
                 }
             }
@@ -297,6 +299,14 @@ kernel void ptTrace(texture2d<float, access::read_write> acc [[texture(0)]],
                     T *= h.base;
                 }
                 specular = true;
+                continue;
+            }
+            if (h.thin > 0.0 && rng.next() < 0.5 * h.thin) {
+                d = cosineSample(rng.next2(), -h.n);
+                o = h.p - h.ng * (1e-4 + h.t * 2e-6);
+                T *= h.base * (1.0 - h.metal) * 2.0;
+                prevPdf = dot(d, -h.n) / PI;
+                specular = false;
                 continue;
             }
             float nov = max(dot(h.n, v), 1e-4);

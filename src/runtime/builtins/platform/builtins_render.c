@@ -13,9 +13,9 @@
 #define VIEW_FLOATS 33
 #define LIDAR_FLOATS 27
 #define ENV_FLOATS 19
-#define ENV_FLOATS_FULL 30
+#define ENV_FLOATS_FULL 34
 #define MATERIAL_FLOATS 13
-#define MATERIAL_FLOATS_FULL 27
+#define MATERIAL_FLOATS_FULL 30
 #define SETTINGS_FLOATS 24
 #define LIGHT_FLOATS 16
 
@@ -265,7 +265,7 @@ static bool nRenderTextureProcedural(int argc, Value *args, Value *out) {
         !jaiArgInt(args[2], 3, "render_texture_procedural", &seed) ||
         !floatsArg(args[3], 4, "render_texture_procedural", 4, params))
         return false;
-    if (size < 16 || size > 8192 || kind < 0 || kind > 4)
+    if (size < 16 || size > 8192 || kind < 0 || kind > 5)
         return jaiThrow(vm.cValueError, "render_texture_procedural(): bad kind or size");
     void *tex[3] = {NULL, NULL, NULL};
     if (!jaiRenderTextureProcedural((int)kind, (int)size, (uint32_t)seed, params, tex))
@@ -382,6 +382,9 @@ static bool nRenderNodeMaterial(int argc, Value *args, Value *out) {
         m.ior = f[21];
         m.specular = f[22];
         memcpy(m.uv, f + 23, sizeof m.uv);
+        m.detail = f[27];
+        m.translucency = f[28];
+        m.wind = f[29];
     }
     if (!jaiRenderNodeMaterial(scene, node, &m, tex)) return renderFail("render_node_material");
     *out = NULL_VAL;
@@ -522,8 +525,23 @@ static bool nRenderSceneEnv(int argc, Value *args, Value *out) {
         env.background = f[25];
         memcpy(env.groundAlbedo, f + 26, sizeof env.groundAlbedo);
         env.fog = f[29];
+        env.wind[0] = f[30];
+        env.wind[1] = f[31];
+        env.gust = f[32];
+        env.fogHeight = f[33];
     }
     jaiRenderSceneEnv(scene, &env, map);
+    *out = NULL_VAL;
+    return true;
+}
+
+static bool nRenderSceneTime(int argc, Value *args, Value *out) {
+    (void)argc;
+    void *scene;
+    double t;
+    if (!handleArg(args[0], 1, HANDLE_RENDER_SCENE, "render_scene_time", &scene)) return false;
+    if (!jaiArgNumber(args[1], 2, "render_scene_time", &t)) return false;
+    jaiRenderSceneTime(scene, (float)t);
     *out = NULL_VAL;
     return true;
 }
@@ -877,6 +895,7 @@ static bool nRenderPng(int argc, Value *args, Value *out) {
 }
 
 void jaiRegisterRenderPrimitives(void) {
+    jaiRegisterRenderGroundPrimitives();
     jaiDefineNative("__prim__.render_available", nRenderAvailable, 0, 0);
     jaiDefineNative("__prim__.render_raytracing", nRenderRaytracing, 0, 0);
     jaiDefineNative("__prim__.render_cache_dir", nRenderCacheDir, 1, 1);
@@ -899,6 +918,7 @@ void jaiRegisterRenderPrimitives(void) {
     jaiDefineNative("__prim__.render_node_remove", nRenderNodeRemove, 2, 2);
     jaiDefineNative("__prim__.render_scene_lights", nRenderSceneLights, 2, 2);
     jaiDefineNative("__prim__.render_scene_env", nRenderSceneEnv, 3, 3);
+    jaiDefineNative("__prim__.render_scene_time", nRenderSceneTime, 2, 2);
     jaiDefineNative("__prim__.render_target_window", nRenderTargetWindow, 1, 1);
     jaiDefineNative("__prim__.render_target_offscreen", nRenderTargetOffscreen, 3, 3);
     jaiDefineNative("__prim__.render_target_free", nRenderTargetFree, 1, 1);

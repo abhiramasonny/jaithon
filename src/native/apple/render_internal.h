@@ -63,6 +63,7 @@ typedef struct {
     JaiRenderEnv env;
     id<MTLTexture> envMap;
     uint64_t version, envVersion;
+    float time;
     id<MTLAccelerationStructure> tlas;
     id<MTLBuffer> scratch;
     id hq;

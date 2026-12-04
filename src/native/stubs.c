@@ -1105,6 +1105,7 @@ bool jaiRenderNodeRemove(void *scene, int node) {
 void jaiRenderSceneLights(void *scene, const float *lights, int count) {
     (void)scene; (void)lights; (void)count;
 }
+void jaiRenderSceneTime(void *scene, float seconds) { (void)scene; (void)seconds; }
 void jaiRenderSceneEnv(void *scene, const JaiRenderEnv *env, void *map) {
     (void)scene; (void)env; (void)map;
 }

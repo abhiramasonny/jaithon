@@ -489,6 +489,7 @@ typedef struct {
     int   alphaMode, doubleSided;
     float clearcoat, clearcoatRoughness, transmission, ior, specular;
     float uv[4];
+    float detail, translucency, wind;
 } JaiRenderMaterial;
 
 typedef struct {
@@ -501,6 +502,7 @@ typedef struct {
     float intensity, rotation, turbidity, sunRadius, blur, background;
     float groundAlbedo[3];
     float fog;
+    float wind[2], gust, fogHeight;
 } JaiRenderEnv;
 
 typedef struct {
@@ -548,6 +550,7 @@ bool        jaiRenderNodePoints(void *scene, int node, void *buffer, uint32_t co
 bool        jaiRenderNodeRemove(void *scene, int node);
 void        jaiRenderSceneLights(void *scene, const float *lights, int count);
 void        jaiRenderSceneEnv(void *scene, const JaiRenderEnv *env, void *map);
+void        jaiRenderSceneTime(void *scene, float seconds);
 void       *jaiRenderTargetLayer(void *layer);
 void       *jaiRenderTargetTexture(int width, int height, int samples);
 void        jaiRenderTargetFree(void *target);

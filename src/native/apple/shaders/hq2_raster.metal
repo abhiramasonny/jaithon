@@ -28,6 +28,13 @@ vertex HOut vsHq(uint vid [[vertex_id]], uint iid [[instance_id]], device const 
     }
     Vtx x = v[vid];
     float4 w = m * float4(float3(x.p), 1.0);
+    float4 pw = pm * float4(float3(x.p), 1.0);
+    if (n.p3.z > 0.0) {
+        w.xyz += windOffsetH(w.xyz, x.uv[1], f.env.wind, n.p3.z);
+        float4 pwind = f.env.wind;
+        pwind.w -= 1.0 / 60.0;
+        pw.xyz += windOffsetH(pw.xyz, x.uv[1], pwind, n.p3.z);
+    }
     HOut o;
     o.pos = f.viewProj * w;
     o.world = w.xyz;
@@ -38,7 +45,7 @@ vertex HOut vsHq(uint vid [[vertex_id]], uint iid [[instance_id]], device const 
     o.color = n.base;
     if (n.counts.z != 0) o.color *= float4(icol[iid * 4], icol[iid * 4 + 1], icol[iid * 4 + 2], icol[iid * 4 + 3]);
     o.curr = f.viewProjNJ * w;
-    o.prev = f.prevViewProj * (pm * float4(float3(x.p), 1.0));
+    o.prev = f.prevViewProj * pw;
     o.viewZ = (f.view * w).z;
     return o;
 }
@@ -54,13 +61,28 @@ struct MatS {
     float3 emissive;
 };
 
+static float4 detailSample(texture2d<float> t, sampler s, float2 uv, float far, float k) {
+    float4 a = t.sample(s, uv);
+    if (k <= 0.0) return a;
+    return mix(a, t.sample(s, uv * far), k);
+}
+
 static MatS evalMaterial(HOut in, bool front, constant NodeH &n, texture2d<float> t0, texture2d<float> t1,
                          texture2d<float> t2, texture2d<float> t3, texture2d<float> t4, sampler s,
-                         float3 V) {
+                         float3 V, float dist) {
     MatS m;
     float4 b = in.color;
     uint tex = n.tex.x;
-    if ((tex & 1u) != 0) b *= t0.sample(s, in.uv);
+    float far = n.p3.x;
+    float k = far > 0.0 ? smoothstep(6.0, 45.0, dist) * 0.7 : 0.0;
+    if ((tex & 1u) != 0) {
+        b *= detailSample(t0, s, in.uv, far, k);
+        if (far > 0.0) {
+            float macro = luminance(t0.sample(s, in.uv * far * 0.17).rgb);
+            float avg = max(luminance(t0.sample(s, in.uv, level(16.0)).rgb), 1e-3);
+            b.rgb *= clamp(pow(macro / avg, 0.8), 0.55, 1.5);
+        }
+    }
     m.base = b.rgb;
     m.alpha = b.a;
     float3 Ng = normalize(in.normal);
@@ -70,7 +92,7 @@ static MatS evalMaterial(HOut in, bool front, constant NodeH &n, texture2d<float
     m.Ng = Ng;
     float3 N = Ng;
     if ((tex & 2u) != 0) {
-        float3 tn = t1.sample(s, in.uv).xyz * 2.0 - 1.0;
+        float3 tn = detailSample(t1, s, in.uv, far, k).xyz * 2.0 - 1.0;
         tn.xy *= n.p0.y;
         float3 T = in.tangent.xyz;
         T = normalize(T - Ng * dot(Ng, T) + 1e-7);
@@ -81,13 +103,13 @@ static MatS evalMaterial(HOut in, bool front, constant NodeH &n, texture2d<float
     m.rough = n.p0.x;
     m.metal = n.emissive.w;
     if ((tex & 4u) != 0) {
-        float4 mr = t2.sample(s, in.uv);
+        float4 mr = detailSample(t2, s, in.uv, far, k);
         m.rough *= mr.g;
         m.metal *= mr.b;
     }
     m.rough = clamp(m.rough, 0.035, 1.0);
     m.occl = 1.0;
-    if ((tex & 8u) != 0) m.occl = mix(1.0, t3.sample(s, in.uv).r, n.p0.z);
+    if ((tex & 8u) != 0) m.occl = mix(1.0, detailSample(t3, s, in.uv, far, k).r, n.p0.z);
     m.emissive = n.emissive.rgb;
     if ((tex & 16u) != 0) m.emissive *= t4.sample(s, in.uv).rgb;
     return m;
@@ -101,7 +123,7 @@ fragment POutH fsPre(HOut in [[stage_in]], bool front [[front_facing]], constant
                      texture2d<float> t3 [[texture(3)]], texture2d<float> t4 [[texture(4)]],
                      sampler s [[sampler(0)]]) {
     float3 V = f.viewport.z > 0.0 ? -normalize(f.invView[2].xyz) : normalize(f.camPos.xyz - in.world);
-    MatS m = evalMaterial(in, front, n, t0, t1, t2, t3, t4, s, V);
+    MatS m = evalMaterial(in, front, n, t0, t1, t2, t3, t4, s, V, length(f.camPos.xyz - in.world));
     if (n.p1.y > 1.5 && n.p1.y < 2.5 && m.alpha < n.p1.x) discard_fragment();
     POutH o;
     o.nr = float4(m.N, n.ids.w != 0 ? 1.0 : m.rough);
@@ -131,7 +153,7 @@ static float shadowPcss(float3 world, float3 Ng, float viewZ, constant FrameH &f
     float zr = q.z - f.shadow.y;
     float ang = float(pcgHash(uint(px.x) * 73856093u ^ uint(px.y) * 19349663u ^ frame * 83492791u) & 1023u) / 1024.0 * 2.0 * PI;
     float bsum = 0.0, bn = 0.0;
-    const int NB = 12;
+    const int NB = 8;
     for (int i = 0; i < NB; i++) {
         float r = sqrt((float(i) + 0.5) / NB);
         float a = float(i) * 2.39996 + ang;
@@ -147,7 +169,7 @@ static float shadowPcss(float3 world, float3 Ng, float viewZ, constant FrameH &f
     float pen = (zr - zb) * depthR * tanR * 2.0 / worldW;
     float radius = clamp(pen, 1.5 * f.shadow.z, searchUV);
     float sum = 0.0;
-    const int NP = 20;
+    const int NP = 12;
     for (int i = 0; i < NP; i++) {
         float r = sqrt((float(i) + 0.5) / NP);
         float a = float(i) * 2.39996 + ang;
@@ -268,7 +290,7 @@ fragment float4 fsHq(HOut in [[stage_in]], bool front [[front_facing]], constant
                      texture2d<float> lut [[texture(7)]], texture2d<float> aoTex [[texture(8)]],
                      texturecube<float> irrC [[texture(9)]], sampler s [[sampler(0)]]) {
     float3 V = f.viewport.z > 0.0 ? -normalize(f.invView[2].xyz) : normalize(f.camPos.xyz - in.world);
-    MatS m = evalMaterial(in, front, n, t0, t1, t2, t3, t4, s, V);
+    MatS m = evalMaterial(in, front, n, t0, t1, t2, t3, t4, s, V, length(f.camPos.xyz - in.world));
     if (n.p1.y > 1.5 && n.p1.y < 2.5 && m.alpha < n.p1.x) discard_fragment();
     float alpha = (n.p1.y > 2.5 || (n.p1.y < 0.5 && m.alpha < 0.999)) ? m.alpha : 1.0;
     if (n.ids.w != 0) return float4(m.base + m.emissive, alpha);
@@ -287,8 +309,10 @@ fragment float4 fsHq(HOut in [[stage_in]], bool front [[front_facing]], constant
     bool rt = f.fx.w > 0.5;
     if (f.env.sunDir.w > 0.0) {
         float3 L = -normalize(f.env.sunDir.xyz);
-        float sv = shadowPcss(in.world, m.Ng, in.viewZ, f, sm, in.pos.xy, frame);
+        float trans = n.p3.y;
+        float sv = shadowPcss(in.world, trans > 0.0 ? m.Ng * sign(dot(m.Ng, L) + 1e-4) : m.Ng, in.viewZ, f, sm, in.pos.xy, frame);
         lo += brdfH(N, V, L, F0, diff, a, cc, cca) * f.env.sunColor.rgb * sv * saturate(dot(m.Ng, L) * 8.0 + 0.5);
+        if (trans > 0.0) lo += diff * trans * f.env.sunColor.rgb * sv * saturate(-dot(N, L)) / PI;
     }
     int count = int(f.misc.y);
     for (int i = 0; i < count; i++) {
@@ -347,6 +371,7 @@ fragment float4 fsHq(HOut in [[stage_in]], bool front [[front_facing]], constant
     float3 irr = irrC.sample(cs, N).rgb;
     float3 ms = 1.0 + F0 * (1.0 / max(ab.x + ab.y, 1e-3) - 1.0);
     float3 amb = diff * irr * ao + env * (F0 * ab.x + ab.y) * ms * specOcc;
+    if (n.p3.y > 0.0) amb += diff * n.p3.y * irrC.sample(cs, -N).rgb * ao;
     if (cc > 0.0) {
         float fc = 0.04 + 0.96 * pow(1.0 - nov, 5.0);
         float3 envc = spec.sample(cs, reflect(-V, m.Ng), level(n.p2.x * (mips - 1.0))).rgb;
@@ -360,7 +385,7 @@ fragment float4 fsHq(HOut in [[stage_in]], bool front [[front_facing]], constant
     float3 c = lo + amb + m.emissive;
     if (f.env.sky.z > 0.0 && f.viewport.z == 0.0) {
         float3 dv = -V;
-        float k = 1.0 - exp(-f.env.sky.z * length(f.camPos.xyz - in.world));
+        float k = fogAmount(f.camPos.xyz, in.world, f.env.sky.z, f.env.sky.w);
         float3 haze = spec.sample(cs, normalize(float3(dv.xy, 0.03)), level(mips - 3.0)).rgb;
         c = mix(c, haze, k);
     }
@@ -413,7 +438,7 @@ kernel void aoTrace(texture2d<float> depth [[texture(0)]], texture2d<float> nr [
     float radius = f.fx2.x;
     Rng rng = rngAt(g, uint(f.viewport.w), 91u);
     float vis = 0.0;
-    const int N = 2;
+    const int N = 1;
     float dist = length(f.camPos.xyz - p);
     float3 o = p + n * (1e-3 + dist * 2e-4);
     for (int i = 0; i < N; i++) {

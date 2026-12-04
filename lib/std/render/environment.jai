@@ -3,9 +3,9 @@
 from std.io import Path, read_bytes
 from std.linalg import quat, transform, vec3
 from std.render.data import MeshData
-from std.render.scene import EnvironmentMap, Material, Node, SKY_PHYSICAL, SKY_STUDIO, SKY_WAREHOUSE, SpotLight
-from std.render.scene import SURFACE_ASPHALT, SURFACE_CONCRETE, SURFACE_GRASS, Scene, Texture
-from std.render.scene import procedural_textures
+from std.render.scene import EnvironmentMap, Material, Mesh, Node, SKY_PHYSICAL, SKY_STUDIO, SKY_WAREHOUSE
+from std.render.scene import SURFACE_ASPHALT, SURFACE_BLADE, SURFACE_CONCRETE, SURFACE_GRASS, Scene, SpotLight
+from std.render.scene import Texture, procedural_textures
 from std.render.shapes import plane
 import std.math as math
 
@@ -58,6 +58,105 @@ pub fn procedural_material(kind: int, tile: float = 2.0, size: int = 1024, seed:
     )
 }
 
+#: Rolling hills: a `size` meter square heightfield of `resolution` squared vertices, fractal noise of
+#: `height` meters amplitude and `scale` meter wavelength, flat (height 0) within `flat_radius` of `center`
+#: and blending to full hills over `flat_blend` meters. `height_at` is exact and works without a GPU.
+pub class Terrain {
+    pub let size: float
+    pub let resolution: int
+    pub let seed: int
+    pub let height: float
+    pub let scale: float
+    pub let flat_radius: float
+    pub let flat_blend: float
+    pub let center: vec3
+
+    #: Describe the terrain; nothing is built until `mesh`.
+    pub fn init(
+        self,
+        size: float = 600.0,
+        resolution: int = 512,
+        height: float = 6.0,
+        scale: float = 120.0,
+        flat_radius: float = 25.0,
+        flat_blend: float = 70.0,
+        seed: int = 7,
+        center: vec3 = vec3(0.0, 0.0, 0.0)
+    ) {
+        self.size = size
+        self.resolution = resolution
+        self.seed = seed
+        self.height = height
+        self.scale = scale
+        self.flat_radius = flat_radius
+        self.flat_blend = flat_blend
+        self.center = center
+    }
+
+    #: The 9 numbers the ground primitives take.
+    pub fn record(self) -> list[float] {
+        return [
+            self.size,
+            float(self.resolution),
+            float(self.seed),
+            self.height,
+            self.scale,
+            self.flat_radius,
+            self.flat_blend,
+            self.center.x,
+            self.center.y,
+        ]
+    }
+
+    #: Ground height in meters at world `(x, y)`.
+    pub fn height_at(self, x: float, y: float) -> float {
+        return __prim__.render_terrain_height(self.record(), x, y)
+    }
+
+    #: Upload the heightfield (uvs in meters, so tile materials with `uv_scale`).
+    pub fn mesh(self) -> Mesh {
+        let r = __prim__.render_terrain_mesh(self.record())
+        return Mesh(null, handle: r[0], triangles: r[1])
+    }
+}
+
+#: A field of individual grass blades on `terrain` around `center`: `near_density` blades per square meter
+#: within `near_radius`, `far_density` (wider blades) out to `radius`, thinning in patches and fading out at
+#: the edge into the ground texture. `exclude` holds x, y, radius triples kept bare (pads, robot feet).
+#: Blades sway with `Sky.wind` and let light through. Returns the node.
+pub fn grass(
+    scene: Scene,
+    terrain: Terrain,
+    radius: float = 36.0,
+    near_radius: float = 8.0,
+    near_density: float = 900.0,
+    far_density: float = 80.0,
+    blade_height: float = 0.1,
+    blade_width: float = 0.012,
+    exclude: list[float] = [],
+    center: vec3 = vec3(0.0, 0.0, 0.0),
+    patchiness: float = 0.45,
+    seed: int = 3
+) -> Node {
+    let params = [radius, near_radius, near_density, far_density, blade_height, blade_width, float(seed), center.x, center.y, patchiness]
+    let r = __prim__.render_grass_mesh(terrain.record(), params, exclude)
+    let t = procedural_textures(SURFACE_BLADE, 64, seed)
+    let m = Material(
+        [1.0, 1.0, 1.0, 1.0],
+        0.0,
+        1.0,
+        texture: t[0],
+        metallic_roughness_texture: t[2],
+        occlusion_texture: t[2],
+        translucency: 0.6,
+        wind: 1.0,
+        specular: 0.5
+    )
+    let n = scene.add(Mesh(null, handle: r[0], triangles: r[1]), m)
+    n.set_ids(0, 0)
+    return n
+}
+
 fn _ground(scene: Scene, material: Material, size: float) -> Node {
     let n = scene.add_mesh(plane(size, size, 1.0), material)
     n.set_ids(0, 0)
@@ -66,7 +165,7 @@ fn _ground(scene: Scene, material: Material, size: float) -> Node {
 
 #: An outdoor field: a physically based sky with the sun `elevation` radians up at `azimuth`, or the HDR
 #: image at `hdr` (its sun clipped into a shadow-casting light), over `size` meters of grass (`ground`, or
-#: procedural grass). Returns the ground node.
+#: procedural grass), or over `terrain` with distance-blended detail. Returns the ground node.
 pub fn outdoor(
     scene: Scene,
     elevation: float = 0.75,
@@ -74,7 +173,8 @@ pub fn outdoor(
     hdr: str? = null,
     ground: Material? = null,
     size: float = 400.0,
-    sun: float = 4.0
+    sun: float = 4.0,
+    terrain: Terrain? = null
 ) -> Node {
     let sky = scene.sky
     if hdr is not null {
@@ -91,10 +191,17 @@ pub fn outdoor(
     sky.sun_radius = 0.0047
     sky.ground_albedo = [0.08, 0.1, 0.05]
     sky.fog = 0.0035
+    sky.fog_height = 60.0
+    sky.wind = [1.6, 0.7]
     sky.shadow_distance = 40.0
-    sky.cascades = 4
+    sky.cascades = 3
     scene.update_sky()
-    return _ground(scene, ground ?? procedural_material(SURFACE_GRASS, 3.0), size)
+    let mat = ground ?? procedural_material(SURFACE_GRASS, 3.0)
+    if terrain is null { return _ground(scene, mat, size) }
+    mat.detail = if mat.detail > 0.0 { mat.detail } else { 0.13 }
+    let n = scene.add((terrain ?? Terrain()).mesh(), mat)
+    n.set_ids(0, 0)
+    return n
 }
 
 fn _cyclorama(width: float, depth: float, height: float, radius: float, steps: int) -> MeshData {
