@@ -512,6 +512,20 @@ pub class WaitSet {
         self.clients.push(c)
     }
 
+    #: Stop waiting on a service; its callback answers requests again.
+    pub fn remove_service(self, s: any) -> void {
+        self.check_open()
+        s.waited = false
+        self.services = self.services.filter(|x| id(x) != id(s))
+    }
+
+    #: Stop waiting on a client; its futures complete again.
+    pub fn remove_client(self, c: any) -> void {
+        self.check_open()
+        c.waited = false
+        self.clients = self.clients.filter(|x| id(x) != id(c))
+    }
+
     #: Wait on the QoS events of a publisher or subscription (run them with `run_event()`).
     pub fn add_event(self, entity: any) -> void {
         self.check_open()

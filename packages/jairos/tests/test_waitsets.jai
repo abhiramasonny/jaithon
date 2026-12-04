@@ -1,7 +1,7 @@
 #: Wait sets with services, clients, QoS events and custom waitables; static wait sets; waitables run by
 #: executors after the other entities.
 import jairos as ros
-from jairos import Context, Node, TimeSource, SingleThreadedExecutor, WaitSet, Waitable, static_wait_set
+from jairos import Context, Node, TimeSource, SingleThreadedExecutor, MultiThreadedExecutor, WaitSet, Waitable, static_wait_set
 from jairos.msg.std_msgs import Int32
 from jairos.msg.example_interfaces import AddTwoInts
 from std.time import monotonic_ns
@@ -129,4 +129,72 @@ fn test_waitable_notify_wakes_a_sleeping_executor() -> void {
     while runs.len() == 0 and monotonic_ns() - t0 < 2_000_000_000 { ex.spin_once(1.0) }
     assert_eq(runs, ["waitable"])
     ctx.shutdown()
+}
+
+fn remote_adder(ctx: Context) -> int {
+    ros.init(context: ctx)
+    let n = Node("ws_remote_adder", enable_rosout: false, start_parameter_services: false)
+    n.service(AddTwoInts, "ws_remote_add", fn(rq: any, rs: any) -> any {
+        rs.sum = rq.a + rq.b
+        return rs
+    })
+    ros.run(n)
+    return 1
+}
+
+fn remote_caller(ctx: Context) -> int {
+    ros.init(context: ctx)
+    let n = Node("ws_remote_caller", enable_rosout: false, start_parameter_services: false)
+    let cli = n.client(AddTwoInts, "ws_local_add")
+    if not cli.wait_for_service(5.0) { return -1 }
+    let sum = cli.call(AddTwoInts.Request(a: 40, b: 2), 5.0).sum
+    n.destroy_node()
+    return sum
+}
+
+fn test_wait_set_takes_responses_from_another_isolate() -> void {
+    let ctx = Context(args: [])
+    let ex = MultiThreadedExecutor(context: ctx)
+    ex.add_isolate(remote_adder, name: "adder")
+    let n = quiet(ctx, "ws_caller")
+    let cli = n.client(AddTwoInts, "ws_remote_add")
+    assert_true(cli.wait_for_service(5.0))
+    let ws = WaitSet(ctx)
+    ws.add_client(cli)
+    cli.call_async(AddTwoInts.Request(a: 5, b: 6))
+    assert_eq(ws.wait(5.0).clients.len(), 1)
+    let (h, resp) = cli.take_response()
+    assert_eq(h.sequence_number, 1)
+    assert_eq(resp.sum, 11)
+    ws.remove_client(cli)
+    assert_eq(cli.call(AddTwoInts.Request(a: 1, b: 2), 5.0).sum, 3)
+    ctx.shutdown()
+    assert_eq(ex.join(), [1])
+}
+
+fn test_wait_set_takes_requests_from_another_isolate() -> void {
+    let ctx = Context(args: [])
+    let n = quiet(ctx, "ws_server")
+    let srv = n.service(AddTwoInts, "ws_local_add", fn(rq: any, rs: any) -> any { throw RuntimeError("the callback must not run") })
+    let ws = WaitSet(ctx)
+    ws.add_service(srv)
+    let ex = MultiThreadedExecutor(context: ctx)
+    ex.add_isolate(remote_caller, name: "caller")
+    assert_eq(ws.wait(5.0).services.len(), 1)
+    let (h, rq) = srv.take_request()
+    assert_eq((rq.a, rq.b), (40, 2))
+    let rs = AddTwoInts.Response()
+    rs.sum = rq.a + rq.b
+    srv.send_response(h, rs)
+    var done: list[any] = []
+    let t0 = monotonic_ns()
+    while done.len() == 0 and monotonic_ns() - t0 < 5_000_000_000 {
+        ws.wait(0.02)
+        try {
+            done = ex.join(0.02)
+        } catch e: RuntimeError {}
+    }
+    ws.remove_service(srv)
+    ctx.shutdown()
+    assert_eq(done, [42])
 }
