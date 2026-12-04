@@ -54,6 +54,15 @@ pub class Nav2LifecycleNode extends LifecycleNode {
         )
     }
 
+    #: The value of parameter `name`, or `default` when it is declared without a value.
+    pub fn param_or(self, name: str, default: any) -> any {
+        try {
+            return self.get_parameter(name).value
+        } catch e: Error {
+            return default
+        }
+    }
+
     #: Set an already declared parameter.
     pub fn set_parameter_value(self, name: str, value: any) -> void {
         self.set_parameters([Parameter(name, value)])

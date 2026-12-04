@@ -1,0 +1,23 @@
+name: warehouse_static_max
+params:
+  global_frame: 'map'
+  robot_base_frame: 'base_link'
+  resolution: 0.03
+  track_unknown_space: false
+  use_maximum: true
+  trinary_costmap: false
+  robot_radius: 0.3
+  plugins: ['static_layer', 'inflation_layer']
+  static_layer.plugin: 'nav2_costmap_2d::StaticLayer'
+  inflation_layer.plugin: 'nav2_costmap_2d::InflationLayer'
+  inflation_layer.cost_scaling_factor: 4.5
+  inflation_layer.inflation_radius: 0.7
+  inflation_layer.inflate_unknown: true
+frames:
+  - {parent: 'map', child: 'odom', x: 0.0, y: 0.0, yaw: 0.0}
+  - {parent: 'odom', child: 'base_link', x: 0.0, y: 0.0, yaw: 0.0}
+  - {parent: 'base_link', child: 'base_scan', x: -0.064, y: 0.0, z: 0.122, yaw: 0.0}
+steps:
+  - {op: 'map', yaml: '/w/share/nav2_bringup/maps/warehouse.yaml'}
+  - {op: 'update', x: 0.0, y: 0.0, yaw: 0.0}
+  - {op: 'dump'}

@@ -2,5 +2,6 @@
 import jainav2.msg.bond as _bond
 import jainav2.msg.dwb_msgs as _dwb_msgs
 import jainav2.msg.geographic_msgs as _geographic_msgs
+import jainav2.msg.map_msgs as _map_msgs
 import jainav2.msg.nav_2d_msgs as _nav_2d_msgs
 import jainav2.msg.nav2_msgs as _nav2_msgs

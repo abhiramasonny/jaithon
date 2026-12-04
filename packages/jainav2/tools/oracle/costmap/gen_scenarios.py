@@ -1,0 +1,256 @@
+"""Write the costmap oracle scenarios (YAML) shared by the C++ harness and the Jaithon test."""
+
+import math
+import os
+import sys
+
+out = sys.argv[1]
+maps = sys.argv[2]
+os.makedirs(out, exist_ok=True)
+
+
+def scan(
+    stamp,
+    layer,
+    n,
+    fn,
+    frame="base_scan",
+    rmax=3.5,
+    rmin=0.12,
+    inf_valid=False,
+    source=0,
+):
+    inc = 2 * math.pi / n
+    ranges = []
+    for i in range(n):
+        r = fn(i)
+        ranges.append(r if isinstance(r, str) else f"{r:.3f}")
+    return {
+        "op": "scan",
+        "layer": layer,
+        "source": source,
+        "frame": frame,
+        "stamp": stamp,
+        "angle_min": 0.0,
+        "angle_max": f"{inc * (n - 1):.6f}",
+        "angle_increment": f"{inc:.6f}",
+        "range_min": rmin,
+        "range_max": rmax,
+        "ranges": ranges,
+        "inf_is_valid": inf_valid,
+    }
+
+
+def tf(parent, child, x=0.0, y=0.0, yaw=0.0, z=0.0):
+    return {
+        "op": "tf",
+        "parent": parent,
+        "child": child,
+        "x": x,
+        "y": y,
+        "z": z,
+        "yaw": yaw,
+    }
+
+
+def frames(z=0.122):
+    return [
+        {"parent": "map", "child": "odom", "x": 0.0, "y": 0.0, "yaw": 0.0},
+        {"parent": "odom", "child": "base_link", "x": 0.0, "y": 0.0, "yaw": 0.0},
+        {
+            "parent": "base_link",
+            "child": "base_scan",
+            "x": -0.064,
+            "y": 0.0,
+            "z": z,
+            "yaw": 0.0,
+        },
+    ]
+
+
+def emit(name, params, steps, frm=None):
+    lines = [f"name: {name}", "params:"]
+    for k, v in params.items():
+        lines.append(f"  {k}: {fmt(v)}")
+    lines.append("frames:")
+    for f in frm or frames():
+        lines.append("  - {" + ", ".join(f"{k}: {fmt(v)}" for k, v in f.items()) + "}")
+    lines.append("steps:")
+    for s in steps:
+        lines.append("  - {" + ", ".join(f"{k}: {fmt(v)}" for k, v in s.items()) + "}")
+    with open(f"{out}/{name}.yaml", "w") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+def fmt(v):
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, list):
+        return "[" + ", ".join(fmt(x) for x in v) + "]"
+    if isinstance(v, str):
+        if v in ("inf", "nan") or v.replace(".", "").replace("-", "").isdigit():
+            return v
+        return f"'{v}'"
+    return repr(v)
+
+
+def wall(i, n=360, d=1.2):
+    a = 2 * math.pi * i / n
+    c = abs(math.cos(a))
+    return min(3.4, d / c) if c > 0.2 else 3.4
+
+
+glob = {
+    "global_frame": "map",
+    "robot_base_frame": "base_link",
+    "robot_radius": 0.22,
+    "resolution": 0.05,
+    "track_unknown_space": True,
+    "plugins": ["static_layer", "obstacle_layer", "inflation_layer"],
+    "static_layer.plugin": "nav2_costmap_2d::StaticLayer",
+    "static_layer.map_subscribe_transient_local": True,
+    "obstacle_layer.plugin": "nav2_costmap_2d::ObstacleLayer",
+    "obstacle_layer.enabled": True,
+    "obstacle_layer.observation_sources": "scan",
+    "obstacle_layer.scan.topic": "/scan",
+    "obstacle_layer.scan.max_obstacle_height": 2.0,
+    "obstacle_layer.scan.clearing": True,
+    "obstacle_layer.scan.marking": True,
+    "obstacle_layer.scan.data_type": "LaserScan",
+    "obstacle_layer.scan.raytrace_max_range": 3.0,
+    "obstacle_layer.scan.raytrace_min_range": 0.0,
+    "obstacle_layer.scan.obstacle_max_range": 2.5,
+    "obstacle_layer.scan.obstacle_min_range": 0.0,
+    "inflation_layer.plugin": "nav2_costmap_2d::InflationLayer",
+    "inflation_layer.cost_scaling_factor": 3.0,
+    "inflation_layer.inflation_radius": 0.55,
+    "always_send_full_costmap": True,
+}
+tb3 = f"{maps}/tb3_sandbox.yaml"
+steps = [
+    {"op": "map", "yaml": tb3},
+    {"op": "update", "x": -2.0, "y": -0.5, "yaw": 0.0},
+    {"op": "dump"},
+]
+emit(
+    "global_static_inflation",
+    {**glob, "plugins": ["static_layer", "inflation_layer"]},
+    steps,
+)
+
+steps = [
+    {"op": "map", "yaml": tb3},
+    tf("odom", "base_link", -2.0, -0.5, 0.3),
+    scan(0.0, "obstacle_layer", 360, lambda i: wall(i)),
+    {"op": "update", "x": -2.0, "y": -0.5, "yaw": 0.3},
+    {"op": "dump"},
+    tf("odom", "base_link", -1.7, -0.4, 0.45),
+    scan(0.0, "obstacle_layer", 360, lambda i: wall(i, d=0.9) if i % 7 else "inf"),
+    {"op": "update", "x": -1.7, "y": -0.4, "yaw": 0.45},
+    {"op": "dump"},
+    {"op": "reset"},
+    {"op": "update", "x": -1.7, "y": -0.4, "yaw": 0.45},
+    {"op": "dump"},
+]
+emit("global_obstacle_tb3", glob, steps)
+
+local = {
+    "global_frame": "odom",
+    "robot_base_frame": "base_link",
+    "rolling_window": True,
+    "width": 3,
+    "height": 3,
+    "resolution": 0.05,
+    "footprint": "[[0.2, 0.15], [0.2, -0.15], [-0.2, -0.15], [-0.2, 0.15]]",
+    "plugins": ["obstacle_layer", "inflation_layer"],
+    "obstacle_layer.plugin": "nav2_costmap_2d::ObstacleLayer",
+    "obstacle_layer.observation_sources": "scan",
+    "obstacle_layer.scan.clearing": True,
+    "obstacle_layer.scan.marking": True,
+    "obstacle_layer.scan.raytrace_max_range": 3.0,
+    "obstacle_layer.scan.obstacle_max_range": 2.5,
+    "obstacle_layer.combination_method": 1, "obstacle_layer.scan.max_obstacle_height": 2.0,
+    "inflation_layer.plugin": "nav2_costmap_2d::InflationLayer",
+    "inflation_layer.cost_scaling_factor": 3.0,
+    "inflation_layer.inflation_radius": 0.55,
+}
+steps = []
+for k in range(5):
+    x = 0.13 * k
+    y = 0.07 * k
+    yaw = 0.2 * k
+    steps += [
+        tf("odom", "base_link", x, y, yaw),
+        scan(
+            0.0,
+            "obstacle_layer",
+            240,
+            lambda i, k=k: (
+                0.6 + 0.4 * abs(math.sin(i * 0.05 + k)) if (i + k) % 11 else "nan"
+            ),
+        ),
+        {"op": "update", "x": x, "y": y, "yaw": yaw},
+        {"op": "dump"},
+    ]
+emit("local_rolling_obstacle", local, steps)
+
+wh = {
+    "global_frame": "map",
+    "robot_base_frame": "base_link",
+    "resolution": 0.03,
+    "track_unknown_space": False,
+    "use_maximum": True,
+    "trinary_costmap": False,
+    "robot_radius": 0.3,
+    "plugins": ["static_layer", "inflation_layer"],
+    "static_layer.plugin": "nav2_costmap_2d::StaticLayer",
+    "inflation_layer.plugin": "nav2_costmap_2d::InflationLayer",
+    "inflation_layer.cost_scaling_factor": 4.5,
+    "inflation_layer.inflation_radius": 0.7,
+    "inflation_layer.inflate_unknown": True,
+}
+steps = [
+    {"op": "map", "yaml": f"{maps}/warehouse.yaml"},
+    {"op": "update", "x": 0.0, "y": 0.0, "yaw": 0.0},
+    {"op": "dump"},
+]
+emit("warehouse_static_max", wh, steps)
+
+dep = {
+    "global_frame": "map",
+    "robot_base_frame": "base_link",
+    "resolution": 0.05,
+    "track_unknown_space": True,
+    "robot_radius": 0.25,
+    "footprint_padding": 0.03,
+    "plugins": ["static_layer", "obstacle_layer", "inflation_layer"],
+    "static_layer.plugin": "nav2_costmap_2d::StaticLayer",
+    "static_layer.footprint_clearing_enabled": True,
+    "obstacle_layer.plugin": "nav2_costmap_2d::ObstacleLayer",
+    "obstacle_layer.observation_sources": "scan",
+    "obstacle_layer.scan.clearing": True,
+    "obstacle_layer.scan.inf_is_valid": True,
+    "obstacle_layer.scan.raytrace_max_range": 6.0,
+    "obstacle_layer.scan.obstacle_max_range": 5.5,
+    "obstacle_layer.combination_method": 2,
+    "inflation_layer.plugin": "nav2_costmap_2d::InflationLayer",
+    "inflation_layer.inflate_around_unknown": True,
+    "inflation_layer.cost_scaling_factor": 2.58,
+    "inflation_layer.inflation_radius": 1.75,
+}
+steps = [
+    {"op": "map", "yaml": f"{maps}/depot.yaml"},
+    tf("odom", "base_link", 3.0, 2.0, -1.0),
+    scan(
+        0.0,
+        "obstacle_layer",
+        450,
+        lambda i: 4.0 + math.sin(i * 0.13) if i % 9 else "inf",
+        rmax=6.0,
+        inf_valid=True,
+    ),
+    {"op": "update", "x": 3.0, "y": 2.0, "yaw": -1.0},
+    {"op": "dump"},
+]
+emit("depot_inf_valid", dep, steps)
+print("ok")

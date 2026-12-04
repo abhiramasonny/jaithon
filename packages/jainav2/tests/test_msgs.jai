@@ -7,7 +7,7 @@ from std.test import assert_eq, assert_true
 
 fn test_every_type_hash_matches_jazzy() -> void {
     let golden: dict[str, str] = parse(read_file("packages/jainav2/tests/golden/hashes.json"))
-    assert_eq(golden.len(), 88)
+    assert_eq(golden.len(), 98)
     for name in sorted(golden.keys()) {
         let t = lookup(name)
         assert_true(t is not null, f"not registered: {name}")
