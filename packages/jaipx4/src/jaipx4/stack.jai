@@ -1,12 +1,27 @@
 #: The JaiPX4 flight stack in lockstep: one `step` per simulator sensor frame runs PX4's modules in the order the
-#: SITL work queues run them (rate loop and allocation on the gyro, then sensors, EKF2, flight task, position and
-#: attitude control) and leaves the motor outputs for the simulator.
+#: SITL work queues run them: the rate loop and allocation on the gyro, then the sensors path and EKF2, on each new
+#: local position the land detector, hover thrust estimator, FlightModeManager (50 Hz), navigator (20 Hz) and
+#: position control, the attitude controller on each attitude, and the commander every 10 ms.
 import std.math as math
+import .ieee as ie
 from .paramstore import ParamStore
 from .sensors import SensorFrontEnd
 from .ekf2 import Ekf2
 from .controllers import PositionControlModule, AttitudeControlModule, RateControlModule
-from .topics import TrajectorySetpoint, VehicleConstraints, VehicleControlMode, VehicleLandDetected, HoverThrustEstimate, VehicleAttitudeSetpoint
+from .land_detector import MulticopterLandDetector
+from .hover_thrust import MulticopterHoverThrustEstimator
+from .commander import Commander, CommanderInputs, CommandAck
+from .navigator import Navigator
+from .trajectory import AutoTrajectory
+from .topics import TrajectorySetpoint, VehicleConstraints, VehicleControlMode, VehicleLandDetected, HoverThrustEstimate, VehicleAttitudeSetpoint, VehicleCommand, PositionSetpointTriplet, MissionResult, MissionItem, NAV_OFFBOARD
+
+const ONE_G: float = 9.80665
+
+fn _param_dict(p: ParamStore) -> dict[str, float] {
+    let out: dict[str, float] = {}
+    for i in 0..p.count() { out[p.names[i]] = p.values[i] }
+    return out
+}
 
 #: Every module and topic of one vehicle.
 pub class FlightStack {
@@ -16,47 +31,110 @@ pub class FlightStack {
     pub var pos: PositionControlModule
     pub var att: AttitudeControlModule
     pub var rate: RateControlModule
-    pub var mode: VehicleControlMode
+    pub var land_detector: MulticopterLandDetector
+    pub var hte_module: MulticopterHoverThrustEstimator
+    pub var commander: Commander
+    pub var navigator: Navigator
+    pub var flight_task: AutoTrajectory
     pub var land: VehicleLandDetected
     pub var hte: HoverThrustEstimate
     pub var trajectory: TrajectorySetpoint
     pub var constraints: VehicleConstraints
     pub var att_sp: VehicleAttitudeSetpoint
-    pub var armed: bool
+    pub var triplet: PositionSetpointTriplet
+    pub var mission_result: MissionResult
     pub var now: int
     pub var motors: list[float]
+    pub var thrust_sp: list[float]
+    pub var commands: list[VehicleCommand]
+    pub var command_log: list[VehicleCommand]
+    pub var acks: list[CommandAck]
+    pub var messages: list[tuple[int, str]]
+    pub var offboard_time: int
+    pub var offboard_flags: list[bool]
+    pub var gcs_heartbeat_time: int
+    pub var lpos_updated: bool
+    pub var status_published: bool
+    var cinp: CommanderInputs
     var trajectory_new: bool
     var hte_new: bool
+    var next_commander: int
+    var last_fmm: int
+    var last_nav: int
+    var nav_commands: list[VehicleCommand]
+    var pversion: int
 
     pub fn init(self, params: ParamStore) {
         self.params = params
+        self.pversion = params.version
+        let pd = _param_dict(params)
         self.sensors = SensorFrontEnd(
             params.get("SENS_BARO_RATE"),
             params.get("SENS_MAG_RATE"),
             params.get_int("SENS_GNSS0_DELAY")
         )
+        self.sensors.qnh_pa = params.get("SENS_BARO_QNH") * 100.0
         self.ekf2 = Ekf2(params)
         self.pos = PositionControlModule(params)
         self.att = AttitudeControlModule(params)
         self.rate = RateControlModule(params)
-        self.mode = VehicleControlMode()
+        self.land_detector = MulticopterLandDetector(pd)
+        self.hte_module = MulticopterHoverThrustEstimator(pd)
+        self.commander = Commander(params)
+        self.navigator = Navigator(params)
+        self.flight_task = AutoTrajectory(pd)
         self.land = VehicleLandDetected()
         self.hte = HoverThrustEstimate()
         self.trajectory = TrajectorySetpoint()
         self.constraints = VehicleConstraints()
         self.att_sp = VehicleAttitudeSetpoint()
-        self.armed = false
+        self.triplet = PositionSetpointTriplet()
+        self.mission_result = MissionResult()
         self.now = 0
         self.motors = [0.0, 0.0, 0.0, 0.0]
+        self.thrust_sp = [0.0, 0.0, 0.0]
+        self.commands = []
+        self.command_log = []
+        self.acks = []
+        self.messages = []
+        self.offboard_time = 0
+        self.offboard_flags = [false, false, false, false, false]
+        self.gcs_heartbeat_time = 0
+        self.lpos_updated = false
+        self.status_published = false
+        self.cinp = CommanderInputs()
         self.trajectory_new = false
         self.hte_new = false
+        self.next_commander = 0
+        self.last_fmm = -1000000
+        self.last_nav = -1000000
+        self.nav_commands = []
     }
 
-    #: Publish a trajectory setpoint (as a flight task does) for the next position-control cycle.
-    pub fn publish_trajectory(self, sp: TrajectorySetpoint) -> void {
-        self.trajectory = sp
-        self.trajectory_new = true
+    #: True when armed.
+    pub fn armed(self) -> bool { return self.commander.armed() }
+
+    #: Queue a vehicle command (from MAVLink or a module) for the commander and the navigator.
+    pub fn command(self, cmd: VehicleCommand) -> void {
+        cmd.timestamp = self.now
+        self.commands.push(cmd)
+        self.nav_commands.push(cmd)
+        self.command_log.push(cmd)
     }
+
+    #: An offboard trajectory setpoint with its control flags (position, velocity, acceleration, attitude, rates).
+    pub fn offboard_setpoint(self, sp: TrajectorySetpoint, flags: list[bool]) -> void {
+        self.offboard_time = self.now
+        self.offboard_flags = flags
+        if self.commander.status.nav_state == NAV_OFFBOARD {
+            sp.timestamp = self.now
+            self.trajectory = sp
+            self.trajectory_new = true
+        }
+    }
+
+    #: A ground station heartbeat at `now`.
+    pub fn gcs_heartbeat(self, now: int) -> void { self.gcs_heartbeat_time = now }
 
     #: The rate loop on the newest gyro FIFO sample: bias-corrected rates, rate control, allocation.
     pub fn rate_loop(self) -> void {
@@ -65,37 +143,223 @@ pub class FlightStack {
         let g: list[float] = [0.0, 0.0, 0.0]
         for k in 0..3 { g[k] = s.gyro_fifo[k] - (if e.bias_valid { e.gyro_bias[k] } else { 0.0 }) }
         let landed = self.land.maybe_landed or self.land.landed
-        let thrust = if self.mode.flag_control_rates_enabled { self.att.thrust_body } else { [0.0, 0.0, 0.0] }
-        self.rate.run(s.gyro_fifo_ts, g, self.att.rates_sp, thrust, self.armed, landed)
-        self.motors = if self.armed { self.rate.motors.copy() } else { [0.0, 0.0, 0.0, 0.0] }
+        let mode = self.commander.control_mode
+        let rsp = self.att.rates_sp
+        self.thrust_sp = if mode.flag_control_rates_enabled { self.att.thrust_body } else { [0.0, 0.0, 0.0] }
+        self.rate.run(s.gyro_fifo_ts, g, rsp, self.thrust_sp, self.armed(), landed)
+        self.motors = if self.armed() { self.rate.motors.copy() } else { [0.0, 0.0, 0.0, 0.0] }
     }
 
-    #: Everything downstream of the IMU for this sensor frame: EKF2, then position and attitude control.
-    pub fn estimate_and_control(self) -> void {
-        let s = self.sensors
-        if not s.imu_new { return }
-        let e = self.ekf2
-        e.system_flags(
-            s.imu_ts,
-            self.armed,
-            not self.land.landed,
-            self.land.at_rest,
-            self.land.in_ground_effect
+    fn _land_and_hte(self) -> void {
+        let l = self.ekf2.lpos
+        let t = l.timestamp
+        let ld = self.land_detector
+        ld.vehicle_local_position(
+            t,
+            l.timestamp_sample,
+            l.vx,
+            l.vy,
+            l.vz,
+            l.z_deriv,
+            l.evh,
+            l.dist_bottom,
+            0,
+            l.z_valid,
+            l.v_xy_valid,
+            l.v_z_valid,
+            l.dist_bottom_valid,
+            l.dead_reckoning
         )
-        if e.run(s) {
-            let hte: HoverThrustEstimate? = if self.hte_new { self.hte } else { null }
-            let sp: TrajectorySetpoint? = if self.trajectory_new { self.trajectory } else { null }
-            self.hte_new = false
-            self.trajectory_new = false
-            self.pos.run(e.lpos, self.mode, self.land, hte, sp, self.constraints)
-            if self.pos.published { self.att_sp = self.pos.att_sp }
+        ld.vehicle_angular_velocity(self.sensors.gyro_fifo_ts, self.rate.rates())
+        let a = self.sensors.sensor_accel
+        let ab = self.ekf2.accel_bias
+        ld.vehicle_acceleration(self.sensors.imu_ts, [a[0] - ab[0], a[1] - ab[1], a[2] - ab[2]])
+        ld.vehicle_thrust_setpoint(self.thrust_sp)
+        ld.actuator_armed(self.armed())
+        ld.vehicle_control_mode(self.commander.control_mode.flag_control_climb_rate_enabled)
+        ld.trajectory_setpoint(self.trajectory.velocity)
+        ld.takeoff_status(self.pos.takeoff.state())
+        if self.hte.timestamp != 0 { ld.hover_thrust_estimate(self.hte.timestamp, self.hte.hover_thrust, self.hte.valid) }
+        if ld.update(self.now) {
+            let o = self.land
+            o.timestamp = self.now
+            o.freefall = ld.freefall
+            o.ground_contact = ld.ground_contact
+            o.maybe_landed = ld.maybe_landed
+            o.landed = ld.landed
+            o.in_ground_effect = ld.in_ground_effect
+            o.in_descend = ld.in_descend
+            o.has_low_throttle = ld.has_low_throttle
+            o.vertical_movement = ld.vertical_movement
+            o.horizontal_movement = ld.horizontal_movement
+            o.rotational_movement = ld.rotational_movement
+            o.close_to_ground_or_skipped_check = ld.close_to_ground_or_skipped_check
+            o.at_rest = ld.at_rest
         }
-        self.att.run(e.att, self.mode, self.att_sp)
+        let h = self.hte_module
+        h.vehicle_local_position(t, l.vx, l.vy, l.vz, l.az, l.dist_bottom)
+        h.vehicle_land_detected(self.land.landed)
+        h.vehicle_status(self.commander.status.arming_state)
+        h.vehicle_thrust_setpoint(self.sensors.gyro_fifo_ts, self.thrust_sp)
+        h.control_allocator_status([0.0, 0.0, 0.0])
+        h.vehicle_attitude(self.ekf2.att.timestamp, self.ekf2.att.q)
+        let _u = h.update(self.now)
+        if h.published {
+            let o = self.hte
+            o.timestamp = h.timestamp
+            o.timestamp_sample = h.timestamp_sample
+            o.hover_thrust = h.hover_thrust
+            o.hover_thrust_var = h.hover_thrust_var
+            o.accel_innov = h.accel_innov
+            o.accel_innov_var = h.accel_innov_var
+            o.accel_innov_test_ratio = h.accel_innov_test_ratio
+            o.accel_noise_var = h.accel_noise_var
+            o.valid = h.valid
+            self.hte_new = true
+        }
     }
 
-    #: Set a new hover thrust estimate (from the estimator module).
-    pub fn publish_hte(self, h: HoverThrustEstimate) -> void {
-        self.hte = h
-        self.hte_new = true
+    fn _navigator(self) -> void {
+        let n = self.navigator
+        let cmds = self.nav_commands
+        self.nav_commands = []
+        n.run(
+            self.now,
+            self.commander.status,
+            self.ekf2.gpos,
+            self.ekf2.lpos,
+            self.commander.home,
+            self.land,
+            cmds
+        )
+        self.triplet = n.triplet
+        self.mission_result = n.mission_result
+        for c in n.take_commands() {
+            c.timestamp = self.now
+            self.commands.push(c)
+            self.command_log.push(c)
+        }
+        for m in n.take_messages() { self.messages.push(m) }
+    }
+
+    fn _flight_task(self) -> void {
+        let nav = self.commander.status.nav_state
+        if nav == NAV_OFFBOARD { return }
+        let tr: any = self.triplet
+        let lp: any = self.ekf2.lpos
+        let home: any = self.commander.home
+        let (sp, con) = self.flight_task.update(
+            self.now,
+            nav,
+            tr,
+            lp,
+            home,
+            self.pos.takeoff.state()
+        )
+        let out = TrajectorySetpoint()
+        out.timestamp = sp.timestamp
+        out.position = sp.position
+        out.velocity = sp.velocity
+        out.acceleration = sp.acceleration
+        out.jerk = sp.jerk
+        out.yaw = sp.yaw
+        out.yawspeed = sp.yawspeed
+        self.trajectory = out
+        self.trajectory_new = true
+        let c = VehicleConstraints()
+        c.timestamp = con.timestamp
+        c.speed_up = con.speed_up
+        c.speed_down = con.speed_down
+        c.want_takeoff = con.want_takeoff
+        self.constraints = c
+    }
+
+    fn _commander(self) -> void {
+        let ci = self.cinp
+        let e = self.ekf2
+        ci.lpos = e.lpos
+        ci.gpos = e.gpos
+        ci.att = e.att
+        ci.rates_time = self.sensors.gyro_fifo_ts
+        ci.land = self.land
+        ci.mission = self.mission_result
+        let s = self.sensors
+        if s.gps_ts > 0 {
+            ci.gnss_time = s.gps_ts
+            ci.gnss_lat = s.gps_lat
+            ci.gnss_lon = s.gps_lon
+            ci.gnss_alt = s.gps_alt
+            ci.gnss_eph = s.gps_eph
+            ci.gnss_epv = s.gps_epv
+            ci.gnss_sacc = s.gps_sacc
+            ci.gnss_fix = s.gps_fix
+        }
+        ci.ekf_tilt_align = e.cs(0)
+        ci.ekf_yaw_align = e.cs(1)
+        ci.gcs_heartbeat_time = self.gcs_heartbeat_time
+        ci.offboard_time = self.offboard_time
+        ci.offboard = self.offboard_flags
+        ci.geofence_breached = self.navigator.geofence_breached()
+        ci.mission_failure = self.mission_result.failure
+        let cmds = self.commands
+        self.commands = []
+        self.status_published = self.commander.run(self.now, ci, cmds)
+        for a in self.commander.take_acks() { self.acks.push(a) }
+        for m in self.commander.take_messages() { self.messages.push(m) }
+        self.sensors.set_vehicle_state(self.armed(), not self.land.landed, self.land.at_rest)
+    }
+
+    #: Everything downstream of the gyro for this sensor frame at `now`.
+    pub fn estimate_and_control(self, now: int) -> void {
+        self.now = now
+        self.lpos_updated = false
+        let s = self.sensors
+        if s.imu_new {
+            let e = self.ekf2
+            e.system_flags(
+                s.imu_ts,
+                self.armed(),
+                not self.land.landed,
+                self.land.at_rest,
+                self.land.in_ground_effect
+            )
+            if e.run(s) {
+                self.lpos_updated = true
+                self._land_and_hte()
+                if now - self.last_nav >= 50000 {
+                    self.last_nav = now
+                    self._navigator()
+                }
+                if now - self.last_fmm >= 20000 {
+                    self.last_fmm = now
+                    self._flight_task()
+                }
+                let hte: HoverThrustEstimate? = if self.hte_new { self.hte } else { null }
+                let sp: TrajectorySetpoint? = if self.trajectory_new { self.trajectory } else { null }
+                self.hte_new = false
+                self.trajectory_new = false
+                self.pos.run(e.lpos, self.commander.control_mode, self.land, hte, sp, self.constraints)
+                if self.pos.published { self.att_sp = self.pos.att_sp }
+            }
+            self.att.run(e.att, self.commander.control_mode, self.att_sp)
+        }
+        if now >= self.next_commander {
+            self.next_commander = now + 10000
+            self._commander()
+        }
+    }
+
+    #: Messages (severity, text) queued for MAVLink since the last call, cleared.
+    pub fn take_messages(self) -> list[tuple[int, str]] {
+        let m = self.messages
+        self.messages = []
+        return m
+    }
+
+    #: Command acknowledgements queued since the last call, cleared.
+    pub fn take_acks(self) -> list[CommandAck] {
+        let a = self.acks
+        self.acks = []
+        return a
     }
 }
