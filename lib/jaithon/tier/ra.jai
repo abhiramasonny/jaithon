@@ -1,7 +1,7 @@
 #: Linear-scan register allocation for the typed tier: block liveness, live intervals with
 #: holes, hints that coalesce block-parameter moves, splitting at calls and spilling.
 from .ir import Func, Val, Block, T_VOID, T_I64, T_F64, T_BOOL, T_PTR, T_V2, T_F32, T_V4
-from .ir import O_ARG, O_PARAM, O_CI, O_CF, O_CALL, O_NOP, O_CCALL, O_ADDO, O_SUBO, O_NEGO, O_GEMM, is_trap
+from .ir import O_ARG, O_PARAM, O_CI, O_CF, O_CALL, O_NOP, O_CCALL, O_ADDO, O_SUBO, O_NEGO, O_INDEX, O_GEMM, is_trap
 
 #: Registers are numbered 0-31 for x0-x30 and 32-63 for v0-v31; spill slots from 1000.
 pub const FPR: int = 32
@@ -55,6 +55,7 @@ class _Interval {
     pub var hint: int
     pub var hint_from: int
     pub var reg: int
+    pub var weight: float
 
     pub fn init(self, v: int, fpr: bool, wide: bool) {
         self.v = v
@@ -66,6 +67,7 @@ class _Interval {
         self.hint = -1
         self.hint_from = -1
         self.reg = -1
+        self.weight = 0.0
     }
 
     pub fn start(self) -> int { return self.ranges[0] }
@@ -266,6 +268,7 @@ pub fn allocate(f: Func, order: list[int]) -> Alloc {
         let blk = f.blocks[b]
         let bs = bstart[b]
         let be = bend[b]
+        let freq = _freq(f, b)
         var live: set[int] = set()
         for (k, s) in blk.succ.enumerate() {
             let sb = f.blocks[s]
@@ -276,6 +279,7 @@ pub fn allocate(f: Func, order: list[int]) -> Alloc {
                 if _nl(f, a) {
                     live.add(a)
                     iv(a).uses.push(be)
+                    iv(a).weight += freq
                     let prm = sb.params[j]
                     if iv(a).hint_from < 0 { iv(a).hint_from = prm }
                 }
@@ -285,11 +289,13 @@ pub fn allocate(f: Func, order: list[int]) -> Alloc {
             if _nl(f, r) {
                 live.add(r)
                 iv(r).uses.push(be)
+                iv(r).weight += freq
             }
         }
         if blk.cond >= 0 and _nl(f, blk.cond) {
             live.add(blk.cond)
             iv(blk.cond).uses.push(be)
+            iv(blk.cond).weight += freq
         }
         for x in live { iv(x).add(bs, be + 1) }
         var k = blk.insts.len() - 1
@@ -299,7 +305,8 @@ pub fn allocate(f: Func, order: list[int]) -> Alloc {
             let ip = al.pos[i]
             if _nl(f, i) {
                 let me = iv(i)
-                me.define(bs, if (is_trap(v.op) and not _reuses_operand(v)) or v.op == O_ARG { ip } else { ip + 1 })
+                me.define(bs, if v.op == O_ARG { bs } elif is_trap(v.op) and not _reuses_operand(v) { ip } else { ip + 1 })
+                me.weight += freq
                 if i in live { live.remove(i) }
                 if v.op == O_ARG and v.imm < 8 { me.hint = v.imm }
                 if v.op == O_ARG and v.imm >= 1000 and v.imm < 1008 { me.hint = FPR + v.imm - 1000 }
@@ -313,6 +320,7 @@ pub fn allocate(f: Func, order: list[int]) -> Alloc {
                 let it = iv(a)
                 it.add(bs, ip + 1)
                 it.uses.push(ip)
+                it.weight += freq
                 live.add(a)
             }
             if v.args.len() > 0 and _nl(f, i) {
@@ -352,8 +360,20 @@ pub fn allocate(f: Func, order: list[int]) -> Alloc {
     return al
 }
 
+fn _freq(f: Func, b: int) -> float {
+    var li = if b < f.loop_of.len() { f.loop_of[b] } else { -1 }
+    var w = 1.0
+    while li >= 0 {
+        w *= 8.0
+        li = f.loops[li].parent
+    }
+    return w
+}
+
+fn _density(it: _Interval) -> float { return it.weight / float(it.end() - it.start() + 8) }
+
 fn _reuses_operand(v: Val) -> bool {
-    if v.op != O_ADDO and v.op != O_SUBO and v.op != O_NEGO { return false }
+    if v.op != O_ADDO and v.op != O_SUBO and v.op != O_NEGO and v.op != O_INDEX { return false }
     for a in v.args {
         if a in v.flush { return false }
     }
@@ -449,32 +469,30 @@ fn _scan(f: Func, al: Alloc, ivs: list[_Interval]) -> void {
             active.push(cur)
             continue
         }
-        var victim: _Interval? = null
-        var far = cur.next_use(pos)
+        var cands: list[_Interval] = []
         for it in active {
             if it.reg >= SLOT or it.reg < 0 or it.reg not in free_until { continue }
             if f.vals[it.v].op == O_ARG and it.start() == 0 and pos == 0 { continue }
-            let nu = it.next_use(pos)
-            if nu > far {
-                far = nu
-                victim = it
-            }
+            if _density(it) >= _density(cur) { continue }
+            cands.push(it)
         }
-        if victim is not null {
-            let vi = victim ?? (throw ValueError("tier: victim"))
+        cands.sort(|it| _density(it))
+        var took = false
+        for vi in cands {
             var clash = false
             for it in inactive {
                 if it.reg == vi.reg and it.intersect(cur, pos) >= 0 { clash = true }
             }
-            if not clash {
-                cur.reg = vi.reg
-                al.loc[cur.v] = vi.reg
-                _spill(al, vi)
-                active.remove_at(active.index(vi))
-                active.push(cur)
-                continue
-            }
+            if clash { continue }
+            cur.reg = vi.reg
+            al.loc[cur.v] = vi.reg
+            _spill(al, vi)
+            active.remove_at(active.index(vi))
+            active.push(cur)
+            took = true
+            break
         }
+        if took { continue }
         _spill(al, cur)
     }
     var saved: list[int] = []

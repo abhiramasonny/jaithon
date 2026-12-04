@@ -234,6 +234,9 @@ pub class Runtime {
     pub var structure: int
     #: Messages queued in this isolate's subscriptions (executors skip the scan at zero).
     pub var backlog: int
+    #: Subscriptions that have messages queued, each listed once (`Subscription.listed`), so an
+    #: executor pass visits only those.
+    pub var ready: list[any]
     #: QoS event callbacks queued on this isolate's endpoints.
     pub var event_backlog: int
     var shut: bool
@@ -264,6 +267,7 @@ pub class Runtime {
         self.arrivals = 0
         self.structure = 0
         self.backlog = 0
+        self.ready = []
         self.event_backlog = 0
         self.shut = false
         self.refreshing = false

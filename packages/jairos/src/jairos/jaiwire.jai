@@ -12,6 +12,8 @@ pub const HEADER_FMT: str = "HBBI"
 pub const HEADER_BYTES: int = 8
 #: A whole sample: kind, subscription, publisher, stream sequence, publish sequence, source stamp, payload.
 pub const DATA_FMT: str = "BIIIIq*B"
+#: A datagram that carries exactly one DATA frame.
+pub const HEADER_DATA_FMT: str = "HBBIBIIIIq*B"
 #: Size of a DATA frame without its payload.
 pub const DATA_BYTES: int = 29
 #: One fragment: the DATA fields plus total length, index and count.
@@ -207,8 +209,8 @@ pub class Batch {
     pub fn init(self, domain_id: int, key: int, mtu: int) {
         self.mtu = mtu
         self.head = [MAGIC, VERSION, domain_id, key]
-        self.fmts = []
-        self.values = []
+        self.fmts = [HEADER_FMT]
+        self.values = [MAGIC, VERSION, domain_id, key]
         self.size = 0
         self.ready = []
     }
@@ -221,18 +223,32 @@ pub class Batch {
         self.size += f.size
     }
 
+    #: Add a whole-sample frame (what `data_frame` builds) without building it first.
+    pub fn add_data(self, sub: int, pub_id: int, seq: int, pseq: int, ts: int, payload: bytes, flags: int) -> void {
+        let n = DATA_BYTES + payload.len()
+        if self.size > 0 and self.size + n > self.mtu - HEADER_BYTES { self.close() }
+        self.fmts.push(DATA_FMT)
+        let v = self.values
+        v.push(K_DATA | flags)
+        v.push(sub)
+        v.push(pub_id)
+        v.push(seq)
+        v.push(pseq & 0xFFFFFFFF)
+        v.push(ts)
+        v.push(payload)
+        self.size += n
+    }
+
     #: Whether frames are waiting.
     pub fn pending(self) -> bool { return self.size > 0 or self.ready.len() > 0 }
 
     #: Close the current datagram.
     pub fn close(self) -> void {
         if self.size == 0 { return }
-        var values: list[any] = []
-        for v in self.head { values.push(v) }
-        for v in self.values { values.push(v) }
-        self.ready.push(__prim__.bytes_pack(0, HEADER_FMT + "".join(self.fmts), values))
-        self.fmts = []
-        self.values = []
+        let fmt = if self.fmts.len() == 2 and self.fmts[1] == DATA_FMT { HEADER_DATA_FMT } else { "".join(self.fmts) }
+        self.ready.push(__prim__.bytes_pack(0, fmt, self.values))
+        self.fmts = [HEADER_FMT]
+        self.values = [self.head[0], self.head[1], self.head[2], self.head[3]]
         self.size = 0
     }
 
@@ -287,6 +303,19 @@ pub fn parse_header(data: bytes) -> (int, int)? {
     let h = __prim__.bytes_unpack(HEADER_FMT, data, 0, 0)
     if h[0] != MAGIC or h[1] != VERSION { return null }
     return (h[2], h[3])
+}
+
+#: The fields of a datagram holding exactly one DATA frame, as `bytes_unpack` returns them
+#: (magic, version, domain, key, kind, sub, pub, seq, pseq, ts, payload, end), or null.
+pub fn parse_single_data(data: bytes) -> list[any]? {
+    if data.len() < HEADER_BYTES + DATA_BYTES or data.at(HEADER_BYTES) & 0x7F != K_DATA { return null }
+    try {
+        let v = __prim__.bytes_unpack(HEADER_DATA_FMT, data, 0, 0)
+        if v[11] != data.len() or v[0] != MAGIC or v[1] != VERSION { return null }
+        return v
+    } catch _e: ValueError {
+        return null
+    }
 }
 
 #: Every frame of datagram `data` (after its header). Stops at the first malformed frame.
