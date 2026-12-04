@@ -296,7 +296,10 @@ fn _late_mismatch(node: any, warned: dict[int, bool], topic: str, pub_rec: any, 
 }
 
 fn _id_record(g: dict[str, any], rec: dict[str, any]) -> any {
-    if rec.get("net") != null { return (g.get("net_ids") ?? {}).get(f"{rec["host"]}/{rec["pid"]}") }
+    if rec.get("net") != null {
+        if rec.get("signed") != true { return null }
+        return (g.get("net_ids") ?? {}).get(f"{rec["host"]}/{rec["pid"]}")
+    }
     return (g.get("ids") ?? {}).get(rec["pid"])
 }
 

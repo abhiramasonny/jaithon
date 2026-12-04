@@ -1,5 +1,6 @@
 #: Security for network streams: the ciphers a process offers, the key two processes share for
 #: one stream, the label samples are sealed under, and the MAC on control frames.
+from std.json import parse, stringify
 from .security.crypto import derive, x25519, same
 from .security.guard import link_cipher, ALG_GCM, ALG_CHACHA
 
@@ -37,6 +38,19 @@ pub fn net_key(sec: any, peer_x: bytes, pub_gid: list[int], sub_gid: list[int], 
 #: The label sample `seq` of a stream is sealed under (with its publication sequence and stamp),
 #: so the stream sequence is authenticated too.
 pub fn net_label(seq: int) -> str { return f"jairos net {seq}" }
+
+let _UNSIGNED: list[str] = ["rsig", "a0", "host", "hpid", "gk", "gh"]
+
+#: What a secured process signs for discovery record `rec` of process `pid` on `host`: its fields
+#: (without the signature, the changing assertion stamp and what importers add), in the JSON form
+#: they keep after a round trip.
+pub fn record_statement(domain_id: int, pid: int, host: int, rec: dict[str, any]) -> str {
+    let core: dict[str, any] = {}
+    for (k, v) in rec.items() {
+        if not _UNSIGNED.contains(k) { core[k] = v }
+    }
+    return f"jairos rec|{domain_id}|{pid}|{host}|{stringify(parse(stringify(core)))}"
+}
 
 #: HMAC-SHA512 inner and outer keys for the control frames (heartbeats, acknacks) of a stream with
 #: data key `secret`.

@@ -332,7 +332,7 @@ pub class NetDaemon {
         if self.gossip == null {
             if now >= self.next_elect {
                 self.next_elect = now + ELECT_NS
-                let gs = Gossip.try_start(self.reg, self.cfg, self.shared.domain_id, self.poller)
+                let gs = Gossip.try_start(self.reg, self.cfg, self.shared.domain_id, self.poller, self.ctx.security)
                 if gs != null { gs.adopt(now) }
                 self.gossip = gs
             }
@@ -417,6 +417,10 @@ pub class Gossip {
     var next_scout: int
     var scouts: int
     pub var next_due: int
+    #: This process's security when it has some: then every datagram is signed and hosts that
+    #: proved their speaker's identity (in `signers`) are believed only when signed.
+    pub var sec: any
+    var signers: dict[int, dict[str, any]]
 
     pub fn init(self, reg: any, cfg: NetConfig, domain_id: int, sock: UdpSocket, msock: UdpSocket?) {
         self.reg = reg
@@ -438,10 +442,12 @@ pub class Gossip {
         self.next_scout = 0
         self.scouts = 0
         self.next_due = 0
+        self.sec = null
+        self.signers = {}
     }
 
     #: Take the discovery port if it is free; null when another process on this host has it.
-    pub static fn try_start(reg: any, cfg: NetConfig, domain_id: int, poller: Poller) -> Gossip? {
+    pub static fn try_start(reg: any, cfg: NetConfig, domain_id: int, poller: Poller, sec: any = null) -> Gossip? {
         let s = UdpSocket(is_ipv6(cfg.address))
         try {
             s.bind(cfg.address, cfg.port)
@@ -469,7 +475,9 @@ pub class Gossip {
         }
         poller.register(s, READABLE)
         if m != null { poller.register(m, READABLE) }
-        return Gossip(reg, cfg, domain_id, s, m)
+        let g = Gossip(reg, cfg, domain_id, s, m)
+        g.sec = sec
+        return g
     }
 
     fn add_peer(self, ip: str, port: int) -> bool {
@@ -483,7 +491,9 @@ pub class Gossip {
     fn send(self, msg: dict[str, any], ip: str, port: int) -> void {
         msg["d"] = self.domain_id
         msg["h"] = self.host
-        let _n = __prim__.net_send_to(self.sock.fd, bytes(stringify(msg)), ip, port)
+        var text = stringify(msg)
+        if self.sec != null { text = text + "\n" + self.sec.sign_text(text) }
+        let _n = __prim__.net_send_to(self.sock.fd, bytes(text), ip, port)
     }
 
     fn hello(self) -> dict[str, any] {
@@ -497,7 +507,9 @@ pub class Gossip {
             }
             self.shared_from = (self.shared_from + 16) % n
         }
-        return {"t": "hb", "e": self.epoch, "v": self.hv, "a": [self.cfg.address, self.cfg.port], "p": known}
+        var hb: dict[str, any] = {"t": "hb", "e": self.epoch, "v": self.hv, "a": [self.cfg.address, self.cfg.port], "p": known}
+        if self.sec != null { hb["who"] = self.sec.signer() }
+        return hb
     }
 
     #: Periodic work at `now`: registry changes, heartbeats, scouting, leases.
@@ -523,6 +535,7 @@ pub class Gossip {
             if r.last_seen > 0 and now - r.last_seen > lease {
                 self.forget(r)
                 self.remotes.remove(h)
+                self.signers.remove(h)
                 dropped = true
             }
         }
@@ -584,15 +597,38 @@ pub class Gossip {
             if isinstance(got, int) { break }
             n += 1
             var msg: any = null
+            var text = ""
+            var sig: str? = null
             try {
-                msg = parse(got[0].decode())
+                text = got[0].decode()
+                let cut = text.rfind("\n")
+                if cut > 0 {
+                    sig = text.slice(cut + 1, text.len())
+                    text = text.slice(0, cut)
+                }
+                msg = parse(text)
             } catch _e: Error {
                 continue
             }
             if not (msg is dict) or msg.get("d") != self.domain_id or msg.get("h") == self.host { continue }
+            if not self.believed(msg, text, sig) { continue }
             self.handle(msg, now)
         }
         return n
+    }
+
+    fn believed(self, msg: dict[str, any], text: str, sig: str?) -> bool {
+        let sec = self.sec
+        if sec == null { return true }
+        let h = msg["h"]
+        let known = self.signers.get(h)
+        if sig == null { return known == null }
+        let who = msg.get("who")
+        if who is dict and sec.signed_by(who, text, sig, false) {
+            if known == null or known.get("csig") != who.get("csig") { self.signers[h] = who }
+            return true
+        }
+        return known != null and sec.signed_by(known, text, sig, false)
     }
 
     fn remote(self, h: int, addr: list[any]) -> _Remote {
@@ -704,7 +740,7 @@ pub class Gossip {
         var lo = if full { 0 } else { since }
         var chunk: list[list[any]] = []
         var size = 0
-        let limit = self.cfg.mtu - 120
+        let limit = self.cfg.mtu - (if self.sec != null { 260 } else { 120 })
         var i = 0
         loop {
             let at_end = i >= items.len()

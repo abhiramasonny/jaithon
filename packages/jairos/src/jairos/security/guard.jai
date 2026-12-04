@@ -94,6 +94,7 @@ pub class Security {
     var record_key: str
     var record: dict[str, any]
     var nets: dict[str, bool]
+    var certs: dict[str, any]
 
     pub fn init(self, identity: Identity, keystore: str, strategy: Strategy) {
         self.identity = identity
@@ -107,6 +108,7 @@ pub class Security {
         self.record_key = ""
         self.record = {}
         self.nets = {}
+        self.certs = {}
     }
 
     #: The security of a context from the environment, like rcl: `ROS_SECURITY_ENABLE=true` turns
@@ -186,6 +188,52 @@ pub class Security {
             "sig": ed25519_sign(self.identity.seed, statement).hex(),
         }
         return self.record
+    }
+
+    #: This process's Ed25519 signature of `text`, in hex.
+    pub fn sign_text(self, text: str) -> str { return ed25519_sign(self.identity.seed, text).hex() }
+
+    #: The fields that let others check this process's signatures (`signed_by`): enclave and
+    #: CA-signed certificate.
+    pub fn signer(self) -> dict[str, any] {
+        return {"enclave": self.identity.enclave, "cert": self.identity.cert, "csig": self.identity.cert_sig.hex()}
+    }
+
+    fn cert_public(self, rec: dict[str, any]) -> bytes? {
+        let key = f"{rec.get("csig")}|{rec.get("enclave")}"
+        if self.certs.has(key) { return self.certs[key] }
+        var found: bytes? = null
+        try {
+            let doc = verify_cert(self.identity.ca, rec["cert"], unhex(rec["csig"]), __prim__.time_wall() // 1_000_000_000)
+            if doc["enclave"] == rec["enclave"] { found = unhex(doc["public"]) }
+        } catch e: Error {
+            found = null
+        }
+        self.certs[key] = found
+        return found
+    }
+
+    #: Whether `sig` (hex) is the signature of `text` by the identity in record `rec` (an identity
+    #: record or `signer()`), whose certificate must verify against this keystore's CA. Results are
+    #: cached when `remember` (texts that recur, such as discovery records).
+    pub fn signed_by(self, rec: dict[str, any], text: str, sig: any, remember: bool = true) -> bool {
+        if sig == null { return false }
+        let key = f"{rec.get("csig")}|{sig}|{text}"
+        if remember {
+            let known = self.nets.get(key)
+            if known != null { return known }
+        }
+        let public = self.cert_public(rec)
+        var ok = false
+        if public != null {
+            try {
+                ok = ed25519_verify(public, text, unhex(sig))
+            } catch e: Error {
+                ok = false
+            }
+        }
+        if remember { self.nets[key] = ok }
+        return ok
     }
 
     #: The signature that binds this process's network address (host id, ip, port, key) and the

@@ -358,7 +358,7 @@ pub class NetReceiver {
         let sec = self.rt.ctx.security
         if sec == null { return true }
         let id_rec = (g.get("net_ids") ?? {}).get(f"{p["host"]}/{p["pid"]}")
-        let who = sec.peer_from(self.rt.domain.domain_id, p["pid"], id_rec)
+        let who = if p.get("signed") == true { sec.peer_from(self.rt.domain.domain_id, p["pid"], id_rec) } else { null }
         if not sec.admit(who, p, true) { return false }
         let mode = sec.net_protection(p["topic"])
         rx.mode = PROTECT_NONE

@@ -19,7 +19,7 @@ from std.time import monotonic_ns
 from std.net import UdpSocket
 from std.shm import SharedMemory
 from jairos.host import registry_name
-from jairos.netsec import net_cipher
+from jairos.netsec import net_cipher, record_statement
 from std.test import assert_eq, assert_true, assert_false, assert_throws
 
 let DOMAIN: int = claim_test_domain()
@@ -504,6 +504,38 @@ fn test_encrypted_network_link_between_enclaves() -> void {
     net_done(ctx, peer_env)
 }
 
+fn test_forged_gossip_from_a_secured_host_is_ignored() -> void {
+    let t = topic()
+    let (ctx, node, ex, peer_env) = net_listener()
+    let talker = start("talker", t, with_env(env("/demo/talker"), peer_env))
+    talker.wait_ready()
+    var got = 0
+    node.subscribe(String, t, fn(m: any) -> void { got += 1 }, qos: QoS(depth: 100))
+    assert_true(spin_for(ex, 20000, || got >= 5), f"got {got}")
+    var host = 0
+    var their_pid = 0
+    for e in ctx.domain.snapshot()["endpoints"].values() {
+        if e["topic"] == t and e["kind"] == "pub" {
+            host = e["host"]
+            their_pid = e["pid"]
+        }
+    }
+    let port = peer_env["JAIROS_PEERS"].split(":")[1].to_int() ?? 0
+    let s = UdpSocket()
+    s.bind("127.0.0.1", 0)
+    let bye = f"{{\"t\":\"bye\",\"pid\":{their_pid},\"d\":{DOMAIN},\"h\":{host}}}"
+    s.send_to(bytes(bye), "127.0.0.1", port)
+    s.send_to(bytes(bye + "\n" + "00" * 64), "127.0.0.1", port)
+    s.close()
+    let before = got
+    spin_for(ex, 1500, || false)
+    assert_eq(node.count_publishers(t), 1, "a forged bye removed the publisher")
+    assert_true(got > before + 5, f"delivery stopped after a forged bye: {before} then {got}")
+    quit(node, ex, t)
+    talker.stop()
+    net_done(ctx, peer_env)
+}
+
 fn test_network_streams_fall_back_to_chacha20_poly1305_when_one_end_has_no_aes() -> void {
     let t = topic()
     let (ctx, node, ex, peer_env) = net_listener()
@@ -600,6 +632,14 @@ fn test_identity_records_are_bound_to_their_network_address() -> void {
     assert_eq(net_cipher("aes-256-gcm,chacha20-poly1305", offer), "aes-256-gcm")
     assert_eq(net_cipher("chacha20-poly1305", "aes-256-gcm"), "")
     assert_eq(net_cipher("chacha20-poly1305", null), "")
+    var pub_rec: dict[str, any] = {"k": "pub", "id": 3, "topic": "/chatter", "type": "std_msgs/msg/String", "a0": 5}
+    let sig_rec = sec.sign_text(record_statement(DOMAIN, 4242, 9, pub_rec))
+    pub_rec["a0"] = 6
+    pub_rec["host"] = 9
+    assert_true(sec.signed_by(rec, record_statement(DOMAIN, 4242, 9, pub_rec), sig_rec), "imported fields and the assertion stamp are not signed")
+    pub_rec["topic"] = "/other"
+    assert_false(sec.signed_by(rec, record_statement(DOMAIN, 4242, 9, pub_rec), sig_rec), "changed topic")
+    assert_false(sec.signed_by(sec.signer(), "text", null), "no signature")
     ctx.shutdown()
 }
 
