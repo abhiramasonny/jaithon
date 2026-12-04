@@ -250,6 +250,10 @@ pub class Node {
         if enable_logger_service { self.own(LoggerService(self)) }
     }
 
+    #: A node that runs its own loop (the controller manager's real-time loop) spins `executor` from it
+    #: and returns true; `ros.App` isolates call this before falling back to `executor.spin()`.
+    pub fn spin_driver(self, executor: any) -> bool { return false }
+
     #: The node name (after remapping).
     pub fn get_name(self) -> str { return self.name }
 
