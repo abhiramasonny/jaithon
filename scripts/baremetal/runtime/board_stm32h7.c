@@ -28,7 +28,7 @@ void bm_uart_putc(char c)
     USART3_TDR = (uint8_t)c;
 }
 
-uint32_t bm_core_hz(void)
+uint32_t bm_board_hz(void)
 {
     return 64000000u;
 }

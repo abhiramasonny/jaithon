@@ -77,6 +77,7 @@ let _INTRINSIC_DECL: dict[str, str] = {
     "__bm_putint": "fn __bm_putint(x: int) -> void { return }",
     "__bm_putf": "fn __bm_putf(x: float, digits: int) -> void { return }",
     "__bm_putnl": "fn __bm_putnl() -> void { return }",
+    "__bm_attach": "fn __bm_attach(irq: int, handler: int) -> void { return }",
 }
 let _INTRINSIC_C: dict[str, str] = {
     "wait_tick": "bm_wait_tick(); return 0;",
@@ -87,19 +88,42 @@ let _INTRINSIC_C: dict[str, str] = {
     "__bm_putint": "bm_putint(xs[0]); return 0;",
     "__bm_putf": "bm_putf(ds[0], xs[0]); return 0;",
     "__bm_putnl": "bm_putnl(); return 0;",
+    "__bm_attach": "bm_irq_handlers[xs[0]] = bm_isr_table[xs[1]]; return 0;",
 }
-let _LIST_TYPES: dict[str, str] = {"f": "list[float]", "i": "list[int]", "b": "list[bool]"}
-let _LIST_C: dict[str, str] = {"f": "double", "i": "int64_t", "b": "uint8_t"}
+#: C bodies of the `@intrinsic` functions any firmware module may declare (jaistm32.hw declares
+#: them with host stand-ins): volatile register access, barriers, interrupt masking, shared slots.
+let _HW_C: dict[str, str] = {
+    "reg_read": "out[0] = (int64_t)*(volatile uint32_t *)(uintptr_t)xs[0]; return 0;",
+    "reg_write": "*(volatile uint32_t *)(uintptr_t)xs[0] = (uint32_t)xs[1]; return 0;",
+    "reg_read16": "out[0] = (int64_t)*(volatile uint16_t *)(uintptr_t)xs[0]; return 0;",
+    "reg_write16": "*(volatile uint16_t *)(uintptr_t)xs[0] = (uint16_t)xs[1]; return 0;",
+    "reg_read8": "out[0] = (int64_t)*(volatile uint8_t *)(uintptr_t)xs[0]; return 0;",
+    "reg_write8": "*(volatile uint8_t *)(uintptr_t)xs[0] = (uint8_t)xs[1]; return 0;",
+    "dsb": "__asm volatile(\"dsb\" ::: \"memory\"); return 0;",
+    "isb": "__asm volatile(\"isb\" ::: \"memory\"); return 0;",
+    "wfi": "__asm volatile(\"wfi\" ::: \"memory\"); return 0;",
+    "irq_off": "uint32_t m; __asm volatile(\"mrs %0, primask\\n cpsid i\" : \"=r\"(m) :: \"memory\"); out[0] = m; return 0;",
+    "irq_restore": "if (xs[0] == 0) __asm volatile(\"cpsie i\" ::: \"memory\"); return 0;",
+    "shared_load": "if ((uint64_t)xs[2] >= (uint64_t)xs[1]) { out[0] = xs[2]; out[1] = xs[1]; return 2; } out[0] = ((volatile int64_t *)(intptr_t)xs[0])[xs[2]]; return 0;",
+    "shared_store": "if ((uint64_t)xs[2] >= (uint64_t)xs[1]) { out[0] = xs[2]; out[1] = xs[1]; return 2; } ((volatile int64_t *)(intptr_t)xs[0])[xs[2]] = xs[3]; __asm volatile(\"\" ::: \"memory\"); return 0;",
+    "core_hz": "out[0] = bm_core_hz(); return 0;",
+    "set_core_hz": "bm_set_core_hz((uint32_t)xs[0]); return 0;",
+}
+let _LIST_TYPES: dict[str, str] = {"f": "list[float]", "i": "list[int]", "b": "list[bool]", "s": "list[f32]"}
+let _LIST_C: dict[str, str] = {"f": "double", "i": "int64_t", "b": "uint8_t", "s": "float"}
 
 class _Static {
     pub var name: str
     pub var code: str
     pub var size: int
+    #: C initializer items for a list of constants, empty when main fills it.
+    pub var data: list[str]
 
     pub fn init(self, name: str, code: str, size: int) {
         self.name = name
         self.code = code
         self.size = size
+        self.data = []
     }
 }
 
@@ -112,6 +136,10 @@ class _Lowering {
     pub var strings: list[str]
     pub var used: set[str]
     pub var statics: list[_Static]
+    #: `attach_interrupt` handlers in order: name and the node that named it.
+    pub var handlers: list[str]
+    pub var handler_nodes: list[Node]
+    pub var attachable: set[str]
 
     pub fn init(self, path: str, text: str, unit: Unit) {
         self.path = path
@@ -122,9 +150,12 @@ class _Lowering {
         self.strings = []
         self.used = set()
         self.statics = []
+        self.handlers = []
+        self.handler_nodes = []
+        self.attachable = set()
     }
 
-    fn err(self, node: Node, what: str) -> void {
+    pub fn err(self, node: Node, what: str) -> void {
         let (line, col) = node.span.line_column(self.text)
         self.errors.push(f"{self.path}:{line}:{col}: error: {what}")
     }
@@ -201,7 +232,12 @@ class _Lowering {
             return true
         }
         let name = pat.text("name")
-        let code = kind_code(self.unit.ctx.type_of(pat))
+        var code = kind_code(self.unit.ctx.type_of(pat))
+        let declared = decl.type_field("declaredType")
+        if declared is not null {
+            let t = (declared ?? (throw ValueError("type"))).to_source().replace(" ", "")
+            if t == "list[f32]" or t == "list[float32]" { code = "s" }
+        }
         if code not in _LIST_TYPES {
             self.err(decl, f"`{name}` must be a list of float, int or bool")
             return true
@@ -236,6 +272,21 @@ class _Lowering {
         }
         var lines: list[str] = []
         let items = lit.child_list("items")
+        let st = _Static(name, code, size)
+        if fill is null and items.len() > 0 {
+            var data: list[str] = []
+            for item in items {
+                let c = self.c_const(item, code)
+                if c == "" { break }
+                data.push(c)
+            }
+            if data.len() == items.len() {
+                st.data = data
+                self.statics.push(st)
+                self.repls.push((decl.span.start, decl.span.end, self.blank(decl.span.start, decl.span.end)))
+                return true
+            }
+        }
         if fill is null {
             for (k, item) in items.enumerate() {
                 if not self.is_zero(item) {
@@ -252,7 +303,7 @@ class _Lowering {
                 )
             }
         }
-        self.statics.push(_Static(name, code, size))
+        self.statics.push(st)
         self.repls.push(
             (
                 decl.span.start,
@@ -261,6 +312,61 @@ class _Lowering {
             )
         )
         return true
+    }
+
+    #: The C text of a constant list item for storage `code`, or "" when it is not a constant.
+    fn c_const(self, item: Node, code: str) -> str {
+        var node = item
+        var neg = false
+        if node.kind == NodeKind.Unary and node.op() == OpKind.Neg {
+            neg = true
+            node = node.require("operand")
+        }
+        let sign = if neg { "-" } else { "" }
+        if node.kind == NodeKind.IntLit and code == "i" { return f"{sign}{node.number('intLit')}LL" }
+        if node.kind == NodeKind.BoolLit and code == "b" and not neg { return if node.flag("boolLit") { "1" } else { "0" } }
+        if code == "f" or code == "s" {
+            if node.kind == NodeKind.FloatLit {
+                let t = self.text[node.span.start:node.span.end]
+                for ch in t {
+                    if not (ch >= "0" and ch <= "9" or ch == "." or ch == "e" or ch == "E" or ch == "-" or ch == "+") { return "" }
+                }
+                return sign + t
+            }
+            if node.kind == NodeKind.Ident and node.text("name") == "NAN" and not neg { return "NAN" }
+            if node.kind == NodeKind.Ident and node.text("name") == "INF" { return sign + "INFINITY" }
+        }
+        return ""
+    }
+
+    fn attach(self, call: Node, stmt: Node) -> void {
+        let args = call.records("args")
+        if args.len() != 2 {
+            self.err(call, "attach_interrupt takes an IRQ number and a handler function")
+            return
+        }
+        let irq = arg_value(args[0]) ?? call
+        let h = arg_value(args[1]) ?? call
+        let n = self.const_int(irq)
+        if n is null or (n ?? 0) < 0 or (n ?? 0) >= 240 {
+            self.err(irq, "the IRQ number must be a constant from 0 to 239")
+            return
+        }
+        if h.kind != NodeKind.Ident or h.text("name") not in self.unit.fns {
+            self.err(h, "the handler must name a function of this file")
+            return
+        }
+        let name = h.text("name")
+        var k = self.handlers.len()
+        for (j, other) in self.handlers.enumerate() {
+            if other == name { k = j }
+        }
+        if k == self.handlers.len() {
+            self.handlers.push(name)
+            self.handler_nodes.push(h)
+        }
+        self.used.add("__bm_attach")
+        self.repls.push((stmt.span.start, stmt.span.end, f"__bm_attach({n ?? 0}, {k})"))
     }
 
     fn print_stmt(self, call: Node, stmt: Node) -> void {
@@ -374,6 +480,14 @@ class _Lowering {
                 self.print_stmt(e, n)
                 return
             }
+            if e.kind == NodeKind.Call and self.is_attach(e) {
+                if fname != "main" {
+                    self.err(e, "attach_interrupt is only allowed in main")
+                } else {
+                    self.attach(e, n)
+                }
+                return
+            }
         }
         if kind == NodeKind.Call {
             let callee = n.require("callee")
@@ -403,12 +517,33 @@ class _Lowering {
             "print" not in self.unit.fns
     }
 
+    fn is_attach(self, call: Node) -> bool {
+        let callee = call.require("callee")
+        return callee.kind == NodeKind.Ident and callee.text("name") == "attach_interrupt" and
+            "attach_interrupt" in self.attachable
+    }
+
     fn calls_of(self, n: Node, out: set[str]) -> void {
         if n.kind == NodeKind.Call {
             let callee = n.require("callee")
             if callee.kind == NodeKind.Ident { out.add(callee.text("name")) }
         }
+        if n.kind == NodeKind.Ident and n.text("name") in self.unit.fns { out.add(n.text("name")) }
         for c in n.children() { self.calls_of(c, out) }
+    }
+
+    fn user_module(self, stmt: Node) -> bool {
+        if stmt.kind == NodeKind.Import {
+            if not stmt.has("alias") { return false }
+            let alias: str? = stmt.get("alias")
+            return alias is not null and (alias ?? "") in self.unit.user_mods
+        }
+        for item in stmt.records("items") {
+            let name: str = item["name"]
+            let alias: str? = item.get("alias", null)
+            if (alias ?? name) not in self.unit.imported { return false }
+        }
+        return true
     }
 
     fn imports(self, program: Node) -> void {
@@ -421,11 +556,18 @@ class _Lowering {
                     stmt,
                     f"`{source}` (isolates, threads and GPU) is not available on bare metal"
                 )
-            } elif source not in _ALLOWED_MODULES {
+            } elif source not in _ALLOWED_MODULES and (source.starts_with("std.") or source.starts_with("jaithon.")) {
                 self.err(
                     stmt,
-                    f"module `{source}` is not available on bare metal; only {', '.join(_ALLOWED_MODULES)} are"
+                    f"module `{source}` is not available on bare metal; only {', '.join(_ALLOWED_MODULES)} and compiled user modules are"
                 )
+            } elif source not in _ALLOWED_MODULES {
+                if not self.user_module(stmt) {
+                    self.err(
+                        stmt,
+                        f"module `{source}` is not available on bare metal: it must be a user module with @compile functions"
+                    )
+                }
             } elif source == "std.baremetal" {
                 if kind != NodeKind.FromImport {
                     self.err(stmt, "use `from std.baremetal import ...`")
@@ -434,7 +576,9 @@ class _Lowering {
                 for item in stmt.records("items") {
                     let name: str = item["name"]
                     let alias: str? = item.get("alias", null)
-                    if alias is not null or name not in _INTRINSIC_DECL or name.starts_with("__") {
+                    if name == "attach_interrupt" and alias is null {
+                        self.attachable.add(name)
+                    } elif alias is not null or name not in _INTRINSIC_DECL or name.starts_with("__") {
                         self.err(stmt, f"`{name}` is not a std.baremetal function (or is aliased)")
                     } else {
                         self.used.add(name)
@@ -580,41 +724,160 @@ fn _c_string(s: str) -> str {
     return out + "\""
 }
 
+fn _has_decorator(decl: Node, name: str) -> bool {
+    let ds: list[str]? = if decl.has("decorators") { decl.get("decorators") } else { null }
+    for d in ds ?? [] {
+        if d == name { return true }
+    }
+    return false
+}
+
+#: Every user unit reachable from `unit` through imports, `unit` first.
+fn _units(unit: Unit) -> list[Unit] {
+    var out: list[Unit] = [unit]
+    var k = 0
+    while k < out.len() {
+        let u = out[k]
+        var next: list[Unit] = []
+        for name in u.imported.keys() {
+            let (m, _n) = u.imported[name]
+            let mu: Unit = m
+            next.push(mu)
+        }
+        for alias in u.user_mods.keys() {
+            let mu: Unit = u.user_mods[alias]
+            next.push(mu)
+        }
+        for mu in next {
+            var seen = false
+            for o in out {
+                if o is mu { seen = true }
+            }
+            if not seen and mu.lib == "" { out.push(mu) }
+        }
+        k += 1
+    }
+    return out
+}
+
+#: Mark the `@intrinsic` functions of every reachable unit non-inlinable; returns their names.
+fn _mark_intrinsics(unit: Unit) -> set[str] {
+    var names: set[str] = set()
+    for u in _units(unit) {
+        for name in u.fns.keys() {
+            let info = u.fns[name]
+            if not _has_decorator(info.decl, "intrinsic") { continue }
+            if name not in _HW_C { throw ValueError(f"`{name}` is marked @intrinsic but has no bare-metal body") }
+            info.recursive = true
+            names.add(name)
+        }
+    }
+    return names
+}
+
+fn _check_handlers(lw: _Lowering) -> void {
+    for (k, name) in lw.handlers.enumerate() {
+        let decl = lw.unit.fns[name].decl
+        let rt = decl.type_field("returnType")
+        if rt is not null and (rt ?? (throw ValueError("returnType"))).to_source() != "void" {
+            lw.err(lw.handler_nodes[k], f"interrupt handler `{name}` must return void")
+        }
+        for record in decl.records("params") {
+            let pname: str = record["name"]
+            var found = false
+            for st in lw.statics {
+                if st.name == pname { found = true }
+            }
+            if not found {
+                lw.err(
+                    lw.handler_nodes[k],
+                    f"interrupt handler `{name}`: parameter `{pname}` must name a list declared in main"
+                )
+            }
+        }
+    }
+}
+
+fn _list_args(lw: _Lowering, names: list[str]) -> str {
+    var setup: list[str] = []
+    for (j, pname) in names.enumerate() {
+        for (k, st) in lw.statics.enumerate() {
+            if st.name == pname {
+                setup.push(f"xs[{2 * j}] = (int64_t)(intptr_t)bm_list_{k}; xs[{2 * j + 1}] = {st.size};")
+            }
+        }
+    }
+    return " ".join(setup)
+}
+
+fn _call(index: int, slow: int, indent: str) -> str {
+    var t = f"{indent}int64_t status = tier_fn_{index}(xs, ds, out);\n"
+    if slow >= 0 { t += f"{indent}if (status == {S_FALLBACK}) status = tier_fn_{slow}(xs, ds, out);\n" }
+    return t + f"{indent}if (status != 0) bm_panic_status(status, out);\n"
+}
+
 #: The C text of the firmware for the Jaithon file at `path`: the tier's C for `main` and
-#: everything it calls, the print and timer intrinsics, and `bm_main` that runs it over `.bss` lists.
-#: Throws a `ValueError` listing every use of a feature the bare-metal subset excludes.
+#: everything it calls, the print, timer and hardware intrinsics, the interrupt handlers, and
+#: `bm_main` that runs it over static lists. Throws a `ValueError` listing every use of a
+#: feature the bare-metal subset excludes.
 pub fn firmware_c(path: str) -> str {
     let text = read_text(path)
     if not _is_ascii(text) { throw ValueError(f"{path}: bare-metal sources must be ASCII") }
     let (unit, program) = front(path, text)
     let lw = _Lowering(path, text, unit)
     lw.run(program)
+    _check_handlers(lw)
     if lw.errors.len() > 0 { throw ValueError("\n".join(lw.errors)) }
     let source = lw.source(program)
     let (unit2, _p) = front(path, source)
     for name in lw.used { unit2.fns[name].recursive = true }
-    let c = gather(unit2, ["__bm_main"], [], false)
+    let hw = _mark_intrinsics(unit2)
+    var roots: list[str] = ["__bm_main"]
+    for h in lw.handlers { roots.push(h) }
+    let c = gather(unit2, roots, [], false)
     var bodies: dict[int, str] = {}
     for (k, name) in c.names.enumerate() {
-        if name in _INTRINSIC_C { bodies[k] = _INTRINSIC_C[name] }
+        if name in _INTRINSIC_C and name in lw.used { bodies[k] = _INTRINSIC_C[name] }
+        if name in hw { bodies[k] = _HW_C[name] }
     }
     var out: list[str] = ["#include \"rt.h\""]
     var quoted: list[str] = ["\"\""]
     for s in lw.strings { quoted.push(_c_string(s)) }
     if lw.strings.len() > 0 { quoted = quoted[1:] }
     out.push("static const char *const bm_strings[] = {" + ", ".join(quoted) + "};")
+    out.push(f"extern void (*const bm_isr_table[{max(lw.handlers.len(), 1)}])(void);")
     out.push(C_PRELUDE + emit_unit_with(c.fns, "tier_fn_", bodies))
-    var setup: list[str] = []
+    var names: list[str] = []
     for (k, s) in lw.statics.enumerate() {
-        out.push(f"static {_LIST_C[s.code]} bm_list_{k}[{s.size}];")
-        setup.push(f"    xs[{2 * k}] = (int64_t)(intptr_t)bm_list_{k}; xs[{2 * k + 1}] = {s.size};")
+        names.push(s.name)
+        let section = if s.size * 8 > 4096 { " __attribute__((section(\".bm_big\")))" } else { "" }
+        if s.data.len() > 0 {
+            let ds = if s.size * 8 > 4096 { " __attribute__((section(\".bm_bigdata\")))" } else { "" }
+            out.push(f"static {_LIST_C[s.code]} bm_list_{k}[{s.size}]{ds} = {{" + ", ".join(s.data) + "};")
+        } else {
+            out.push(f"static {_LIST_C[s.code]} bm_list_{k}[{s.size}]{section};")
+        }
     }
+    var isrs: list[str] = []
+    for (j, h) in lw.handlers.enumerate() {
+        let k = j + 1
+        var params: list[str] = []
+        for record in unit2.fns[h].decl.records("params") {
+            let pname: str = record["name"]
+            params.push(pname)
+        }
+        out.push(
+            f"static void bm_isr_{j}(void) {{\n    int64_t xs[{2 * params.len() + 1}]; double ds[1] = {{0.0}}; int64_t out[16];\n    {_list_args(lw, params)}\n" +
+                _call(k, c.slow[k], "    ") +
+                "}"
+        )
+        isrs.push(f"bm_isr_{j}")
+    }
+    if isrs.len() == 0 { isrs.push("0") }
+    out.push("void (*const bm_isr_table[])(void) = {" + ", ".join(isrs) + "};")
     out.push(
-        f"int bm_main(void) {{\n    int64_t xs[{2 * lw.statics.len() + 1}]; double ds[1] = {{0.0}}; int64_t out[16];"
+        f"int bm_main(void) {{\n    int64_t xs[{2 * lw.statics.len() + 1}]; double ds[1] = {{0.0}}; int64_t out[16];\n    {_list_args(lw, names)}"
     )
-    out.push("\n".join(setup))
-    out.push("    int64_t status = tier_fn_0(xs, ds, out);")
-    if c.slow[0] >= 0 { out.push(f"    if (status == {S_FALLBACK}) status = tier_fn_{c.slow[0]}(xs, ds, out);") }
-    out.push("    if (status != 0) bm_panic_status(status, out);\n    return 0;\n}")
+    out.push(_call(0, c.slow[0], "    ") + "    return 0;\n}")
     return "\n".join(out) + "\n"
 }

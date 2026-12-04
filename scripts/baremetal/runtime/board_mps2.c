@@ -19,7 +19,7 @@ void bm_uart_putc(char c)
     UART_DATA = (uint8_t)c;
 }
 
-uint32_t bm_core_hz(void)
+uint32_t bm_board_hz(void)
 {
     return 25000000u;
 }

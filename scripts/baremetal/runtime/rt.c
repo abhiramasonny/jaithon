@@ -44,6 +44,20 @@ void SysTick_Handler(void)
     tick_count++;
 }
 
+static uint32_t core_hz;
+
+uint32_t bm_core_hz(void)
+{
+    return core_hz ? core_hz : bm_board_hz();
+}
+
+void bm_set_core_hz(uint32_t hz)
+{
+    core_hz = hz;
+    SYST_RVR = bm_core_hz() / 1000u - 1u;
+    SYST_CVR = 0;
+}
+
 void bm_systick_init(void)
 {
     SYST_RVR = bm_core_hz() / 1000u - 1u;

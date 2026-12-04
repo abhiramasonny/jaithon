@@ -13,3 +13,8 @@ pub fn cycles() -> int { return 0 }
 
 #: SysTick periods a `wait_tick` found already past, that is, deadlines the loop missed. Zero on the host.
 pub fn overruns() -> int { return 0 }
+
+#: Bind `handler` to external interrupt `irq` (its NVIC number). The handler is a function of the
+#: firmware file whose parameters name lists declared in `main`; it runs with those lists. On the
+#: host nothing is bound. Enabling the interrupt in the NVIC is the driver's job.
+pub fn attach_interrupt(irq: int, handler: any) -> void { return }
