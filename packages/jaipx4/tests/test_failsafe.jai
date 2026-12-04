@@ -5,7 +5,7 @@ from jaipx4.failsafe_equiv import replay_tape
 from jaipx4.failsafe import Failsafe, FailsafeBase, FailsafeFlags, FailsafeState, ActionOptions, mode_from_action, failsafe_sitl_defaults
 from jaipx4.failsafe import ACTION_NONE, ACTION_WARN, ACTION_FALLBACK_POSCTRL, ACTION_HOLD, ACTION_RTL, ACTION_LAND, ACTION_DESCEND
 from jaipx4.failsafe import ACTION_DISARM, ACTION_TERMINATE, CLEAR_ON_MODE_CHANGE_OR_DISARM, CAUSE_REMAINING_FLIGHT_TIME_LOW
-from jaipx4.failsafe import TAKEOVER_NEVER, TAKEOVER_ALWAYS_MODE_SWITCH_ONLY, VEHICLE_TYPE_ROTARY_WING, VEHICLE_TYPE_FIXED_WING
+from jaipx4.failsafe import TAKEOVER_ALWAYS, TAKEOVER_NEVER, TAKEOVER_ALWAYS_MODE_SWITCH_ONLY, VEHICLE_TYPE_ROTARY_WING, VEHICLE_TYPE_FIXED_WING
 from jaipx4.failsafe import VEHICLE_TYPE_ROVER, BATTERY_WARNING_NONE, BATTERY_WARNING_CRITICAL, BATTERY_WARNING_EMERGENCY
 from jaipx4.failsafe import NAVIGATION_STATE_MANUAL, NAVIGATION_STATE_ALTCTL, NAVIGATION_STATE_POSCTL, NAVIGATION_STATE_AUTO_MISSION
 from jaipx4.failsafe import NAVIGATION_STATE_AUTO_LOITER, NAVIGATION_STATE_AUTO_RTL, NAVIGATION_STATE_DESCEND, NAVIGATION_STATE_TERMINATION
@@ -729,4 +729,44 @@ fn test_unknown_parameter_raises() -> void {
         raised = true
     }
     assert_true(raised)
+}
+
+fn test_update_needs_the_returned_intention_fed_back() -> void {
+    let fed = Failsafe({"COM_WIND_MAX_ACT": 3.0})
+    let stale = Failsafe({"COM_WIND_MAX_ACT": 3.0})
+    let f = FailsafeFlags(VEHICLE_TYPE_ROTARY_WING)
+    let st = FailsafeState(true)
+    var mode = NAVIGATION_STATE_ORBIT
+    fed.update(5 * S, st, mode, f)
+    stale.update(5 * S, st, mode, f)
+    f.wind_limit_exceeded = true
+    for t in [6 * S, 7 * S, 12 * S] {
+        fed.update(t, st, mode, f)
+        mode = fed.user_intended_mode()
+        stale.update(t, st, NAVIGATION_STATE_ORBIT, f)
+    }
+    assert_eq(mode, NAVIGATION_STATE_AUTO_LOITER)
+    assert_eq(fed.nav_state(), NAVIGATION_STATE_AUTO_RTL)
+    assert_eq(stale.selected_action(), ACTION_WARN)
+    assert_true(stale.user_takeover_active())
+}
+
+fn test_takeover_levels() -> void {
+    let fs = Failsafe({"COM_WIND_MAX_ACT": 3.0})
+    let f = FailsafeFlags(VEHICLE_TYPE_ROTARY_WING)
+    let st = FailsafeState(true)
+    fs.update(5 * S, st, NAVIGATION_STATE_POSCTL, f)
+    assert_eq(fs.user_takeover_allowed(), TAKEOVER_NEVER)
+    f.wind_limit_exceeded = true
+    fs.update(6 * S, st, NAVIGATION_STATE_POSCTL, f)
+    assert_eq(fs.user_takeover_allowed(), TAKEOVER_ALWAYS_MODE_SWITCH_ONLY)
+    fs.update(12 * S, st, NAVIGATION_STATE_POSCTL, f)
+    assert_eq(fs.user_takeover_allowed(), TAKEOVER_ALWAYS)
+    let term = Failsafe({"CBRK_FLIGHTTERM": 0.0})
+    let g = FailsafeFlags(VEHICLE_TYPE_ROTARY_WING)
+    term.update(5 * S, st, NAVIGATION_STATE_POSCTL, g)
+    g.fd_critical_failure = true
+    term.update(10 * S, st, NAVIGATION_STATE_POSCTL, g)
+    assert_eq(term.selected_action(), ACTION_TERMINATE)
+    assert_eq(term.user_takeover_allowed(), TAKEOVER_NEVER)
 }

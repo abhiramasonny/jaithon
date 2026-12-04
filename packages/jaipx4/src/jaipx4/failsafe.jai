@@ -13,7 +13,8 @@
 #: Not ported: the MAVLink custom mode in the events, `mavlink_log_critical`, Commander's mode
 #: management (`getNavStateReplacementIfValid`, external modes, executors) and the arming checks that
 #: set the flags. `user_takeover_allowed` is the framework's internal takeover level, which PX4 does not
-#: publish; it is checked only through its effect on stick and mode switch takeover.
+#: publish; it is checked only through its effect on stick and mode switch takeover. Message texts are
+#: PX4's event templates filled in here; the harness compares event names and arguments.
 from std.linalg import round32
 
 pub const NAVIGATION_STATE_MANUAL: int = 0
@@ -587,7 +588,7 @@ class _Selected {
     pub var updated_user_intended_mode: int = 0
     pub var user_takeover: bool = false
     pub var failsafe_deferred: bool = false
-    pub var allow_user_takeover: int = TAKEOVER_ALWAYS
+    pub var allow_user_takeover: int = TAKEOVER_NEVER
 }
 
 const _MAX_NUM_ACTIONS: int = 8
@@ -876,7 +877,6 @@ pub class FailsafeBase {
             }
             if not a.can_be_deferred { deferrable = false }
         }
-        r.allow_user_takeover = allow
         if self.defer_enabled and deferrable and selected != ACTION_NONE {
             r.failsafe_deferred = selected > ACTION_WARN
             return r
@@ -898,7 +898,11 @@ pub class FailsafeBase {
         let want = want_mode_switch or sticks
         let takeover_allowed = allow == TAKEOVER_ALWAYS and (self.takeover_active or want) or
             allow == TAKEOVER_ALWAYS_MODE_SWITCH_ONLY and (self.takeover_active or want_mode_switch)
-        r.allow_user_takeover = allow
+        r.allow_user_takeover = if _action_allows_user_takeover(selected) {
+            allow
+        } else {
+            TAKEOVER_NEVER
+        }
         if _action_allows_user_takeover(selected) and takeover_allowed {
             if not self.takeover_active and sticks {
                 r.updated_user_intended_mode = NAVIGATION_STATE_POSCTL
@@ -1123,8 +1127,9 @@ pub class FailsafeBase {
 
     pub fn user_takeover_active(self) -> bool { return self.takeover_active }
 
-    #: The takeover level of the last update (`TAKEOVER_*`): the most restrictive of the active actions,
-    #: mode switch only during the Hold delay.
+    #: How the user could take over the action of the last update (`TAKEOVER_*`): the most restrictive
+    #: level of the active actions, mode switch only during the Hold delay, and `TAKEOVER_NEVER` when the
+    #: action is not Hold, Return, Land or Descend (nothing to take over, disarmed, terminated or deferred).
     pub fn user_takeover_allowed(self) -> int { return self.takeover_level }
 
     #: The user intended mode returned by the last update.
@@ -1413,9 +1418,11 @@ pub class Failsafe extends FailsafeBase {
 
     pub fn init(self, params: dict[str, float]? = null) { super(params) }
 
-    #: One Commander cycle as PX4's standalone failsafe build runs it: `defer_failsafes(defer, 0)`, then
-    #: `update_intention` with `user_intended_nav_state`. Returns the nav_state to fly; read
-    #: `user_intended_mode()` for the intention to pass next time (sticks take over to Position mode).
+    #: One Commander cycle as PX4's standalone failsafe build runs it: `defer_failsafes(defer_all, 0)`, then
+    #: `update_intention` with `user_intended_nav_state` (written into `state`). Returns the nav_state to fly,
+    #: termination for Terminate; on Disarm the caller disarms. The next call must pass `user_intended_mode()`
+    #: (or a new user choice with `mode_change_requested`), as Commander does: the state machine changes the
+    #: intention (sticks take over to Position mode, Orbit becomes Loiter) and a stale one reads as a mode switch.
     pub fn update(
         self,
         now_us: int,
