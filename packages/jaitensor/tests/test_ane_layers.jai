@@ -44,24 +44,30 @@ fn assert_devices_agree(model: Sequential, x: Tensor, what: str) -> void {
     gpu.synchronize()
     assert_eq(full.shape, want.shape, f"{what}: the exported program answers in the GPU's shape")
     assert_lt(relative_error([full], [want]), 1.0e-5, f"{what}: full precision matches the GPU")
-    assert_lt(relative_error([half], [want]), TOLERANCE, f"{what}: half precision is within tolerance")
+    assert_lt(
+        relative_error([half], [want]),
+        TOLERANCE,
+        f"{what}: half precision is within tolerance"
+    )
     want.free()
     full.free()
     half.free()
 }
 
 fn transformer(vocab: int, dim: int, heads: int, causal: bool) -> Sequential {
-    return Sequential([
-        Embedding(vocab, dim),
-        PositionalEmbedding(256, dim),
-        LayerNorm(),
-        MultiHeadAttention(dim, heads: heads, causal: causal),
-        LayerNorm(),
-        Dense(dim * 2, activation: Activation.Gelu),
-        Dense(dim),
-        MultiHeadAttention(dim, heads: heads, causal: causal),
-        Dense(vocab, activation: Activation.Softmax),
-    ])
+    return Sequential(
+        [
+            Embedding(vocab, dim),
+            PositionalEmbedding(256, dim),
+            LayerNorm(),
+            MultiHeadAttention(dim, heads: heads, causal: causal),
+            LayerNorm(),
+            Dense(dim * 2, activation: Activation.Gelu),
+            Dense(dim),
+            MultiHeadAttention(dim, heads: heads, causal: causal),
+            Dense(vocab, activation: Activation.Softmax),
+        ]
+    )
 }
 
 fn test_a_transformer_exports_and_matches_the_gpu() -> void {
@@ -94,15 +100,19 @@ fn image_model(layers: list[any], side: int, channels: int) -> Sequential {
 
 fn test_residual_blocks_and_group_norms_export() -> void {
     if not here() { return }
-    let model = image_model([
-        Conv2d(8, 3, padding: 1, activation: Activation.Relu),
-        GroupNorm2d(4),
-        ResBlock(8),
-        ResBlock(16, stride: 2),
-        GroupNorm2d(2),
-        Flatten(),
-        Dense(5),
-    ], 12, 3)
+    let model = image_model(
+        [
+            Conv2d(8, 3, padding: 1, activation: Activation.Relu),
+            GroupNorm2d(4),
+            ResBlock(8),
+            ResBlock(16, stride: 2),
+            GroupNorm2d(2),
+            Flatten(),
+            Dense(5),
+        ],
+        12,
+        3
+    )
     assert_devices_agree(model, random([4, 12 * 12 * 3], 11), "residual")
     model.free()
 }
@@ -138,8 +148,16 @@ fn test_batched_attention_exports_in_either_order() -> void {
             let what = f"batch first {batch_first}, causal {causal}"
             let full = CoreMLRunner(program.compile(false), CPU_ONLY)
             let half = CoreMLRunner(program.compile(true), NEURAL_ENGINE)
-            assert_lt(relative_error(full.run([x]), [expected]), 1.0e-5, f"{what}: full precision matches")
-            assert_lt(relative_error(half.run([x]), [expected]), TOLERANCE, f"{what}: half precision is close")
+            assert_lt(
+                relative_error(full.run([x]), [expected]),
+                1.0e-5,
+                f"{what}: full precision matches"
+            )
+            assert_lt(
+                relative_error(half.run([x]), [expected]),
+                TOLERANCE,
+                f"{what}: half precision is close"
+            )
             full.close()
             half.close()
             program.free()
@@ -153,6 +171,9 @@ fn test_attention_with_a_cache_started_is_not_exported() -> void {
     let layer = MultiHeadAttention(16, heads: 2, causal: true)
     layer.build(16, Random.with_seed(2))
     layer.start_cache(8)
-    assert_true(attention_program(layer, [4, 16]) is null, "a cached layer reads rows the program never sees")
+    assert_true(
+        attention_program(layer, [4, 16]) is null,
+        "a cached layer reads rows the program never sees"
+    )
     layer.free()
 }

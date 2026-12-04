@@ -20,20 +20,41 @@ fn test_graph_queries() -> void {
     b.subscribe(String, "/demo/chatter", |m| null)
     a.publisher(Int32, "_hidden/x")
     assert_eq(b.get_node_names_and_namespaces(), [("listener", "/"), ("talker", "/demo")])
-    assert_eq(b.get_topic_names_and_types(), [("/demo/chatter", ["std_msgs/msg/String"]), ("/parameter_events", ["rcl_interfaces/msg/ParameterEvent"])])
+    assert_eq(
+        b.get_topic_names_and_types(),
+        [
+            ("/demo/chatter", ["std_msgs/msg/String"]),
+            ("/parameter_events", ["rcl_interfaces/msg/ParameterEvent"]),
+        ]
+    )
     assert_eq(b.get_topic_names_and_types(include_hidden_topics: true).len(), 3)
-    assert_eq(b.get_publisher_names_and_types_by_node("talker", "/demo"), [("/demo/chatter", ["std_msgs/msg/String"]), ("/parameter_events", ["rcl_interfaces/msg/ParameterEvent"])])
-    assert_eq(b.get_subscriber_names_and_types_by_node("listener", "/"), [("/demo/chatter", ["std_msgs/msg/String"])])
+    assert_eq(
+        b.get_publisher_names_and_types_by_node("talker", "/demo"),
+        [
+            ("/demo/chatter", ["std_msgs/msg/String"]),
+            ("/parameter_events", ["rcl_interfaces/msg/ParameterEvent"]),
+        ]
+    )
+    assert_eq(
+        b.get_subscriber_names_and_types_by_node("listener", "/"),
+        [("/demo/chatter", ["std_msgs/msg/String"])]
+    )
     assert_eq(a.count_publishers("chatter"), 1)
     assert_eq(a.count_subscribers("chatter"), 1)
     let info = b.get_publishers_info_by_topic("/demo/chatter")[0]
-    assert_eq((info.node_name, info.node_namespace, info.topic_type), ("talker", "/demo", "std_msgs/msg/String"))
+    assert_eq(
+        (info.node_name, info.node_namespace, info.topic_type),
+        ("talker", "/demo", "std_msgs/msg/String")
+    )
     assert_eq(info.topic_type_hash, String.TYPE_HASH)
     assert_eq(info.endpoint_type, EndpointType.PUBLISHER)
     assert_eq(info.endpoint_gid, p.gid)
     assert_eq(info.endpoint_gid.len(), 16)
     assert_eq(info.qos_profile.durability, Durability.TRANSIENT_LOCAL)
-    assert_eq(b.get_subscriptions_info_by_topic("/demo/chatter")[0].endpoint_type, EndpointType.SUBSCRIPTION)
+    assert_eq(
+        b.get_subscriptions_info_by_topic("/demo/chatter")[0].endpoint_type,
+        EndpointType.SUBSCRIPTION
+    )
     assert_eq(a.get_service_names_and_types().len(), 14)
     a.destroy_node()
     assert_eq(b.get_node_names(), ["listener"])
@@ -72,7 +93,11 @@ fn test_levels_are_hierarchical() -> void {
 
 fn log_twice(logger: Logger, once: bool, skip_first: bool, throttle: float) -> list[bool] {
     var out: list[bool] = []
-    for _i in 0..3 { out.push(logger.info("x", once: once, skip_first: skip_first, throttle_duration_sec: throttle)) }
+    for _i in 0..3 {
+        out.push(
+            logger.info("x", once: once, skip_first: skip_first, throttle_duration_sec: throttle)
+        )
+    }
     return out
 }
 
@@ -93,7 +118,16 @@ fn test_once_skip_first_throttle_and_condition() -> void {
 }
 
 fn test_console_format_tokens() -> void {
-    let text = rlog.format_line("{severity}|{name}|{message}|{time}|{time_as_nanoseconds}|{function_name}|{line_number}|{date_time_with_ms}", Severity.WARN, "n", "hi", 3_000_000_005, "f.jai", "fn_a", 12)
+    let text = rlog.format_line(
+        "{severity}|{name}|{message}|{time}|{time_as_nanoseconds}|{function_name}|{line_number}|{date_time_with_ms}",
+        Severity.WARN,
+        "n",
+        "hi",
+        3_000_000_005,
+        "f.jai",
+        "fn_a",
+        12
+    )
     assert_eq(text, "WARN|n|hi|3.000000005|3000000005|fn_a|12|00:00:03.000")
 }
 
@@ -154,8 +188,22 @@ fn test_init_writes_the_rcl_log_file() -> void {
     let dir = f"{temp_dir()}/jairos_log_{pid()}"
     set_env("ROS_LOG_DIR", dir)
     try {
-        let ctx = ros.init(args: ["--ros-args", "--log-file-name", "probe", "--disable-stdout-logs", "--log-level", "probe_node:=debug"])
-        let n = Node("probe_node", context: ctx, enable_rosout: false, start_parameter_services: false)
+        let ctx = ros.init(
+            args: [
+                "--ros-args",
+                "--log-file-name",
+                "probe",
+                "--disable-stdout-logs",
+                "--log-level",
+                "probe_node:=debug",
+            ]
+        )
+        let n = Node(
+            "probe_node",
+            context: ctx,
+            enable_rosout: false,
+            start_parameter_services: false
+        )
         n.get_logger().debug("written to the file")
         n.get_logger().info("only to the file")
         ros.shutdown()
@@ -164,13 +212,29 @@ fn test_init_writes_the_rcl_log_file() -> void {
         rlog.set_logger_level("probe_node", Severity.UNSET)
         let files = Path(dir).glob("*.log").map(|p| p.name())
         assert_eq(files.len(), 1)
-        assert_true(files[0].starts_with(f"probe_{pid()}_") and files[0].ends_with(".log"), files[0])
-        assert_true(files[0].slice(f"probe_{pid()}_".len(), files[0].len() - 4).to_int() != null, files[0])
+        assert_true(
+            files[0].starts_with(f"probe_{pid()}_") and files[0].ends_with(".log"),
+            files[0]
+        )
+        assert_true(
+            files[0].slice(f"probe_{pid()}_".len(), files[0].len() - 4).to_int() != null,
+            files[0]
+        )
         let lines = read_lines(f"{dir}/{files[0]}")
-        assert_true(lines.any(|l| l.starts_with("[DEBUG] [") and l.ends_with("] [probe_node]: written to the file")), str(lines))
+        assert_true(
+            lines.any(
+                |l| l.starts_with("[DEBUG] [") and l.ends_with("] [probe_node]: written to the file")
+            ),
+            str(lines)
+        )
         assert_true(lines.any(|l| l.ends_with("[probe_node]: only to the file")))
-        assert_throws(ros.ContextError, || ros.init(args: ["--ros-args", "--log-config-file", "x.cfg"]))
-        let off = ros.init(args: ["--ros-args", "--disable-external-lib-logs", "--log-file-name", "off"])
+        assert_throws(
+            ros.ContextError,
+            || ros.init(args: ["--ros-args", "--log-config-file", "x.cfg"])
+        )
+        let off = ros.init(
+            args: ["--ros-args", "--disable-external-lib-logs", "--log-file-name", "off"]
+        )
         ros.shutdown()
         assert_eq(Path(dir).glob("*.log").len(), 1)
         assert_eq(off.log_file, null)

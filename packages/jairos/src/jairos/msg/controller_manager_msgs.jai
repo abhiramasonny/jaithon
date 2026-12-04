@@ -19,17 +19,14 @@ pub class ChainConnection {
     pub static let PLAIN: bool = false
     pub var name: str
     pub var reference_interfaces: list[str]
-    fn init(
-        self,
-        name: str = "",
-        reference_interfaces: list[str]? = null,
-    ) {
+
+    fn init(self, name: str = "", reference_interfaces: list[str]? = null) {
         self.name = name
         self.reference_interfaces = reference_interfaces ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ChainConnection) { return false }
+        if not other is ChainConnection { return false }
         return self.name == other.name and self.reference_interfaces == other.reference_interfaces
     }
 
@@ -83,17 +80,14 @@ pub class NamedLifecycleState {
     pub static let PLAIN: bool = false
     pub var name: str
     pub var state: State
-    fn init(
-        self,
-        name: str = "",
-        state: State? = null,
-    ) {
+
+    fn init(self, name: str = "", state: State? = null) {
         self.name = name
         self.state = state ?? State()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is NamedLifecycleState) { return false }
+        if not other is NamedLifecycleState { return false }
         return self.name == other.name and self.state == other.state
     }
 
@@ -148,11 +142,12 @@ pub class ControllerManagerActivity {
     pub var header: Header
     pub var controllers: list[NamedLifecycleState]
     pub var hardware_components: list[NamedLifecycleState]
+
     fn init(
         self,
         header: Header? = null,
         controllers: list[NamedLifecycleState]? = null,
-        hardware_components: list[NamedLifecycleState]? = null,
+        hardware_components: list[NamedLifecycleState]? = null
     ) {
         self.header = header ?? Header()
         self.controllers = controllers ?? []
@@ -160,8 +155,10 @@ pub class ControllerManagerActivity {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ControllerManagerActivity) { return false }
-        return self.header == other.header and self.controllers == other.controllers and self.hardware_components == other.hardware_components
+        if not other is ControllerManagerActivity { return false }
+        return self.header == other.header and
+            self.controllers == other.controllers and
+            self.hardware_components == other.hardware_components
     }
 
     fn __repr__(self) -> str {
@@ -249,6 +246,7 @@ pub class ControllerState {
     pub var exported_state_interfaces: list[str]
     pub var reference_interfaces: list[str]
     pub var chain_connections: list[ChainConnection]
+
     fn init(
         self,
         name: str = "",
@@ -263,7 +261,7 @@ pub class ControllerState {
         is_chained: bool = false,
         exported_state_interfaces: list[str]? = null,
         reference_interfaces: list[str]? = null,
-        chain_connections: list[ChainConnection]? = null,
+        chain_connections: list[ChainConnection]? = null
     ) {
         self.name = name
         self.state = state
@@ -281,8 +279,20 @@ pub class ControllerState {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ControllerState) { return false }
-        return self.name == other.name and self.state == other.state and self.type_ == other.type_ and self.is_async == other.is_async and self.update_rate == other.update_rate and self.claimed_interfaces == other.claimed_interfaces and self.required_command_interfaces == other.required_command_interfaces and self.required_state_interfaces == other.required_state_interfaces and self.is_chainable == other.is_chainable and self.is_chained == other.is_chained and self.exported_state_interfaces == other.exported_state_interfaces and self.reference_interfaces == other.reference_interfaces and self.chain_connections == other.chain_connections
+        if not other is ControllerState { return false }
+        return self.name == other.name and
+            self.state == other.state and
+            self.type_ == other.type_ and
+            self.is_async == other.is_async and
+            self.update_rate == other.update_rate and
+            self.claimed_interfaces == other.claimed_interfaces and
+            self.required_command_interfaces == other.required_command_interfaces and
+            self.required_state_interfaces == other.required_state_interfaces and
+            self.is_chainable == other.is_chainable and
+            self.is_chained == other.is_chained and
+            self.exported_state_interfaces == other.exported_state_interfaces and
+            self.reference_interfaces == other.reference_interfaces and
+            self.chain_connections == other.chain_connections
     }
 
     fn __repr__(self) -> str {
@@ -305,7 +315,20 @@ pub class ControllerState {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.name, self.state, self.type_, self.is_async, self.update_rate, self.claimed_interfaces, self.required_command_interfaces, self.required_state_interfaces, self.is_chainable, self.is_chained, self.exported_state_interfaces, self.reference_interfaces]
+        let v1: list[any] = [
+            self.name,
+            self.state,
+            self.type_,
+            self.is_async,
+            self.update_rate,
+            self.claimed_interfaces,
+            self.required_command_interfaces,
+            self.required_state_interfaces,
+            self.is_chainable,
+            self.is_chained,
+            self.exported_state_interfaces,
+            self.reference_interfaces,
+        ]
         _wpack("SSS?H*S*S*S??*S*S", v1)
         _wpack("I", [self.chain_connections.len()])
         for item in self.chain_connections {
@@ -336,7 +359,24 @@ pub class ControllerState {
             a1.push(t1[0])
             pos = t1[1]
         }
-        return (ControllerState(r0[0], r0[1], r0[2], r0[3], r0[4], r0[5], r0[6], r0[7], r0[8], r0[9], r0[10], r0[11], a1), pos)
+        return (
+            ControllerState(
+                r0[0],
+                r0[1],
+                r0[2],
+                r0[3],
+                r0[4],
+                r0[5],
+                r0[6],
+                r0[7],
+                r0[8],
+                r0[9],
+                r0[10],
+                r0[11],
+                a1
+            ),
+            pos
+        )
     }
 }
 
@@ -349,12 +389,13 @@ pub class HardwareInterface {
     pub var data_type: str
     pub var is_available: bool
     pub var is_claimed: bool
+
     fn init(
         self,
         name: str = "",
         data_type: str = "",
         is_available: bool = false,
-        is_claimed: bool = false,
+        is_claimed: bool = false
     ) {
         self.name = name
         self.data_type = data_type
@@ -363,8 +404,11 @@ pub class HardwareInterface {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is HardwareInterface) { return false }
-        return self.name == other.name and self.data_type == other.data_type and self.is_available == other.is_available and self.is_claimed == other.is_claimed
+        if not other is HardwareInterface { return false }
+        return self.name == other.name and
+            self.data_type == other.data_type and
+            self.is_available == other.is_available and
+            self.is_claimed == other.is_claimed
     }
 
     fn __repr__(self) -> str {
@@ -424,6 +468,7 @@ pub class HardwareComponentState {
     pub var state: State
     pub var command_interfaces: list[HardwareInterface]
     pub var state_interfaces: list[HardwareInterface]
+
     fn init(
         self,
         name: str = "",
@@ -434,7 +479,7 @@ pub class HardwareComponentState {
         plugin_name: str = "",
         state: State? = null,
         command_interfaces: list[HardwareInterface]? = null,
-        state_interfaces: list[HardwareInterface]? = null,
+        state_interfaces: list[HardwareInterface]? = null
     ) {
         self.name = name
         self.type_ = type_
@@ -448,8 +493,16 @@ pub class HardwareComponentState {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is HardwareComponentState) { return false }
-        return self.name == other.name and self.type_ == other.type_ and self.is_async == other.is_async and self.rw_rate == other.rw_rate and self.class_type == other.class_type and self.plugin_name == other.plugin_name and self.state == other.state and self.command_interfaces == other.command_interfaces and self.state_interfaces == other.state_interfaces
+        if not other is HardwareComponentState { return false }
+        return self.name == other.name and
+            self.type_ == other.type_ and
+            self.is_async == other.is_async and
+            self.rw_rate == other.rw_rate and
+            self.class_type == other.class_type and
+            self.plugin_name == other.plugin_name and
+            self.state == other.state and
+            self.command_interfaces == other.command_interfaces and
+            self.state_interfaces == other.state_interfaces
     }
 
     fn __repr__(self) -> str {
@@ -472,7 +525,16 @@ pub class HardwareComponentState {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.name, self.type_, self.is_async, self.rw_rate, self.class_type, self.plugin_name, self.state.id, self.state.label]
+        let v1: list[any] = [
+            self.name,
+            self.type_,
+            self.is_async,
+            self.rw_rate,
+            self.class_type,
+            self.plugin_name,
+            self.state.id,
+            self.state.label,
+        ]
         _wpack("SS?HSSBS", v1)
         _wpack("I", [self.command_interfaces.len()])
         for item in self.command_interfaces {
@@ -515,7 +577,20 @@ pub class HardwareComponentState {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (HardwareComponentState(r0[0], r0[1], r0[2], r0[3], r0[4], r0[5], State(r0[6], r0[7]), a1, a2), pos)
+        return (
+            HardwareComponentState(
+                r0[0],
+                r0[1],
+                r0[2],
+                r0[3],
+                r0[4],
+                r0[5],
+                State(r0[6], r0[7]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -525,15 +600,13 @@ pub class CleanupController_Request {
     pub static let FIELDS: str = "name:17:0:0:"
     pub static let PLAIN: bool = false
     pub var name: str
-    fn init(
-        self,
-        name: str = "",
-    ) {
+
+    fn init(self, name: str = "") {
         self.name = name
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is CleanupController_Request) { return false }
+        if not other is CleanupController_Request { return false }
         return self.name == other.name
     }
 
@@ -587,15 +660,13 @@ pub class CleanupController_Response {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var ok: bool
-    fn init(
-        self,
-        ok: bool = false,
-    ) {
+
+    fn init(self, ok: bool = false) {
         self.ok = ok
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is CleanupController_Response) { return false }
+        if not other is CleanupController_Response { return false }
         return self.ok == other.ok
     }
 
@@ -650,11 +721,12 @@ pub class CleanupController_Event {
     pub var info: ServiceEventInfo
     pub var request: list[CleanupController_Request]
     pub var response: list[CleanupController_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[CleanupController_Request]? = null,
-        response: list[CleanupController_Response]? = null,
+        response: list[CleanupController_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -662,8 +734,10 @@ pub class CleanupController_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is CleanupController_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is CleanupController_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -686,17 +760,27 @@ pub class CleanupController_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("controller_manager_msgs/srv/CleanupController_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "controller_manager_msgs/srv/CleanupController_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("controller_manager_msgs/srv/CleanupController_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "controller_manager_msgs/srv/CleanupController_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -735,7 +819,14 @@ pub class CleanupController_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (CleanupController_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            CleanupController_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -745,15 +836,13 @@ pub class ConfigureController_Request {
     pub static let FIELDS: str = "name:17:0:0:"
     pub static let PLAIN: bool = false
     pub var name: str
-    fn init(
-        self,
-        name: str = "",
-    ) {
+
+    fn init(self, name: str = "") {
         self.name = name
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ConfigureController_Request) { return false }
+        if not other is ConfigureController_Request { return false }
         return self.name == other.name
     }
 
@@ -807,15 +896,13 @@ pub class ConfigureController_Response {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var ok: bool
-    fn init(
-        self,
-        ok: bool = false,
-    ) {
+
+    fn init(self, ok: bool = false) {
         self.ok = ok
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ConfigureController_Response) { return false }
+        if not other is ConfigureController_Response { return false }
         return self.ok == other.ok
     }
 
@@ -870,11 +957,12 @@ pub class ConfigureController_Event {
     pub var info: ServiceEventInfo
     pub var request: list[ConfigureController_Request]
     pub var response: list[ConfigureController_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[ConfigureController_Request]? = null,
-        response: list[ConfigureController_Response]? = null,
+        response: list[ConfigureController_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -882,8 +970,10 @@ pub class ConfigureController_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ConfigureController_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is ConfigureController_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -906,17 +996,27 @@ pub class ConfigureController_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("controller_manager_msgs/srv/ConfigureController_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "controller_manager_msgs/srv/ConfigureController_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("controller_manager_msgs/srv/ConfigureController_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "controller_manager_msgs/srv/ConfigureController_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -955,7 +1055,14 @@ pub class ConfigureController_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (ConfigureController_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            ConfigureController_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -965,10 +1072,11 @@ pub class ListControllerTypes_Request {
     pub static let FIELDS: str = "structure_needs_at_least_one_member:3:0:0:"
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ListControllerTypes_Request) { return false }
+        if not other is ListControllerTypes_Request { return false }
         return true
     }
 
@@ -1019,17 +1127,14 @@ pub class ListControllerTypes_Response {
     pub static let PLAIN: bool = false
     pub var types: list[str]
     pub var base_classes: list[str]
-    fn init(
-        self,
-        types: list[str]? = null,
-        base_classes: list[str]? = null,
-    ) {
+
+    fn init(self, types: list[str]? = null, base_classes: list[str]? = null) {
         self.types = types ?? []
         self.base_classes = base_classes ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ListControllerTypes_Response) { return false }
+        if not other is ListControllerTypes_Response { return false }
         return self.types == other.types and self.base_classes == other.base_classes
     }
 
@@ -1084,11 +1189,12 @@ pub class ListControllerTypes_Event {
     pub var info: ServiceEventInfo
     pub var request: list[ListControllerTypes_Request]
     pub var response: list[ListControllerTypes_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[ListControllerTypes_Request]? = null,
-        response: list[ListControllerTypes_Response]? = null,
+        response: list[ListControllerTypes_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -1096,8 +1202,10 @@ pub class ListControllerTypes_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ListControllerTypes_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is ListControllerTypes_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -1120,17 +1228,27 @@ pub class ListControllerTypes_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("controller_manager_msgs/srv/ListControllerTypes_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "controller_manager_msgs/srv/ListControllerTypes_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("controller_manager_msgs/srv/ListControllerTypes_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "controller_manager_msgs/srv/ListControllerTypes_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -1169,7 +1287,14 @@ pub class ListControllerTypes_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (ListControllerTypes_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            ListControllerTypes_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -1179,10 +1304,11 @@ pub class ListControllers_Request {
     pub static let FIELDS: str = "structure_needs_at_least_one_member:3:0:0:"
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ListControllers_Request) { return false }
+        if not other is ListControllers_Request { return false }
         return true
     }
 
@@ -1232,15 +1358,13 @@ pub class ListControllers_Response {
     pub static let FIELDS: str = "controller:145:0:0:controller_manager_msgs/msg/ControllerState"
     pub static let PLAIN: bool = false
     pub var controller: list[ControllerState]
-    fn init(
-        self,
-        controller: list[ControllerState]? = null,
-    ) {
+
+    fn init(self, controller: list[ControllerState]? = null) {
         self.controller = controller ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ListControllers_Response) { return false }
+        if not other is ListControllers_Response { return false }
         return self.controller == other.controller
     }
 
@@ -1303,11 +1427,12 @@ pub class ListControllers_Event {
     pub var info: ServiceEventInfo
     pub var request: list[ListControllers_Request]
     pub var response: list[ListControllers_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[ListControllers_Request]? = null,
-        response: list[ListControllers_Response]? = null,
+        response: list[ListControllers_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -1315,8 +1440,10 @@ pub class ListControllers_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ListControllers_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is ListControllers_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -1339,17 +1466,27 @@ pub class ListControllers_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("controller_manager_msgs/srv/ListControllers_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "controller_manager_msgs/srv/ListControllers_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("controller_manager_msgs/srv/ListControllers_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "controller_manager_msgs/srv/ListControllers_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -1388,7 +1525,14 @@ pub class ListControllers_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (ListControllers_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            ListControllers_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -1398,10 +1542,11 @@ pub class ListHardwareComponents_Request {
     pub static let FIELDS: str = "structure_needs_at_least_one_member:3:0:0:"
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ListHardwareComponents_Request) { return false }
+        if not other is ListHardwareComponents_Request { return false }
         return true
     }
 
@@ -1451,15 +1596,13 @@ pub class ListHardwareComponents_Response {
     pub static let FIELDS: str = "component:145:0:0:controller_manager_msgs/msg/HardwareComponentState"
     pub static let PLAIN: bool = false
     pub var component: list[HardwareComponentState]
-    fn init(
-        self,
-        component: list[HardwareComponentState]? = null,
-    ) {
+
+    fn init(self, component: list[HardwareComponentState]? = null) {
         self.component = component ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ListHardwareComponents_Response) { return false }
+        if not other is ListHardwareComponents_Response { return false }
         return self.component == other.component
     }
 
@@ -1522,11 +1665,12 @@ pub class ListHardwareComponents_Event {
     pub var info: ServiceEventInfo
     pub var request: list[ListHardwareComponents_Request]
     pub var response: list[ListHardwareComponents_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[ListHardwareComponents_Request]? = null,
-        response: list[ListHardwareComponents_Response]? = null,
+        response: list[ListHardwareComponents_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -1534,8 +1678,10 @@ pub class ListHardwareComponents_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ListHardwareComponents_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is ListHardwareComponents_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -1558,17 +1704,27 @@ pub class ListHardwareComponents_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("controller_manager_msgs/srv/ListHardwareComponents_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "controller_manager_msgs/srv/ListHardwareComponents_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("controller_manager_msgs/srv/ListHardwareComponents_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "controller_manager_msgs/srv/ListHardwareComponents_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -1607,7 +1763,14 @@ pub class ListHardwareComponents_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (ListHardwareComponents_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            ListHardwareComponents_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -1617,10 +1780,11 @@ pub class ListHardwareInterfaces_Request {
     pub static let FIELDS: str = "structure_needs_at_least_one_member:3:0:0:"
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
-    fn init(self) {}
+
+    fn init(self) { }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ListHardwareInterfaces_Request) { return false }
+        if not other is ListHardwareInterfaces_Request { return false }
         return true
     }
 
@@ -1671,18 +1835,20 @@ pub class ListHardwareInterfaces_Response {
     pub static let PLAIN: bool = false
     pub var command_interfaces: list[HardwareInterface]
     pub var state_interfaces: list[HardwareInterface]
+
     fn init(
         self,
         command_interfaces: list[HardwareInterface]? = null,
-        state_interfaces: list[HardwareInterface]? = null,
+        state_interfaces: list[HardwareInterface]? = null
     ) {
         self.command_interfaces = command_interfaces ?? []
         self.state_interfaces = state_interfaces ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ListHardwareInterfaces_Response) { return false }
-        return self.command_interfaces == other.command_interfaces and self.state_interfaces == other.state_interfaces
+        if not other is ListHardwareInterfaces_Response { return false }
+        return self.command_interfaces == other.command_interfaces and
+            self.state_interfaces == other.state_interfaces
     }
 
     fn __repr__(self) -> str {
@@ -1756,11 +1922,12 @@ pub class ListHardwareInterfaces_Event {
     pub var info: ServiceEventInfo
     pub var request: list[ListHardwareInterfaces_Request]
     pub var response: list[ListHardwareInterfaces_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[ListHardwareInterfaces_Request]? = null,
-        response: list[ListHardwareInterfaces_Response]? = null,
+        response: list[ListHardwareInterfaces_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -1768,8 +1935,10 @@ pub class ListHardwareInterfaces_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ListHardwareInterfaces_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is ListHardwareInterfaces_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -1792,17 +1961,27 @@ pub class ListHardwareInterfaces_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("controller_manager_msgs/srv/ListHardwareInterfaces_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "controller_manager_msgs/srv/ListHardwareInterfaces_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("controller_manager_msgs/srv/ListHardwareInterfaces_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "controller_manager_msgs/srv/ListHardwareInterfaces_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -1841,7 +2020,14 @@ pub class ListHardwareInterfaces_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (ListHardwareInterfaces_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            ListHardwareInterfaces_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -1851,15 +2037,13 @@ pub class LoadController_Request {
     pub static let FIELDS: str = "name:17:0:0:"
     pub static let PLAIN: bool = false
     pub var name: str
-    fn init(
-        self,
-        name: str = "",
-    ) {
+
+    fn init(self, name: str = "") {
         self.name = name
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LoadController_Request) { return false }
+        if not other is LoadController_Request { return false }
         return self.name == other.name
     }
 
@@ -1913,15 +2097,13 @@ pub class LoadController_Response {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var ok: bool
-    fn init(
-        self,
-        ok: bool = false,
-    ) {
+
+    fn init(self, ok: bool = false) {
         self.ok = ok
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LoadController_Response) { return false }
+        if not other is LoadController_Response { return false }
         return self.ok == other.ok
     }
 
@@ -1976,11 +2158,12 @@ pub class LoadController_Event {
     pub var info: ServiceEventInfo
     pub var request: list[LoadController_Request]
     pub var response: list[LoadController_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[LoadController_Request]? = null,
-        response: list[LoadController_Response]? = null,
+        response: list[LoadController_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -1988,8 +2171,10 @@ pub class LoadController_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is LoadController_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is LoadController_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -2012,17 +2197,27 @@ pub class LoadController_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("controller_manager_msgs/srv/LoadController_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "controller_manager_msgs/srv/LoadController_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("controller_manager_msgs/srv/LoadController_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "controller_manager_msgs/srv/LoadController_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -2061,7 +2256,14 @@ pub class LoadController_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (LoadController_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            LoadController_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -2072,15 +2274,13 @@ pub class ReloadControllerLibraries_Request {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var force_kill: bool
-    fn init(
-        self,
-        force_kill: bool = false,
-    ) {
+
+    fn init(self, force_kill: bool = false) {
         self.force_kill = force_kill
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ReloadControllerLibraries_Request) { return false }
+        if not other is ReloadControllerLibraries_Request { return false }
         return self.force_kill == other.force_kill
     }
 
@@ -2134,15 +2334,13 @@ pub class ReloadControllerLibraries_Response {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var ok: bool
-    fn init(
-        self,
-        ok: bool = false,
-    ) {
+
+    fn init(self, ok: bool = false) {
         self.ok = ok
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ReloadControllerLibraries_Response) { return false }
+        if not other is ReloadControllerLibraries_Response { return false }
         return self.ok == other.ok
     }
 
@@ -2197,11 +2395,12 @@ pub class ReloadControllerLibraries_Event {
     pub var info: ServiceEventInfo
     pub var request: list[ReloadControllerLibraries_Request]
     pub var response: list[ReloadControllerLibraries_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[ReloadControllerLibraries_Request]? = null,
-        response: list[ReloadControllerLibraries_Response]? = null,
+        response: list[ReloadControllerLibraries_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -2209,8 +2408,10 @@ pub class ReloadControllerLibraries_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is ReloadControllerLibraries_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is ReloadControllerLibraries_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -2233,17 +2434,27 @@ pub class ReloadControllerLibraries_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("controller_manager_msgs/srv/ReloadControllerLibraries_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "controller_manager_msgs/srv/ReloadControllerLibraries_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("controller_manager_msgs/srv/ReloadControllerLibraries_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "controller_manager_msgs/srv/ReloadControllerLibraries_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -2282,7 +2493,14 @@ pub class ReloadControllerLibraries_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (ReloadControllerLibraries_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            ReloadControllerLibraries_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -2293,17 +2511,14 @@ pub class SetHardwareComponentState_Request {
     pub static let PLAIN: bool = false
     pub var name: str
     pub var target_state: State
-    fn init(
-        self,
-        name: str = "",
-        target_state: State? = null,
-    ) {
+
+    fn init(self, name: str = "", target_state: State? = null) {
         self.name = name
         self.target_state = target_state ?? State()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SetHardwareComponentState_Request) { return false }
+        if not other is SetHardwareComponentState_Request { return false }
         return self.name == other.name and self.target_state == other.target_state
     }
 
@@ -2357,17 +2572,14 @@ pub class SetHardwareComponentState_Response {
     pub static let PLAIN: bool = false
     pub var ok: bool
     pub var state: State
-    fn init(
-        self,
-        ok: bool = false,
-        state: State? = null,
-    ) {
+
+    fn init(self, ok: bool = false, state: State? = null) {
         self.ok = ok
         self.state = state ?? State()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SetHardwareComponentState_Response) { return false }
+        if not other is SetHardwareComponentState_Response { return false }
         return self.ok == other.ok and self.state == other.state
     }
 
@@ -2422,11 +2634,12 @@ pub class SetHardwareComponentState_Event {
     pub var info: ServiceEventInfo
     pub var request: list[SetHardwareComponentState_Request]
     pub var response: list[SetHardwareComponentState_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[SetHardwareComponentState_Request]? = null,
-        response: list[SetHardwareComponentState_Response]? = null,
+        response: list[SetHardwareComponentState_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -2434,8 +2647,10 @@ pub class SetHardwareComponentState_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SetHardwareComponentState_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is SetHardwareComponentState_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -2458,17 +2673,27 @@ pub class SetHardwareComponentState_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("controller_manager_msgs/srv/SetHardwareComponentState_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "controller_manager_msgs/srv/SetHardwareComponentState_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("controller_manager_msgs/srv/SetHardwareComponentState_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "controller_manager_msgs/srv/SetHardwareComponentState_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -2507,7 +2732,14 @@ pub class SetHardwareComponentState_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (SetHardwareComponentState_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            SetHardwareComponentState_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -2525,13 +2757,14 @@ pub class SwitchController_Request {
     pub var strictness: int
     pub var activate_asap: bool
     pub var timeout: Duration
+
     fn init(
         self,
         activate_controllers: list[str]? = null,
         deactivate_controllers: list[str]? = null,
         strictness: int = 0,
         activate_asap: bool = false,
-        timeout: Duration? = null,
+        timeout: Duration? = null
     ) {
         self.activate_controllers = activate_controllers ?? []
         self.deactivate_controllers = deactivate_controllers ?? []
@@ -2541,8 +2774,12 @@ pub class SwitchController_Request {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SwitchController_Request) { return false }
-        return self.activate_controllers == other.activate_controllers and self.deactivate_controllers == other.deactivate_controllers and self.strictness == other.strictness and self.activate_asap == other.activate_asap and self.timeout == other.timeout
+        if not other is SwitchController_Request { return false }
+        return self.activate_controllers == other.activate_controllers and
+            self.deactivate_controllers == other.deactivate_controllers and
+            self.strictness == other.strictness and
+            self.activate_asap == other.activate_asap and
+            self.timeout == other.timeout
     }
 
     fn __repr__(self) -> str {
@@ -2551,19 +2788,40 @@ pub class SwitchController_Request {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.activate_controllers, self.deactivate_controllers, self.strictness, self.activate_asap, self.timeout.sec, self.timeout.nanosec]
+        let v: list[any] = [
+            self.activate_controllers,
+            self.deactivate_controllers,
+            self.strictness,
+            self.activate_asap,
+            self.timeout.sec,
+            self.timeout.nanosec,
+        ]
         return _pack(1, "*S*Si?iI", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.activate_controllers, self.deactivate_controllers, self.strictness, self.activate_asap, self.timeout.sec, self.timeout.nanosec]
+        let v: list[any] = [
+            self.activate_controllers,
+            self.deactivate_controllers,
+            self.strictness,
+            self.activate_asap,
+            self.timeout.sec,
+            self.timeout.nanosec,
+        ]
         return _pack(0, "*S*Si?iI", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.activate_controllers, self.deactivate_controllers, self.strictness, self.activate_asap, self.timeout.sec, self.timeout.nanosec]
+        let v1: list[any] = [
+            self.activate_controllers,
+            self.deactivate_controllers,
+            self.strictness,
+            self.activate_asap,
+            self.timeout.sec,
+            self.timeout.nanosec,
+        ]
         _wpack("*S*Si?iI", v1)
     }
 
@@ -2595,17 +2853,14 @@ pub class SwitchController_Response {
     pub static let PLAIN: bool = false
     pub var ok: bool
     pub var message: str
-    fn init(
-        self,
-        ok: bool = false,
-        message: str = "",
-    ) {
+
+    fn init(self, ok: bool = false, message: str = "") {
         self.ok = ok
         self.message = message
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SwitchController_Response) { return false }
+        if not other is SwitchController_Response { return false }
         return self.ok == other.ok and self.message == other.message
     }
 
@@ -2660,11 +2915,12 @@ pub class SwitchController_Event {
     pub var info: ServiceEventInfo
     pub var request: list[SwitchController_Request]
     pub var response: list[SwitchController_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[SwitchController_Request]? = null,
-        response: list[SwitchController_Response]? = null,
+        response: list[SwitchController_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -2672,8 +2928,10 @@ pub class SwitchController_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is SwitchController_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is SwitchController_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -2696,17 +2954,27 @@ pub class SwitchController_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("controller_manager_msgs/srv/SwitchController_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "controller_manager_msgs/srv/SwitchController_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("controller_manager_msgs/srv/SwitchController_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "controller_manager_msgs/srv/SwitchController_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -2745,7 +3013,14 @@ pub class SwitchController_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (SwitchController_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            SwitchController_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -2755,15 +3030,13 @@ pub class UnloadController_Request {
     pub static let FIELDS: str = "name:17:0:0:"
     pub static let PLAIN: bool = false
     pub var name: str
-    fn init(
-        self,
-        name: str = "",
-    ) {
+
+    fn init(self, name: str = "") {
         self.name = name
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UnloadController_Request) { return false }
+        if not other is UnloadController_Request { return false }
         return self.name == other.name
     }
 
@@ -2817,15 +3090,13 @@ pub class UnloadController_Response {
     pub static let PLAIN: bool = true
     pub static let NATIVE_SIZE: int = 1
     pub var ok: bool
-    fn init(
-        self,
-        ok: bool = false,
-    ) {
+
+    fn init(self, ok: bool = false) {
         self.ok = ok
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UnloadController_Response) { return false }
+        if not other is UnloadController_Response { return false }
         return self.ok == other.ok
     }
 
@@ -2880,11 +3151,12 @@ pub class UnloadController_Event {
     pub var info: ServiceEventInfo
     pub var request: list[UnloadController_Request]
     pub var response: list[UnloadController_Response]
+
     fn init(
         self,
         info: ServiceEventInfo? = null,
         request: list[UnloadController_Request]? = null,
-        response: list[UnloadController_Response]? = null,
+        response: list[UnloadController_Response]? = null
     ) {
         self.info = info ?? ServiceEventInfo()
         self.request = request ?? []
@@ -2892,8 +3164,10 @@ pub class UnloadController_Event {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is UnloadController_Event) { return false }
-        return self.info == other.info and self.request == other.request and self.response == other.response
+        if not other is UnloadController_Event { return false }
+        return self.info == other.info and
+            self.request == other.request and
+            self.response == other.response
     }
 
     fn __repr__(self) -> str {
@@ -2916,17 +3190,27 @@ pub class UnloadController_Event {
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.info.event_type, self.info.stamp.sec, self.info.stamp.nanosec, self.info.client_gid, self.info.sequence_number]
+        let v1: list[any] = [
+            self.info.event_type,
+            self.info.stamp.sec,
+            self.info.stamp.nanosec,
+            self.info.client_gid,
+            self.info.sequence_number,
+        ]
         _wpack("BiI16Bq", v1)
         if self.request.len() > 1 {
-            throw ValueError("controller_manager_msgs/srv/UnloadController_Event.request exceeds its bound of 1 elements")
+            throw ValueError(
+                "controller_manager_msgs/srv/UnloadController_Event.request exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.request.len()])
         for item in self.request {
             item.wire_put()
         }
         if self.response.len() > 1 {
-            throw ValueError("controller_manager_msgs/srv/UnloadController_Event.response exceeds its bound of 1 elements")
+            throw ValueError(
+                "controller_manager_msgs/srv/UnloadController_Event.response exceeds its bound of 1 elements"
+            )
         }
         _wpack("I", [self.response.len()])
         for item in self.response {
@@ -2965,7 +3249,14 @@ pub class UnloadController_Event {
             a2.push(t2[0])
             pos = t2[1]
         }
-        return (UnloadController_Event(ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]), a1, a2), pos)
+        return (
+            UnloadController_Event(
+                ServiceEventInfo(r0[0], Time(r0[1], r0[2]), r0[3], r0[4]),
+                a1,
+                a2
+            ),
+            pos
+        )
     }
 }
 
@@ -3086,21 +3377,51 @@ register("controller_manager_msgs/srv/ListControllerTypes_Event", ListController
 register("controller_manager_msgs/srv/ListControllers_Request", ListControllers_Request)
 register("controller_manager_msgs/srv/ListControllers_Response", ListControllers_Response)
 register("controller_manager_msgs/srv/ListControllers_Event", ListControllers_Event)
-register("controller_manager_msgs/srv/ListHardwareComponents_Request", ListHardwareComponents_Request)
-register("controller_manager_msgs/srv/ListHardwareComponents_Response", ListHardwareComponents_Response)
+register(
+    "controller_manager_msgs/srv/ListHardwareComponents_Request",
+    ListHardwareComponents_Request
+)
+register(
+    "controller_manager_msgs/srv/ListHardwareComponents_Response",
+    ListHardwareComponents_Response
+)
 register("controller_manager_msgs/srv/ListHardwareComponents_Event", ListHardwareComponents_Event)
-register("controller_manager_msgs/srv/ListHardwareInterfaces_Request", ListHardwareInterfaces_Request)
-register("controller_manager_msgs/srv/ListHardwareInterfaces_Response", ListHardwareInterfaces_Response)
+register(
+    "controller_manager_msgs/srv/ListHardwareInterfaces_Request",
+    ListHardwareInterfaces_Request
+)
+register(
+    "controller_manager_msgs/srv/ListHardwareInterfaces_Response",
+    ListHardwareInterfaces_Response
+)
 register("controller_manager_msgs/srv/ListHardwareInterfaces_Event", ListHardwareInterfaces_Event)
 register("controller_manager_msgs/srv/LoadController_Request", LoadController_Request)
 register("controller_manager_msgs/srv/LoadController_Response", LoadController_Response)
 register("controller_manager_msgs/srv/LoadController_Event", LoadController_Event)
-register("controller_manager_msgs/srv/ReloadControllerLibraries_Request", ReloadControllerLibraries_Request)
-register("controller_manager_msgs/srv/ReloadControllerLibraries_Response", ReloadControllerLibraries_Response)
-register("controller_manager_msgs/srv/ReloadControllerLibraries_Event", ReloadControllerLibraries_Event)
-register("controller_manager_msgs/srv/SetHardwareComponentState_Request", SetHardwareComponentState_Request)
-register("controller_manager_msgs/srv/SetHardwareComponentState_Response", SetHardwareComponentState_Response)
-register("controller_manager_msgs/srv/SetHardwareComponentState_Event", SetHardwareComponentState_Event)
+register(
+    "controller_manager_msgs/srv/ReloadControllerLibraries_Request",
+    ReloadControllerLibraries_Request
+)
+register(
+    "controller_manager_msgs/srv/ReloadControllerLibraries_Response",
+    ReloadControllerLibraries_Response
+)
+register(
+    "controller_manager_msgs/srv/ReloadControllerLibraries_Event",
+    ReloadControllerLibraries_Event
+)
+register(
+    "controller_manager_msgs/srv/SetHardwareComponentState_Request",
+    SetHardwareComponentState_Request
+)
+register(
+    "controller_manager_msgs/srv/SetHardwareComponentState_Response",
+    SetHardwareComponentState_Response
+)
+register(
+    "controller_manager_msgs/srv/SetHardwareComponentState_Event",
+    SetHardwareComponentState_Event
+)
 register("controller_manager_msgs/srv/SwitchController_Request", SwitchController_Request)
 register("controller_manager_msgs/srv/SwitchController_Response", SwitchController_Response)
 register("controller_manager_msgs/srv/SwitchController_Event", SwitchController_Event)

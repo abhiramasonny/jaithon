@@ -7,7 +7,6 @@
 #: only test pointers when no `__eq__` can run, so a class it cannot pin is
 #: checked at run time, and a pinned class with `__eq__` or any ordering goes
 #: through the interpreter's own comparison. Every method counts its calls.
-
 class Counter {
     pub var n: int
 

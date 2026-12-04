@@ -538,7 +538,17 @@ pub class CompiledStep {
 
     #: A step that replays `recorded` rather than running a graph.
     pub static fn replaying(recorded: ReplayedStep) -> CompiledStep {
-        let made = CompiledStep(-1, recorded.params, [], [], [], [], false, recorded.batch_size, recorded.classes)
+        let made = CompiledStep(
+            -1,
+            recorded.params,
+            [],
+            [],
+            [],
+            [],
+            false,
+            recorded.batch_size,
+            recorded.classes
+        )
         made.replay = recorded
         return made
     }

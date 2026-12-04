@@ -15,7 +15,16 @@ pub class Region {
     pub var text: str
     pub var func: Func
 
-    pub fn init(self, name: str, start: int, end: int, params: list[tuple[str, str]], outs: list[str], text: str, func: Func) {
+    pub fn init(
+        self,
+        name: str,
+        start: int,
+        end: int,
+        params: list[tuple[str, str]],
+        outs: list[str],
+        text: str,
+        func: Func
+    ) {
         self.name = name
         self.start = start
         self.end = end
@@ -83,7 +92,9 @@ pub class Outliner {
         let init = node.child("init")
         if init is null { return false }
         let call = init ?? (throw ValueError("tier: init"))
-        if call.kind != NodeKind.Call or call.require("callee").kind != NodeKind.Ident { return false }
+        if call.kind != NodeKind.Call or call.require("callee").kind != NodeKind.Ident {
+            return false
+        }
         let callee = call.require("callee").text("name")
         if callee in self.unit.fns {
             return probe.tt(self.unit.fns[callee].decl.type_field("returnType")) == "[f32"
@@ -118,7 +129,9 @@ pub class Outliner {
                 if p.kind == NodeKind.PatBind {
                     var code = kind_code(self.unit.ctx.type_of(p))
                     if code == "f" and self._float32_list(node, p) { code = "g" }
-                    self.decls.push(_Decl(p.text("name"), code, node.span.start, node.span.end, scope_end))
+                    self.decls.push(
+                        _Decl(p.text("name"), code, node.span.start, node.span.end, scope_end)
+                    )
                 }
             }
         } elif node.kind == NodeKind.For {
@@ -126,7 +139,9 @@ pub class Outliner {
             if pat.kind == NodeKind.PatBind {
                 var code = kind_code(self.unit.ctx.type_of(pat))
                 if code == "" { code = "I" }
-                self.decls.push(_Decl(pat.text("name"), code, node.span.start, node.span.end, node.span.end))
+                self.decls.push(
+                    _Decl(pat.text("name"), code, node.span.start, node.span.end, node.span.end)
+                )
             }
         }
         let inner_end = if node.kind == NodeKind.Block { node.span.end } else { scope_end }
@@ -154,10 +169,15 @@ pub class Outliner {
         var bad: list[bool] = [false]
         fn scan(n: Node) -> void {
             let k = n.kind
-            if k == NodeKind.Return or k == NodeKind.Yield or k == NodeKind.Throw or k == NodeKind.Try {
+            if k == NodeKind.Return or
+                k == NodeKind.Yield or
+                k == NodeKind.Throw or
+                k == NodeKind.Try {
                 bad[0] = true
             }
-            if (k == NodeKind.Break or k == NodeKind.Continue) and (n.opt_text("label") ?? "") != "" { bad[0] = true }
+            if (k == NodeKind.Break or k == NodeKind.Continue) and (n.opt_text("label") ?? "") != "" {
+                bad[0] = true
+            }
             if k == NodeKind.Ident {
                 let name = n.text("name")
                 if name not in seen {
@@ -188,7 +208,7 @@ pub class Outliner {
         for name in used {
             var visible: _Decl? = null
             for d in self.decls {
-                if d.name != name or (d.start >= s0 and d.end <= s1) { continue }
+                if d.name != name or d.start >= s0 and d.end <= s1 { continue }
                 let encloses = d.start < s0 and d.scope_end >= s1
                 if encloses { visible = d }
             }
@@ -198,7 +218,9 @@ pub class Outliner {
             if code == "" { return false }
             params.push((name, code))
             if name in assigned {
-                if code == "f" or code == "g" or code == "i" or code == "b" or code == "y" { return false }
+                if code == "f" or code == "g" or code == "i" or code == "b" or code == "y" {
+                    return false
+                }
                 outs.push(name)
             }
         }
@@ -221,14 +243,18 @@ pub class Outliner {
             return false
         }
         let text = _slice(self.source, s0, s1)
-        self.regions.push(Region(rname, s0, s1, params, outs, text, func ?? (throw ValueError("tier: region"))))
+        self.regions.push(
+            Region(rname, s0, s1, params, outs, text, func ?? (throw ValueError("tier: region")))
+        )
         return true
     }
 }
 
 fn _slice(source: str, start: int, end: int) -> str { return source[start:end] }
 
-fn _word(c: int) -> bool { return (c >= 97 and c <= 122) or (c >= 65 and c <= 90) or c == 95 or (c >= 48 and c <= 57) }
+fn _word(c: int) -> bool {
+    return c >= 97 and c <= 122 or c >= 65 and c <= 90 or c == 95 or c >= 48 and c <= 57
+}
 
 fn _idents(text: str) -> list[str] {
     var out: list[str] = []

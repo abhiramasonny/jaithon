@@ -30,7 +30,9 @@ fn stats(lat: list[int]) -> list[float] {
     let s = sorted(lat)
     var slow = 0
     for x in s { if x > 50_000 { slow += 1 } }
-    let at = fn(q: float) -> float { return float(s[min(s.len() - 1, int(float(s.len()) * q))]) / 1000.0 }
+    let at = fn(q: float) -> float {
+        return float(s[min(s.len() - 1, int(float(s.len()) * q))]) / 1000.0
+    }
     return [at(0.5), at(0.99), at(0.999), float(slow)]
 }
 
@@ -44,7 +46,9 @@ fn client(ctx: Context) -> list[list[float]] {
     var got = 0
     n.subscribe(Int64, "wake_pong", fn(m: any) -> void { got += 1 }, qos: QoS(10))
     let p = n.publisher(Int64, "wake_ping", qos: QoS(10))
-    while p.get_subscription_count() == 0 or n.count_publishers("wake_pong") == 0 { ex.spin_once(0.01) }
+    while p.get_subscription_count() == 0 or n.count_publishers("wake_pong") == 0 {
+        ex.spin_once(0.01)
+    }
     let req = AddTwoInts.Request(a: 1, b: 2)
     for _w in 0..1000 { ex.spin_until_future_complete(cli.call_async(req), 5.0) }
     var call_lat: list[int] = []
@@ -68,7 +72,13 @@ fn client(ctx: Context) -> list[list[float]] {
 fn main() -> int {
     let args = argv()
     let name = if args.len() > 1 { args[args.len() - 1] } else { "normal" }
-    let priority = if name == "high" { Priority.HIGH } elif name == "realtime" { Priority.REALTIME } else { Priority.NORMAL }
+    let priority = if name == "high" {
+        Priority.HIGH
+    } elif name == "realtime" {
+        Priority.REALTIME
+    } else {
+        Priority.NORMAL
+    }
     let ctx = Context(args: [])
     let ex = MultiThreadedExecutor(context: ctx)
     ex.add_isolate(server, name: "wake_server", priority: priority)
@@ -79,7 +89,9 @@ fn main() -> int {
     if not done { throw RuntimeError("the client isolate did not finish") }
     let caps = f"spin max {(__prim__.os_env().get("JAIROS_SPIN_MAX_NS") ?? "200000")} start {(__prim__.os_env().get("JAIROS_SPIN_START_NS") ?? "20000")}"
     for (label, r) in [("service round trip", result[0]), ("topic round trip", result[1])] {
-        print(f"| jaiROS cross isolate {name} {caps} | {label} | {r[0]:.1f} | {r[1]:.1f} | {r[2]:.1f} | {int(r[3])} slow > 50 us of {CALLS} |")
+        print(
+            f"| jaiROS cross isolate {name} {caps} | {label} | {r[0]:.1f} | {r[1]:.1f} | {r[2]:.1f} | {int(r[3])} slow > 50 us of {CALLS} |"
+        )
     }
     return 0
 }

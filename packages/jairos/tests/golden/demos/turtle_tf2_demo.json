@@ -1,0 +1,31 @@
+{
+ "scenario": "turtle_tf2_demo",
+ "procs": {
+  "turtlesim": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [turtlesim]: Starting turtlesim with node name /turtlesim",
+    "[INFO] [T] [turtlesim]: Spawning turtle [turtle1] at x=[5.544445], y=[5.544445], theta=[0.000000]",
+    "[INFO] [T] [turtlesim]: Spawning turtle [turtle2] at x=[4.000000], y=[2.000000], theta=[0.000000]"
+   ],
+   "exit": null
+  },
+  "broadcaster1": {
+   "stdout": [],
+   "stderr": [],
+   "exit": null
+  },
+  "broadcaster2": {
+   "stdout": [],
+   "stderr": [],
+   "exit": null
+  },
+  "listener": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [turtle_tf2_frame_listener]: Successfully spawned"
+   ],
+   "exit": null
+  }
+ }
+}

@@ -9,7 +9,9 @@ from std.test import assert_eq, assert_true, assert_false, assert_throws
 
 fn fresh() -> Context { return Context(args: [], time: TimeSource.manual_at()) }
 
-fn quiet(ctx: Context, name: str) -> Node { return Node(name, context: ctx, enable_rosout: false, start_parameter_services: false) }
+fn quiet(ctx: Context, name: str) -> Node {
+    return Node(name, context: ctx, enable_rosout: false, start_parameter_services: false)
+}
 
 class Flag extends Waitable {
     pub var ready: bool
@@ -32,7 +34,9 @@ class Flag extends Waitable {
 fn test_wait_set_takes_requests_and_responses() -> void {
     let ctx = fresh()
     let n = quiet(ctx, "manual")
-    let srv = n.service(AddTwoInts, "manual_add", fn(rq: any, rs: any) -> any { throw RuntimeError("the callback must not run") })
+    let srv = n.service(AddTwoInts, "manual_add", fn(rq: any, rs: any) -> any {
+        throw RuntimeError("the callback must not run")
+    })
     let cli = n.client(AddTwoInts, "manual_add")
     let ws = WaitSet(ctx)
     ws.add_service(srv)
@@ -175,7 +179,9 @@ fn test_wait_set_takes_responses_from_another_isolate() -> void {
 fn test_wait_set_takes_requests_from_another_isolate() -> void {
     let ctx = Context(args: [])
     let n = quiet(ctx, "ws_server")
-    let srv = n.service(AddTwoInts, "ws_local_add", fn(rq: any, rs: any) -> any { throw RuntimeError("the callback must not run") })
+    let srv = n.service(AddTwoInts, "ws_local_add", fn(rq: any, rs: any) -> any {
+        throw RuntimeError("the callback must not run")
+    })
     let ws = WaitSet(ctx)
     ws.add_service(srv)
     let ex = MultiThreadedExecutor(context: ctx)
@@ -192,7 +198,8 @@ fn test_wait_set_takes_requests_from_another_isolate() -> void {
         ws.wait(0.02)
         try {
             done = ex.join(0.02)
-        } catch e: RuntimeError {}
+        } catch e: RuntimeError {
+        }
     }
     ws.remove_service(srv)
     ctx.shutdown()

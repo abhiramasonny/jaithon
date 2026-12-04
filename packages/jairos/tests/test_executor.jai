@@ -151,7 +151,9 @@ class Doubler extends Node {
         self.subscribe(Twist, "raw", self.on_raw)
     }
 
-    fn on_raw(self, m: Twist) -> void { self.out.publish(Twist(Vector3(m.linear.x * 2.0, 0.0, 0.0), Vector3())) }
+    fn on_raw(self, m: Twist) -> void {
+        self.out.publish(Twist(Vector3(m.linear.x * 2.0, 0.0, 0.0), Vector3()))
+    }
 }
 
 fn doubler_isolate(ctx: Context) -> int {
@@ -165,7 +167,9 @@ fn names_isolate(ctx: Context, chatter: str, n: int) -> int {
     let node = Node("remote_talker", enable_rosout: false)
     let p = node.publisher(String, chatter, qos: QoS(depth: 100, history: History.KEEP_ALL))
     let t0 = monotonic_ns()
-    while p.get_subscription_count() == 0 and monotonic_ns() - t0 < 5_000_000_000 { node.wait_for_graph_change(timeout: 0.1) }
+    while p.get_subscription_count() == 0 and monotonic_ns() - t0 < 5_000_000_000 {
+        node.wait_for_graph_change(timeout: 0.1)
+    }
     for i in 0..n { p.publish(String(data: f"m{i}")) }
     p.wait_for_all_acked(ros.sec(5.0))
     return n
@@ -189,7 +193,9 @@ fn test_multi_isolate_nodes_exchange_messages() -> void {
     let p = n.publisher(Twist, "raw")
     n.subscribe(Twist, "doubled", |m| got.push(m.linear.x))
     ex.add_node(n)
-    assert_true(wait_until(ex, || p.get_subscription_count() == 1 and n.count_publishers("doubled") == 1))
+    assert_true(
+        wait_until(ex, || p.get_subscription_count() == 1 and n.count_publishers("doubled") == 1)
+    )
     assert_eq(p.link_stats()[0].transport, "cross-isolate")
     let names = n.get_node_names()
     assert_true(names.contains("doubler") and names.contains("driver"))

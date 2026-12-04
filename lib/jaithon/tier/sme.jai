@@ -53,7 +53,7 @@ class _Asm {
 
     #: kind 0: b (cond -1) or b.cond; kind 1: cbz (cond 0) or cbnz on `reg`.
     pub fn jump(self, l: int, cond: int = -1, kind: int = 0, reg: int = 0) -> void {
-        self.fixes.push((self.words.len(), l, kind << 8 | (cond + 1), reg))
+        self.fixes.push((self.words.len(), l, kind << 8 | cond + 1, reg))
         self.put(0)
     }
 
@@ -125,7 +125,16 @@ fn _off(t: int) -> int {
 #: Pack `rows` rows of `kb` elements (row stride `rs` bytes, rows from x11) into `dst` as
 #: k-major panels `width` bytes wide, transposing vl x vl blocks through ZA0; rows past
 #: `rows` are zero. Clobbers x12-x17 and x30.
-fn _pack(a: _Asm, f32: bool, sh: int, rs: int, rows: int, groups: int, dst: int, width: int) -> void {
+fn _pack(
+    a: _Asm,
+    f32: bool,
+    sh: int,
+    rs: int,
+    rows: int,
+    groups: int,
+    dst: int,
+    width: int
+) -> void {
     let zero0 = if f32 { 0x11 } else { 0x01 }
     a.put(movz(13, 0, 0))
     let lk = a.label()

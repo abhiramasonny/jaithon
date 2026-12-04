@@ -339,6 +339,43 @@ EQ_TENDON_XML = """<mujoco model="eq_tendon"><option timestep="0.002" integrator
 </actuator></mujoco>"""
 
 
+TENDON_SPATIAL_XML = """<mujoco model="tendon_spatial"><option timestep="0.002" integrator="implicitfast"/>
+<worldbody>
+ <site name="anchor" pos="0 0 1.2"/>
+ <body name="l1" pos="0 0 1"><joint name="h1" type="hinge" axis="0 1 0" damping="0.1"/>
+  <geom type="capsule" fromto="0 0 0 0.3 0 0" size="0.03"/><site name="s1" pos="0.15 0 0.03"/>
+  <body name="l2" pos="0.3 0 0"><joint name="h2" type="hinge" axis="0 1 0"/>
+   <geom type="capsule" fromto="0 0 0 0.3 0 0" size="0.03"/><site name="s2" pos="0.25 0 0.03"/>
+   <body name="l3" pos="0.3 0 0"><joint name="h3" type="hinge" axis="0 1 0"/>
+    <geom type="capsule" fromto="0 0 0 0.2 0 0" size="0.02"/><site name="s3" pos="0.2 0 0"/></body></body></body>
+ <body name="slider" pos="0.4 0 0.5"><joint name="x" type="slide" axis="1 0 0"/><geom type="box" size="0.05 0.05 0.05" mass="0.3"/>
+  <site name="s4" pos="0 0 0.05"/></body>
+</worldbody>
+<tendon>
+ <spatial name="cable" stiffness="40" damping="2" frictionloss="0.05" springlength="0.7 0.75" range="0.6 0.9" limited="true">
+  <site site="anchor"/><site site="s1"/><site site="s2"/><pulley divisor="2"/><site site="s2"/><site site="s3"/>
+ </spatial>
+ <spatial name="tie" limited="true" range="0 0.75"><site site="s3"/><site site="s4"/></spatial>
+ <fixed name="pair" limited="true" range="-0.3 0.4" frictionloss="0.02" damping="0.5" stiffness="3">
+  <joint joint="h2" coef="1"/><joint joint="h3" coef="0.5"/></fixed>
+</tendon>
+<actuator><general name="pull" tendon="cable" gainprm="10" biastype="affine" biasprm="0 0 -1"/></actuator>
+</mujoco>"""
+
+EQ_SITES_XML = """<mujoco model="eq_sites"><option timestep="0.002"/>
+<worldbody>
+ <site name="w" pos="0.2 0 1.2"/>
+ <body name="a" pos="0 0 1"><joint name="ha" type="hinge" axis="0 1 0"/><geom type="capsule" fromto="0 0 0 0.3 0 0" size="0.03"/>
+  <site name="ta" pos="0.3 0 0" quat="0.9 0.1 0.2 0.3"/></body>
+ <body name="b" pos="0.35 0.05 0.9" quat="0.8 0.2 0.1 0.3"><freejoint/><geom type="box" size="0.06 0.04 0.03" mass="0.4"/>
+  <site name="tb" pos="-0.05 -0.05 0.1" quat="0.7 0.1 0.6 0.2"/><site name="tc" pos="0.06 0 0"/></body>
+</worldbody>
+<equality>
+ <weld site1="ta" site2="tb" torquescale="0.7" solref="0.01 1"/>
+ <connect site1="tc" site2="w"/>
+</equality></mujoco>"""
+
+
 def eq_rows(m, d):
     """The equality rows of the current mj_forward: dense J, aref, D, pos."""
     ne = int(d.ne)
@@ -362,6 +399,8 @@ def equality():
         ("eq_weld", EQ_WELD_XML, 1000),
         ("eq_joint", EQ_JOINT_XML, 1000),
         ("eq_tendon", EQ_TENDON_XML, 1000),
+        ("tendon_spatial", TENDON_SPATIAL_XML, 1500),
+        ("eq_sites", EQ_SITES_XML, 1000),
     ]:
         m = mujoco.MjModel.from_xml_string(xml)
         d = mujoco.MjData(m)
@@ -375,8 +414,13 @@ def equality():
             mujoco.mj_forward(m, d)
             st = {"qpos": arr(d.qpos), "qvel": arr(d.qvel), "ctrl": arr(d.ctrl), "qacc": arr(d.qacc)}
             st.update(eq_rows(m, d))
+            st["ten_length"] = arr(d.ten_length)
+            st["nefc"] = int(d.nefc)
+            st["efc_type"] = [int(x) for x in d.efc_type[: d.nefc]]
+            st["efc_aref"] = arr(d.efc_aref[: d.nefc])
+            st["efc_D"] = arr(d.efc_D[: d.nefc])
             states.append(st)
-        ctrl = [0.15, 0.3] if m.nu else None
+        ctrl = ([0.15, 0.3] if m.nu == 2 else [0.5]) if m.nu else None
         write(name, {"xml": xml, "eq_data": arr(m.eq_data), "states": states, "traj": trajectory(m, steps, ctrl=ctrl, every=10)})
     if os.path.isdir(MENAGERIE):
         m = mujoco.MjModel.from_xml_path(os.path.join(MENAGERIE, "franka_emika_panda", "scene.xml"))

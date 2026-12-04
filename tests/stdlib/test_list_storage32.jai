@@ -118,7 +118,10 @@ fn test_f32_round_and_pack_params() -> void {
     assert_eq(len(packed), 24)
     var got: list[int] = []
     for k in 0..24 { got.push(packed[k]) }
-    assert_eq(got, [0, 0, 128, 63, 255, 255, 255, 255, 3, 0, 0, 0, 0, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 0])
+    assert_eq(
+        got,
+        [0, 0, 128, 63, 255, 255, 255, 255, 3, 0, 0, 0, 0, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 0]
+    )
 }
 
 fn test_function_source_names_the_defining_file() -> void {
@@ -170,7 +173,11 @@ fn test_gpu_arrays_and_launches() -> void {
     boxed[0] = "s"
     assert_false(__prim__.gpu_array_is(boxed))
     var refused = false
-    try { __prim__.gpu_launch(kernel, [boxed, y], __prim__.pack_params("", []), [1], []) } catch e: TypeError { refused = true }
+    try {
+        __prim__.gpu_launch(kernel, [boxed, y], __prim__.pack_params("", []), [1], [])
+    } catch e: TypeError {
+        refused = true
+    }
     assert_true(refused)
     for _r in 0..200 { __prim__.gpu_array_new(F32, 1000) }
 }

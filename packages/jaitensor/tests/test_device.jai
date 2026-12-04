@@ -36,7 +36,11 @@ fn random(shape: list[int], seed: int) -> Tensor {
 fn product_program(rows: int, inner: int, columns: int) -> CoreMLProgram? {
     let builder = __prim__.graph_new()
     let x = __prim__.graph_input(builder, [rows, inner])
-    let w = __prim__.graph_constant(builder, [float((i * 7) % 13) * 0.01 - 0.06 for i in 0..inner * columns], [inner, columns])
+    let w = __prim__.graph_constant(
+        builder,
+        [float(i * 7 % 13) * 0.01 - 0.06 for i in 0..inner * columns],
+        [inner, columns]
+    )
     let y = __prim__.graph_unary(builder, __prim__.graph_matmul(builder, x, w), 1)
     let program = CoreMLProgram.of(builder, [x], [y])
     __prim__.graph_free(builder)
@@ -53,10 +57,18 @@ fn identity(n: int) -> Tensor {
 
 fn test_products_route_by_size_and_residency_alone() -> void {
     if not accel.available() { return }
-    assert_eq(sched.product_device(16, 16, 16, false), "cpu", "a small product with settled operands")
+    assert_eq(
+        sched.product_device(16, 16, 16, false),
+        "cpu",
+        "a small product with settled operands"
+    )
     assert_eq(sched.product_device(16, 16, 16, true), "gpu", "the same product behind GPU work")
     assert_eq(sched.product_device(1024, 1024, 1024, false), "gpu", "a large product")
-    assert_eq(sched.product_device(16, 16, 16, false, "float16"), "gpu", "half precision stays on the GPU")
+    assert_eq(
+        sched.product_device(16, 16, 16, false, "float16"),
+        "gpu",
+        "half precision stays on the GPU"
+    )
     let written = Tensor([64, 64])
     let a = random([64, 64], 3)
     let b = random([64, 64], 4)
@@ -77,7 +89,11 @@ fn test_chains_and_models_are_weighed_in_one_place() -> void {
     assert_eq(sched.chain_device(small, 30, 3, 0.33, extra_kernels: 15), "cpu", "an iris step")
     assert_eq(sched.chain_device([[4096, 4096, 0]], 64, 1, 1.0), "gpu", "a wide product")
     if accel.available() {
-        assert_eq(host_chain_wins(small, 30, 3, 0.33, extra_kernels: 15), true, "the CPU route asks the scheduler")
+        assert_eq(
+            host_chain_wins(small, 30, 3, 0.33, extra_kernels: 15),
+            true,
+            "the CPU route asks the scheduler"
+        )
     }
     assert_eq(sched.model_device(2.0, 1.0, -1.0), "ane", "an engine twice as fast")
     assert_eq(sched.model_device(1.0, 0.95, -1.0), "gpu", "one that barely wins")
@@ -167,7 +183,11 @@ fn test_gpu_work_runs_while_a_prediction_is_held() -> void {
     sched.hold_next_prediction(300)
     let clock = Instant.now()
     let (pending, outs) = runner.submit([x])
-    assert_lt(clock.elapsed().to_seconds(), 0.2, "submit returns without waiting for the prediction")
+    assert_lt(
+        clock.elapsed().to_seconds(),
+        0.2,
+        "submit returns without waiting for the prediction"
+    )
     assert_true(not pending.ready(), "which is still held")
     assert_eq(sched.backlog("cpu").pending, 1, "and counted as queued")
     gpu.matmul_async(a.buffer(), b.buffer(), c.buffer(), 128, 128, 128)
@@ -242,7 +262,11 @@ fn test_every_gpu_entry_point_waits_for_a_held_output() -> void {
     sched.hold_next_prediction(150)
     let (fourth, before) = runner.submit([x])
     x.buffer().upload([0.0 for _i in 0..512])
-    assert_lt(relative_error(before, want), 1.0e-6, "a host write to an input waits for the prediction reading it")
+    assert_lt(
+        relative_error(before, want),
+        1.0e-6,
+        "a host write to an input waits for the prediction reading it"
+    )
     fourth.wait()
     for t in want + held + again + before + [x, doubled, through, eye] { t.free() }
     kernel.free()
@@ -261,7 +285,14 @@ fn test_an_auto_router_compiles_in_the_background_and_switches_when_ready() -> v
         return exact.run(given)
     }
     let structure = f"test-background-{pid()}"
-    sched.record(f"test-background:{__prim__.jaic_build_id()}:{structure}", 2.0, -1.0, 0.5, "cpu", 1.0)
+    sched.record(
+        f"test-background:{__prim__.jaic_build_id()}:{structure}",
+        2.0,
+        -1.0,
+        0.5,
+        "cpu",
+        1.0
+    )
     let fresh = product_program(32, 64, 32)
     if fresh is null { return }
     let router = InferenceRouter(fresh, "test-background", warm: 0, structure: structure)
@@ -272,7 +303,11 @@ fn test_an_auto_router_compiles_in_the_background_and_switches_when_ready() -> v
         for t in router.run([x], gpu_path, "auto") { t.free() }
         calls += 1
     }
-    assert_eq(router.route(), "cpu", "the structure's timings pick the CPU program once it has loaded")
+    assert_eq(
+        router.route(),
+        "cpu",
+        "the structure's timings pick the CPU program once it has loaded"
+    )
     assert_true(served[0] >= 1, f"the GPU path served the {served[0]} calls made while it compiled")
     assert_true(router.prepare_ms > 0.0, "the compile and load were timed")
     assert_eq(router.compile_waits, 0, "no call waited for the compile")
@@ -285,12 +320,42 @@ fn test_a_replayed_step_is_weighed_against_the_cpu_route() -> void {
     let products = [[784, 128, 0], [128, 64, 0], [64, 10, 0]]
     let work = 64 * (784 * 128 + 128 * 64 + 64 * 10)
     let adam = sched.host_update_seconds(109386, 2)
-    let plain = sched.chain_device(products, 64, 3, 0.005, extra_kernels: 15, capped: false, host_extra_seconds: adam)
-    let slow_replay = sched.chain_device(products, 64, 3, 0.005, extra_kernels: 15, capped: false, host_extra_seconds: adam, gpu_step_seconds: 1.0)
+    let plain = sched.chain_device(
+        products,
+        64,
+        3,
+        0.005,
+        extra_kernels: 15,
+        capped: false,
+        host_extra_seconds: adam
+    )
+    let slow_replay = sched.chain_device(
+        products,
+        64,
+        3,
+        0.005,
+        extra_kernels: 15,
+        capped: false,
+        host_extra_seconds: adam,
+        gpu_step_seconds: 1.0
+    )
     assert_eq(slow_replay, plain, "a replay slower than both changes nothing")
-    let replayed = sched.chain_device(products, 64, 3, 0.005, extra_kernels: 15, capped: false, host_extra_seconds: adam, gpu_step_seconds: sched.replay_step_seconds(work))
+    let replayed = sched.chain_device(
+        products,
+        64,
+        3,
+        0.005,
+        extra_kernels: 15,
+        capped: false,
+        host_extra_seconds: adam,
+        gpu_step_seconds: sched.replay_step_seconds(work)
+    )
     assert_eq(replayed, "gpu", "an Adam step replayed on the GPU beats the CPU route")
-    assert_lt(sched.replay_step_seconds(work), 0.0001, "and is modelled near the 71-85 us it measured")
+    assert_lt(
+        sched.replay_step_seconds(work),
+        0.0001,
+        "and is modelled near the 71-85 us it measured"
+    )
 }
 
 fn test_a_small_dense_fit_trains_where_replay_wins() -> void {
@@ -301,19 +366,41 @@ fn test_a_small_dense_fit_trains_where_replay_wins() -> void {
     var labels: list[float] = []
     for i in 0..640 { labels.push(float(i % 10)) }
     let y = Tensor([640], labels)
-    let model = Sequential([Dense(128, activation: Activation.Relu), Dense(64, activation: Activation.Relu), Dense(10)])
-    model.compile(optimizer: SGD(learning_rate: 0.01, momentum: 0.9), loss: SparseCategoricalCrossentropy(from_logits: true))
+    let model = Sequential(
+        [
+            Dense(128, activation: Activation.Relu),
+            Dense(64, activation: Activation.Relu),
+            Dense(10),
+        ]
+    )
+    model.compile(
+        optimizer: SGD(learning_rate: 0.01, momentum: 0.9),
+        loss: SparseCategoricalCrossentropy(from_logits: true)
+    )
     model.fit(Dataset(x, y), epochs: 1, batch_size: 64, verbose: false, plot_path: null)
-    assert_eq(model.training_route(), "compiled", "momentum at [784-128-64-10] by 64 replays on the GPU rather than the CPU route")
+    assert_eq(
+        model.training_route(),
+        "compiled",
+        "momentum at [784-128-64-10] by 64 replays on the GPU rather than the CPU route"
+    )
     model.free()
 }
 
 fn test_export_pays_only_for_enough_calls() -> void {
     let known = sched.Timings(1.0, 0.4, -1.0, "ane", 300.0)
-    assert_true(not sched.export_pays(known, 1.0, 10.0), "ten calls saving 0.6 ms do not pay for 300 ms")
+    assert_true(
+        not sched.export_pays(known, 1.0, 10.0),
+        "ten calls saving 0.6 ms do not pay for 300 ms"
+    )
     assert_true(sched.export_pays(known, 1.0, 1000.0), "a thousand do")
-    assert_true(not sched.export_pays(sched.Timings(1.0, 2.0, -1.0, "gpu", 1.0), 1.0, 1.0e9), "a GPU choice never exports")
-    assert_true(sched.export_pays(null, 2.0, 400.0), "unmeasured, half of a 2 ms call over 400 calls pays for the prior")
+    assert_true(
+        not sched.export_pays(sched.Timings(1.0, 2.0, -1.0, "gpu", 1.0), 1.0, 1.0e9),
+        "a GPU choice never exports"
+    )
+    assert_true(
+        sched.export_pays(null, 2.0, 400.0),
+        "unmeasured, half of a 2 ms call over 400 calls pays for the prior"
+    )
     assert_true(not sched.export_pays(null, 2.0, 200.0), "over 200 it does not")
     assert_eq(sched.expected_calls(3, 10.0), 10.0, "the learned run length stands when longer")
     assert_eq(sched.expected_calls(50, 10.0), 50.0, "else the calls so far")

@@ -1,6 +1,5 @@
-#: Franka Panda (MuJoCo Menagerie, with its hand) picking up cubes on a table and stacking them: damped
-#: least-squares IK to joint waypoints, the arm's own position actuators, one position actuator per finger, all
-#: contact by the physics. Simulates first, then renders 1080p60. Run: `jaithon run packages/jaizebo/tools/record_panda.jai -- <out.mp4>`.
+#: Franka Panda (Menagerie, hand fingers coupled by its tendon and joint equality) stacking cubes with IK waypoints
+#: and real contact; simulates, then renders 1080p60. Run: `jaithon run packages/jaizebo/tools/record_panda.jai -- <out.mp4>`.
 import std.math as math
 import std.os as os
 from std.linalg import vec3
@@ -35,13 +34,6 @@ fn _material(b: Builder, name: str, rgba: list[float], rough: float) -> str {
 
 fn build() -> Builder {
     let b = load_mjcf(f"{menagerie}/franka_emika_panda/panda.xml")
-    for (name, joint) in [("finger1", "finger_joint1"), ("finger2", "finger_joint2")] {
-        let a = b.add_actuator(name, b.joint_id(joint))
-        a.gain = 1500.0
-        a.bias = [0.0, -1500.0, -80.0]
-        a.forcelimited = true
-        a.forcerange = [-40.0, 40.0]
-    }
     b.bodies[1].pos[2] += table_z
     let t = b.add_geom("table", 0, GEOM_BOX, [1.0, 0.48, 0.02])
     t.pos = [0.3, 0.0, table_z - 0.02]
@@ -215,8 +207,7 @@ fn command(t: float) -> void {
     let s = if b.t > a.t { _smooth((t - a.t) / (b.t - a.t)) } else { 1.0 }
     for j in 0..7 { w.ctrl[j] = a.q[j] + (b.q[j] - a.q[j]) * s }
     let g = if b.grip < a.grip { b.grip } else { a.grip + (b.grip - a.grip) * s }
-    w.ctrl[7] = g
-    w.ctrl[8] = g
+    w.ctrl[7] = g * 255.0 / 0.04
 }
 
 let dt = m.opt[0]
@@ -240,6 +231,8 @@ if sim_only { os.exit(0) }
 
 let sync = SceneSync(w, planes: false)
 let env = Environment(sync.scene, "airfield", pad: false)
+let look = demo_settings()
+look.aperture = 0.016
 let has_desk = env.add_asset("metal_office_desk", 0.3, 0.0)
 if not has_desk { print("metal_office_desk asset missing: the table is invisible") }
 let orbit = OrbitRig(vec3(0.4, 0.0, 1.0), 2.3, 0.75, 0.07, -0.9, 0.62)
@@ -266,7 +259,10 @@ fn camera_at(t: float) -> Camera {
     let close_cam = close.update(vec3(p[0], p[1], p[2] + 0.02), dtf)
     let wide = orbit.at(t, vec3(0.4, 0.0, 1.05))
     let mix = 0.5 - 0.5 * math.cos(2.0 * math.PI * t / 14.0)
-    return blend(wide, close_cam, (mix - 0.35) / 0.3)
+    let cam = blend(wide, close_cam, (mix - 0.35) / 0.3)
+    env.update(cam.pose.p)
+    look.focus_distance = (cam.pose.p - vec3(p[0], p[1], p[2])).length()
+    return cam
 }
 
 let start = monotonic_ns()
@@ -281,6 +277,6 @@ record_scene(
     codec: "h264",
     quality: 24000000.0,
     mode: RASTER,
-    settings: demo_settings()
+    settings: look
 )
 print(f"panda: {frames} frames rendered in {(monotonic_ns() - start) / 1e9:.1f} s -> {out}")

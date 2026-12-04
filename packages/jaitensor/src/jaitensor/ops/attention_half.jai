@@ -436,7 +436,9 @@ fn flash_kernel(entry: str, element: str, hd: int) -> Kernel {
     source = source.replace("_TILE_", f"{tile_rows(hd)}").replace("_BLOCK_", "32")
     let kernel = Kernel.compile(source, entry)
     if fused and kernel.max_group_size() < GROUP {
-        throw RuntimeError(f"{name} needs a threadgroup of {GROUP}, the device allows {kernel.max_group_size()}")
+        throw RuntimeError(
+            f"{name} needs a threadgroup of {GROUP}, the device allows {kernel.max_group_size()}"
+        )
     }
     _kernels[name] = kernel
     return kernel
@@ -466,13 +468,21 @@ fn padded(rows: int) -> int { return (rows + 63) // 64 * 64 }
 
 fn upstream_peak(upstream: Tensor, peak: Tensor, values: int, element: str) -> void {
     peak.buffer().fill_zero()
-    flash_kernel("fa_absmax", element, 64).dispatch_async([upstream.buffer(), peak.buffer()], values // 4, [values // 4])
+    flash_kernel("fa_absmax", element, 64).dispatch_async(
+        [upstream.buffer(), peak.buffer()],
+        values // 4,
+        [values // 4]
+    )
 }
 
 fn scaled_narrow(upstream: Tensor, peak: Tensor, values: int, element: str) -> Buffer {
     upstream_peak(upstream, peak, values, element)
     let copy = Buffer((values + 1) // 2)
-    flash_kernel("fa_scaled_cast", element, 64).dispatch_async([upstream.buffer(), copy, peak.buffer()], values // 4, [values // 4])
+    flash_kernel("fa_scaled_cast", element, 64).dispatch_async(
+        [upstream.buffer(), copy, peak.buffer()],
+        values // 4,
+        [values // 4]
+    )
     return copy
 }
 
@@ -490,7 +500,11 @@ fn narrowed(
     let k = Tensor([(heads * padded(kv_seq) * hd + 1) // 2])
     let v = Tensor([(heads * padded(kv_seq) * hd + 1) // 2])
     let rows = max(padded(seq), padded(kv_seq))
-    flash_kernel("fa_pack", element, hd).dispatch_async([query.buffer(), key.buffer(), value.buffer(), q.buffer(), k.buffer(), v.buffer()], heads * rows * hd // 4, [seq, kv_seq, heads])
+    flash_kernel("fa_pack", element, hd).dispatch_async(
+        [query.buffer(), key.buffer(), value.buffer(), q.buffer(), k.buffer(), v.buffer()],
+        heads * rows * hd // 4,
+        [seq, kv_seq, heads]
+    )
     return [q, k, v]
 }
 
@@ -511,7 +525,12 @@ fn forward_into(
     let mask = if causal { 1 } else { 0 }
     let groups = padded(seq) // tile_rows(hd) * heads
     let buffers = [q.buffer(), k.buffer(), v.buffer(), output.buffer(), lse.buffer()]
-    flash_kernel("fa_forward", element, hd).dispatch_async(buffers, groups * GROUP, [seq, kv_seq, heads, mask, f32_bits(factor)], group_size: GROUP)
+    flash_kernel("fa_forward", element, hd).dispatch_async(
+        buffers,
+        groups * GROUP,
+        [seq, kv_seq, heads, mask, f32_bits(factor)],
+        group_size: GROUP
+    )
 }
 
 #: Attention over packed `[seq, heads * hd]` Q and `[kv_seq, heads * hd]` K
@@ -563,7 +582,9 @@ pub fn multi_head_attention_half(
             let output2 = Tensor([seq, heads * hd])
             forward_into(q2, k2, v2, output2, lse2, heads, seq, kv_seq, hd, factor, causal, wanted)
             let grads = flash_grads(upstream, output2, q2, k2, v2, lse2, heads, seq, kv_seq, hd, factor, causal, wanted)
-            for tensor in [q2, k2, v2, lse2, output2] { tensor.free() }
+            for tensor in [q2, k2, v2, lse2, output2] {
+                tensor.free()
+            }
             return grads
         }, extras: [q, k, v, lse]))
     } else {
@@ -594,14 +615,47 @@ fn flash_grads(
     let delta = Tensor([heads * pad])
     let peak = Tensor([1])
     upstream_peak(upstream, peak, seq * dim, element)
-    flash_kernel("fa_prep", element, hd).dispatch_async([upstream.buffer(), output.buffer(), g.buffer(), delta.buffer(), peak.buffer()], heads * pad, [seq, pad, heads])
+    flash_kernel("fa_prep", element, hd).dispatch_async(
+        [upstream.buffer(), output.buffer(), g.buffer(), delta.buffer(), peak.buffer()],
+        heads * pad,
+        [seq, pad, heads]
+    )
     let grad_q = Tensor([seq, dim])
     let grad_k = Tensor([kv_seq, dim])
     let grad_v = Tensor([kv_seq, dim])
     let bits = f32_bits(factor)
     let tile = tile_rows(hd)
-    flash_kernel("fa_grad_kv", element, hd).dispatch_async([q.buffer(), k.buffer(), v.buffer(), g.buffer(), lse.buffer(), delta.buffer(), grad_k.buffer(), grad_v.buffer(), peak.buffer()], padded(kv_seq) // tile * heads * GROUP, [seq, kv_seq, heads, mask, bits], group_size: GROUP)
-    flash_kernel("fa_grad_q", element, hd).dispatch_async([q.buffer(), k.buffer(), v.buffer(), g.buffer(), lse.buffer(), delta.buffer(), grad_q.buffer(), peak.buffer()], pad // tile * heads * GROUP, [seq, kv_seq, heads, mask, bits], group_size: GROUP)
+    flash_kernel("fa_grad_kv", element, hd).dispatch_async(
+        [
+            q.buffer(),
+            k.buffer(),
+            v.buffer(),
+            g.buffer(),
+            lse.buffer(),
+            delta.buffer(),
+            grad_k.buffer(),
+            grad_v.buffer(),
+            peak.buffer(),
+        ],
+        padded(kv_seq) // tile * heads * GROUP,
+        [seq, kv_seq, heads, mask, bits],
+        group_size: GROUP
+    )
+    flash_kernel("fa_grad_q", element, hd).dispatch_async(
+        [
+            q.buffer(),
+            k.buffer(),
+            v.buffer(),
+            g.buffer(),
+            lse.buffer(),
+            delta.buffer(),
+            grad_q.buffer(),
+            peak.buffer(),
+        ],
+        pad // tile * heads * GROUP,
+        [seq, kv_seq, heads, mask, bits],
+        group_size: GROUP
+    )
     g.free()
     delta.free()
     peak.free()
@@ -964,7 +1018,11 @@ fn gemm_grads(
     if element != forward_element { p.free() }
     grad_scores.free()
     grad_probs.free()
-    flash_kernel("fa_unscale", element, 64).dispatch_async([grad_q.buffer(), grad_k.buffer(), grad_v.buffer(), peak.buffer()], seq * dim // 4, [seq * dim // 4])
+    flash_kernel("fa_unscale", element, 64).dispatch_async(
+        [grad_q.buffer(), grad_k.buffer(), grad_v.buffer(), peak.buffer()],
+        seq * dim // 4,
+        [seq * dim // 4]
+    )
     peak.free()
     return [grad_q, grad_k, grad_v]
 }

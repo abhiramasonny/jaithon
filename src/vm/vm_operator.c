@@ -271,6 +271,17 @@ bool arithmetic(OpCode op, Value a, Value b, Value *out) {
             *out = OBJ_VAL(s);
             return true;
         }
+        if (IS_BYTES(a) && IS_BYTES(b)) {
+            ObjBytes *x = AS_BYTES(a), *y = AS_BYTES(b);
+            uint8_t *joined = JAI_ALLOC(uint8_t, (size_t)x->length + y->length + 1);
+            memcpy(joined, x->data, x->length);
+            memcpy(joined + x->length, y->data, y->length);
+            ObjBytes *r = jaiBytesNew(joined, (size_t)x->length + y->length);
+            JAI_FREE_ARRAY(uint8_t, joined, (size_t)x->length + y->length + 1);
+            if (r == NULL) return false;
+            *out = OBJ_VAL(r);
+            return true;
+        }
         if (IS_LIST(a) && IS_LIST(b)) {
             ObjList *l = jaiListConcat(AS_LIST(a), AS_LIST(b));
             if (l == NULL) return false;
@@ -336,9 +347,11 @@ bool compareOp(OpCode op, Value a, Value b, Value *out) {
     int cmp = 0;
     if (!jaiValueCompare(a, b, &cmp)) {
         if (vm.hasException) return false;
+        bool nan = IS_FLOAT(a) && IS_FLOAT(b);
         return jaiThrow(vm.cTypeError,
-                        "'%s' is not supported between '%s' and '%s'",
-                        opSymbol(op), jaiTypeNameStatic(a), jaiTypeNameStatic(b));
+                        "'%s' is not supported between '%s' and '%s'%s",
+                        opSymbol(op), jaiTypeNameStatic(a), jaiTypeNameStatic(b),
+                        nan ? " (one is NaN: test with is_nan, or mark the function @ieee)" : "");
     }
     switch (op) {
     case OP_LT: *out = BOOL_VAL(cmp < 0);  return true;

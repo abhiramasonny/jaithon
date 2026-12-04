@@ -18,19 +18,15 @@ pub class Vector3 {
     pub var x: float
     pub var y: float
     pub var z: float
-    fn init(
-        self,
-        x: float = 0.0,
-        y: float = 0.0,
-        z: float = 0.0,
-    ) {
+
+    fn init(self, x: float = 0.0, y: float = 0.0, z: float = 0.0) {
         self.x = x
         self.y = y
         self.z = z
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Vector3) { return false }
+        if not other is Vector3 { return false }
         return self.x == other.x and self.y == other.y and self.z == other.z
     }
 
@@ -85,17 +81,14 @@ pub class Accel {
     pub static let NATIVE_SIZE: int = 48
     pub var linear: Vector3
     pub var angular: Vector3
-    fn init(
-        self,
-        linear: Vector3? = null,
-        angular: Vector3? = null,
-    ) {
+
+    fn init(self, linear: Vector3? = null, angular: Vector3? = null) {
         self.linear = linear ?? Vector3()
         self.angular = angular ?? Vector3()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Accel) { return false }
+        if not other is Accel { return false }
         return self.linear == other.linear and self.angular == other.angular
     }
 
@@ -105,19 +98,40 @@ pub class Accel {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.linear.x, self.linear.y, self.linear.z, self.angular.x, self.angular.y, self.angular.z]
+        let v: list[any] = [
+            self.linear.x,
+            self.linear.y,
+            self.linear.z,
+            self.angular.x,
+            self.angular.y,
+            self.angular.z,
+        ]
         return _pack(2, "dddddd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.linear.x, self.linear.y, self.linear.z, self.angular.x, self.angular.y, self.angular.z]
+        let v: list[any] = [
+            self.linear.x,
+            self.linear.y,
+            self.linear.z,
+            self.angular.x,
+            self.angular.y,
+            self.angular.z,
+        ]
         return _pack(0, "dddddd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.linear.x, self.linear.y, self.linear.z, self.angular.x, self.angular.y, self.angular.z]
+        let v1: list[any] = [
+            self.linear.x,
+            self.linear.y,
+            self.linear.z,
+            self.angular.x,
+            self.angular.y,
+            self.angular.z,
+        ]
         _wpack("dddddd", v1)
     }
 
@@ -149,17 +163,14 @@ pub class AccelStamped {
     pub static let PLAIN: bool = false
     pub var header: Header
     pub var accel: Accel
-    fn init(
-        self,
-        header: Header? = null,
-        accel: Accel? = null,
-    ) {
+
+    fn init(self, header: Header? = null, accel: Accel? = null) {
         self.header = header ?? Header()
         self.accel = accel ?? Accel()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is AccelStamped) { return false }
+        if not other is AccelStamped { return false }
         return self.header == other.header and self.accel == other.accel
     }
 
@@ -169,32 +180,68 @@ pub class AccelStamped {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.accel.linear.x, self.accel.linear.y, self.accel.linear.z, self.accel.angular.x, self.accel.angular.y, self.accel.angular.z]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.accel.linear.x,
+            self.accel.linear.y,
+            self.accel.linear.z,
+            self.accel.angular.x,
+            self.accel.angular.y,
+            self.accel.angular.z,
+        ]
         return _pack(1, "iISdddddd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.accel.linear.x, self.accel.linear.y, self.accel.linear.z, self.accel.angular.x, self.accel.angular.y, self.accel.angular.z]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.accel.linear.x,
+            self.accel.linear.y,
+            self.accel.linear.z,
+            self.accel.angular.x,
+            self.accel.angular.y,
+            self.accel.angular.z,
+        ]
         return _pack(0, "iISdddddd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.accel.linear.x, self.accel.linear.y, self.accel.linear.z, self.accel.angular.x, self.accel.angular.y, self.accel.angular.z]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.accel.linear.x,
+            self.accel.linear.y,
+            self.accel.linear.z,
+            self.accel.angular.x,
+            self.accel.angular.y,
+            self.accel.angular.z,
+        ]
         _wpack("iISdddddd", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> AccelStamped {
         let r0 = _unpack("iISdddddd", data, 4, 1)
-        return AccelStamped(Header(Time(r0[0], r0[1]), r0[2]), Accel(Vector3(r0[3], r0[4], r0[5]), Vector3(r0[6], r0[7], r0[8])))
+        return AccelStamped(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            Accel(Vector3(r0[3], r0[4], r0[5]), Vector3(r0[6], r0[7], r0[8]))
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> AccelStamped {
         let r0 = _unpack("iISdddddd", data, 0, 0)
-        return AccelStamped(Header(Time(r0[0], r0[1]), r0[2]), Accel(Vector3(r0[3], r0[4], r0[5]), Vector3(r0[6], r0[7], r0[8])))
+        return AccelStamped(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            Accel(Vector3(r0[3], r0[4], r0[5]), Vector3(r0[6], r0[7], r0[8]))
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -202,7 +249,13 @@ pub class AccelStamped {
         var pos = p
         let r0 = _unpack("iISdddddd", b, pos, m)
         pos = r0[9]
-        return (AccelStamped(Header(Time(r0[0], r0[1]), r0[2]), Accel(Vector3(r0[3], r0[4], r0[5]), Vector3(r0[6], r0[7], r0[8]))), pos)
+        return (
+            AccelStamped(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                Accel(Vector3(r0[3], r0[4], r0[5]), Vector3(r0[6], r0[7], r0[8]))
+            ),
+            pos
+        )
     }
 }
 
@@ -214,17 +267,14 @@ pub class AccelWithCovariance {
     pub static let NATIVE_SIZE: int = 336
     pub var accel: Accel
     pub var covariance: list[float]
-    fn init(
-        self,
-        accel: Accel? = null,
-        covariance: list[float]? = null,
-    ) {
+
+    fn init(self, accel: Accel? = null, covariance: list[float]? = null) {
         self.accel = accel ?? Accel()
         self.covariance = covariance ?? [0.0] * 36
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is AccelWithCovariance) { return false }
+        if not other is AccelWithCovariance { return false }
         return self.accel == other.accel and self.covariance == other.covariance
     }
 
@@ -234,32 +284,62 @@ pub class AccelWithCovariance {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.accel.linear.x, self.accel.linear.y, self.accel.linear.z, self.accel.angular.x, self.accel.angular.y, self.accel.angular.z, self.covariance]
+        let v: list[any] = [
+            self.accel.linear.x,
+            self.accel.linear.y,
+            self.accel.linear.z,
+            self.accel.angular.x,
+            self.accel.angular.y,
+            self.accel.angular.z,
+            self.covariance,
+        ]
         return _pack(2, "dddddd36d", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.accel.linear.x, self.accel.linear.y, self.accel.linear.z, self.accel.angular.x, self.accel.angular.y, self.accel.angular.z, self.covariance]
+        let v: list[any] = [
+            self.accel.linear.x,
+            self.accel.linear.y,
+            self.accel.linear.z,
+            self.accel.angular.x,
+            self.accel.angular.y,
+            self.accel.angular.z,
+            self.covariance,
+        ]
         return _pack(0, "dddddd36d", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.accel.linear.x, self.accel.linear.y, self.accel.linear.z, self.accel.angular.x, self.accel.angular.y, self.accel.angular.z, self.covariance]
+        let v1: list[any] = [
+            self.accel.linear.x,
+            self.accel.linear.y,
+            self.accel.linear.z,
+            self.accel.angular.x,
+            self.accel.angular.y,
+            self.accel.angular.z,
+            self.covariance,
+        ]
         _wpack("dddddd36d", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> AccelWithCovariance {
         let r0 = _unpack("dddddd36d", data, 4, 1)
-        return AccelWithCovariance(Accel(Vector3(r0[0], r0[1], r0[2]), Vector3(r0[3], r0[4], r0[5])), r0[6])
+        return AccelWithCovariance(
+            Accel(Vector3(r0[0], r0[1], r0[2]), Vector3(r0[3], r0[4], r0[5])),
+            r0[6]
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> AccelWithCovariance {
         let r0 = _unpack("dddddd36d", data, 0, 0)
-        return AccelWithCovariance(Accel(Vector3(r0[0], r0[1], r0[2]), Vector3(r0[3], r0[4], r0[5])), r0[6])
+        return AccelWithCovariance(
+            Accel(Vector3(r0[0], r0[1], r0[2]), Vector3(r0[3], r0[4], r0[5])),
+            r0[6]
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -267,7 +347,13 @@ pub class AccelWithCovariance {
         var pos = p
         let r0 = _unpack("dddddd36d", b, pos, m)
         pos = r0[7]
-        return (AccelWithCovariance(Accel(Vector3(r0[0], r0[1], r0[2]), Vector3(r0[3], r0[4], r0[5])), r0[6]), pos)
+        return (
+            AccelWithCovariance(
+                Accel(Vector3(r0[0], r0[1], r0[2]), Vector3(r0[3], r0[4], r0[5])),
+                r0[6]
+            ),
+            pos
+        )
     }
 }
 
@@ -278,17 +364,14 @@ pub class AccelWithCovarianceStamped {
     pub static let PLAIN: bool = false
     pub var header: Header
     pub var accel: AccelWithCovariance
-    fn init(
-        self,
-        header: Header? = null,
-        accel: AccelWithCovariance? = null,
-    ) {
+
+    fn init(self, header: Header? = null, accel: AccelWithCovariance? = null) {
         self.header = header ?? Header()
         self.accel = accel ?? AccelWithCovariance()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is AccelWithCovarianceStamped) { return false }
+        if not other is AccelWithCovarianceStamped { return false }
         return self.header == other.header and self.accel == other.accel
     }
 
@@ -298,32 +381,77 @@ pub class AccelWithCovarianceStamped {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.accel.accel.linear.x, self.accel.accel.linear.y, self.accel.accel.linear.z, self.accel.accel.angular.x, self.accel.accel.angular.y, self.accel.accel.angular.z, self.accel.covariance]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.accel.accel.linear.x,
+            self.accel.accel.linear.y,
+            self.accel.accel.linear.z,
+            self.accel.accel.angular.x,
+            self.accel.accel.angular.y,
+            self.accel.accel.angular.z,
+            self.accel.covariance,
+        ]
         return _pack(1, "iISdddddd36d", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.accel.accel.linear.x, self.accel.accel.linear.y, self.accel.accel.linear.z, self.accel.accel.angular.x, self.accel.accel.angular.y, self.accel.accel.angular.z, self.accel.covariance]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.accel.accel.linear.x,
+            self.accel.accel.linear.y,
+            self.accel.accel.linear.z,
+            self.accel.accel.angular.x,
+            self.accel.accel.angular.y,
+            self.accel.accel.angular.z,
+            self.accel.covariance,
+        ]
         return _pack(0, "iISdddddd36d", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.accel.accel.linear.x, self.accel.accel.linear.y, self.accel.accel.linear.z, self.accel.accel.angular.x, self.accel.accel.angular.y, self.accel.accel.angular.z, self.accel.covariance]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.accel.accel.linear.x,
+            self.accel.accel.linear.y,
+            self.accel.accel.linear.z,
+            self.accel.accel.angular.x,
+            self.accel.accel.angular.y,
+            self.accel.accel.angular.z,
+            self.accel.covariance,
+        ]
         _wpack("iISdddddd36d", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> AccelWithCovarianceStamped {
         let r0 = _unpack("iISdddddd36d", data, 4, 1)
-        return AccelWithCovarianceStamped(Header(Time(r0[0], r0[1]), r0[2]), AccelWithCovariance(Accel(Vector3(r0[3], r0[4], r0[5]), Vector3(r0[6], r0[7], r0[8])), r0[9]))
+        return AccelWithCovarianceStamped(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            AccelWithCovariance(
+                Accel(Vector3(r0[3], r0[4], r0[5]), Vector3(r0[6], r0[7], r0[8])),
+                r0[9]
+            )
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> AccelWithCovarianceStamped {
         let r0 = _unpack("iISdddddd36d", data, 0, 0)
-        return AccelWithCovarianceStamped(Header(Time(r0[0], r0[1]), r0[2]), AccelWithCovariance(Accel(Vector3(r0[3], r0[4], r0[5]), Vector3(r0[6], r0[7], r0[8])), r0[9]))
+        return AccelWithCovarianceStamped(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            AccelWithCovariance(
+                Accel(Vector3(r0[3], r0[4], r0[5]), Vector3(r0[6], r0[7], r0[8])),
+                r0[9]
+            )
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -331,7 +459,16 @@ pub class AccelWithCovarianceStamped {
         var pos = p
         let r0 = _unpack("iISdddddd36d", b, pos, m)
         pos = r0[10]
-        return (AccelWithCovarianceStamped(Header(Time(r0[0], r0[1]), r0[2]), AccelWithCovariance(Accel(Vector3(r0[3], r0[4], r0[5]), Vector3(r0[6], r0[7], r0[8])), r0[9])), pos)
+        return (
+            AccelWithCovarianceStamped(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                AccelWithCovariance(
+                    Accel(Vector3(r0[3], r0[4], r0[5]), Vector3(r0[6], r0[7], r0[8])),
+                    r0[9]
+                )
+            ),
+            pos
+        )
     }
 }
 
@@ -349,6 +486,7 @@ pub class Inertia {
     pub var iyy: float
     pub var iyz: float
     pub var izz: float
+
     fn init(
         self,
         m: float = 0.0,
@@ -358,7 +496,7 @@ pub class Inertia {
         ixz: float = 0.0,
         iyy: float = 0.0,
         iyz: float = 0.0,
-        izz: float = 0.0,
+        izz: float = 0.0
     ) {
         self.m = m
         self.com = com ?? Vector3()
@@ -371,8 +509,15 @@ pub class Inertia {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Inertia) { return false }
-        return self.m == other.m and self.com == other.com and self.ixx == other.ixx and self.ixy == other.ixy and self.ixz == other.ixz and self.iyy == other.iyy and self.iyz == other.iyz and self.izz == other.izz
+        if not other is Inertia { return false }
+        return self.m == other.m and
+            self.com == other.com and
+            self.ixx == other.ixx and
+            self.ixy == other.ixy and
+            self.ixz == other.ixz and
+            self.iyy == other.iyy and
+            self.iyz == other.iyz and
+            self.izz == other.izz
     }
 
     fn __repr__(self) -> str {
@@ -381,32 +526,83 @@ pub class Inertia {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.m, self.com.x, self.com.y, self.com.z, self.ixx, self.ixy, self.ixz, self.iyy, self.iyz, self.izz]
+        let v: list[any] = [
+            self.m,
+            self.com.x,
+            self.com.y,
+            self.com.z,
+            self.ixx,
+            self.ixy,
+            self.ixz,
+            self.iyy,
+            self.iyz,
+            self.izz,
+        ]
         return _pack(2, "dddddddddd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.m, self.com.x, self.com.y, self.com.z, self.ixx, self.ixy, self.ixz, self.iyy, self.iyz, self.izz]
+        let v: list[any] = [
+            self.m,
+            self.com.x,
+            self.com.y,
+            self.com.z,
+            self.ixx,
+            self.ixy,
+            self.ixz,
+            self.iyy,
+            self.iyz,
+            self.izz,
+        ]
         return _pack(0, "dddddddddd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.m, self.com.x, self.com.y, self.com.z, self.ixx, self.ixy, self.ixz, self.iyy, self.iyz, self.izz]
+        let v1: list[any] = [
+            self.m,
+            self.com.x,
+            self.com.y,
+            self.com.z,
+            self.ixx,
+            self.ixy,
+            self.ixz,
+            self.iyy,
+            self.iyz,
+            self.izz,
+        ]
         _wpack("dddddddddd", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> Inertia {
         let r0 = _unpack("dddddddddd", data, 4, 1)
-        return Inertia(r0[0], Vector3(r0[1], r0[2], r0[3]), r0[4], r0[5], r0[6], r0[7], r0[8], r0[9])
+        return Inertia(
+            r0[0],
+            Vector3(r0[1], r0[2], r0[3]),
+            r0[4],
+            r0[5],
+            r0[6],
+            r0[7],
+            r0[8],
+            r0[9]
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> Inertia {
         let r0 = _unpack("dddddddddd", data, 0, 0)
-        return Inertia(r0[0], Vector3(r0[1], r0[2], r0[3]), r0[4], r0[5], r0[6], r0[7], r0[8], r0[9])
+        return Inertia(
+            r0[0],
+            Vector3(r0[1], r0[2], r0[3]),
+            r0[4],
+            r0[5],
+            r0[6],
+            r0[7],
+            r0[8],
+            r0[9]
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -414,7 +610,19 @@ pub class Inertia {
         var pos = p
         let r0 = _unpack("dddddddddd", b, pos, m)
         pos = r0[10]
-        return (Inertia(r0[0], Vector3(r0[1], r0[2], r0[3]), r0[4], r0[5], r0[6], r0[7], r0[8], r0[9]), pos)
+        return (
+            Inertia(
+                r0[0],
+                Vector3(r0[1], r0[2], r0[3]),
+                r0[4],
+                r0[5],
+                r0[6],
+                r0[7],
+                r0[8],
+                r0[9]
+            ),
+            pos
+        )
     }
 }
 
@@ -425,17 +633,14 @@ pub class InertiaStamped {
     pub static let PLAIN: bool = false
     pub var header: Header
     pub var inertia: Inertia
-    fn init(
-        self,
-        header: Header? = null,
-        inertia: Inertia? = null,
-    ) {
+
+    fn init(self, header: Header? = null, inertia: Inertia? = null) {
         self.header = header ?? Header()
         self.inertia = inertia ?? Inertia()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is InertiaStamped) { return false }
+        if not other is InertiaStamped { return false }
         return self.header == other.header and self.inertia == other.inertia
     }
 
@@ -445,32 +650,98 @@ pub class InertiaStamped {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.inertia.m, self.inertia.com.x, self.inertia.com.y, self.inertia.com.z, self.inertia.ixx, self.inertia.ixy, self.inertia.ixz, self.inertia.iyy, self.inertia.iyz, self.inertia.izz]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.inertia.m,
+            self.inertia.com.x,
+            self.inertia.com.y,
+            self.inertia.com.z,
+            self.inertia.ixx,
+            self.inertia.ixy,
+            self.inertia.ixz,
+            self.inertia.iyy,
+            self.inertia.iyz,
+            self.inertia.izz,
+        ]
         return _pack(1, "iISdddddddddd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.inertia.m, self.inertia.com.x, self.inertia.com.y, self.inertia.com.z, self.inertia.ixx, self.inertia.ixy, self.inertia.ixz, self.inertia.iyy, self.inertia.iyz, self.inertia.izz]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.inertia.m,
+            self.inertia.com.x,
+            self.inertia.com.y,
+            self.inertia.com.z,
+            self.inertia.ixx,
+            self.inertia.ixy,
+            self.inertia.ixz,
+            self.inertia.iyy,
+            self.inertia.iyz,
+            self.inertia.izz,
+        ]
         return _pack(0, "iISdddddddddd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.inertia.m, self.inertia.com.x, self.inertia.com.y, self.inertia.com.z, self.inertia.ixx, self.inertia.ixy, self.inertia.ixz, self.inertia.iyy, self.inertia.iyz, self.inertia.izz]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.inertia.m,
+            self.inertia.com.x,
+            self.inertia.com.y,
+            self.inertia.com.z,
+            self.inertia.ixx,
+            self.inertia.ixy,
+            self.inertia.ixz,
+            self.inertia.iyy,
+            self.inertia.iyz,
+            self.inertia.izz,
+        ]
         _wpack("iISdddddddddd", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> InertiaStamped {
         let r0 = _unpack("iISdddddddddd", data, 4, 1)
-        return InertiaStamped(Header(Time(r0[0], r0[1]), r0[2]), Inertia(r0[3], Vector3(r0[4], r0[5], r0[6]), r0[7], r0[8], r0[9], r0[10], r0[11], r0[12]))
+        return InertiaStamped(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            Inertia(
+                r0[3],
+                Vector3(r0[4], r0[5], r0[6]),
+                r0[7],
+                r0[8],
+                r0[9],
+                r0[10],
+                r0[11],
+                r0[12]
+            )
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> InertiaStamped {
         let r0 = _unpack("iISdddddddddd", data, 0, 0)
-        return InertiaStamped(Header(Time(r0[0], r0[1]), r0[2]), Inertia(r0[3], Vector3(r0[4], r0[5], r0[6]), r0[7], r0[8], r0[9], r0[10], r0[11], r0[12]))
+        return InertiaStamped(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            Inertia(
+                r0[3],
+                Vector3(r0[4], r0[5], r0[6]),
+                r0[7],
+                r0[8],
+                r0[9],
+                r0[10],
+                r0[11],
+                r0[12]
+            )
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -478,7 +749,22 @@ pub class InertiaStamped {
         var pos = p
         let r0 = _unpack("iISdddddddddd", b, pos, m)
         pos = r0[13]
-        return (InertiaStamped(Header(Time(r0[0], r0[1]), r0[2]), Inertia(r0[3], Vector3(r0[4], r0[5], r0[6]), r0[7], r0[8], r0[9], r0[10], r0[11], r0[12])), pos)
+        return (
+            InertiaStamped(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                Inertia(
+                    r0[3],
+                    Vector3(r0[4], r0[5], r0[6]),
+                    r0[7],
+                    r0[8],
+                    r0[9],
+                    r0[10],
+                    r0[11],
+                    r0[12]
+                )
+            ),
+            pos
+        )
     }
 }
 
@@ -491,19 +777,15 @@ pub class Point {
     pub var x: float
     pub var y: float
     pub var z: float
-    fn init(
-        self,
-        x: float = 0.0,
-        y: float = 0.0,
-        z: float = 0.0,
-    ) {
+
+    fn init(self, x: float = 0.0, y: float = 0.0, z: float = 0.0) {
         self.x = x
         self.y = y
         self.z = z
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Point) { return false }
+        if not other is Point { return false }
         return self.x == other.x and self.y == other.y and self.z == other.z
     }
 
@@ -559,19 +841,15 @@ pub class Point32 {
     pub var x: float
     pub var y: float
     pub var z: float
-    fn init(
-        self,
-        x: float = 0.0,
-        y: float = 0.0,
-        z: float = 0.0,
-    ) {
+
+    fn init(self, x: float = 0.0, y: float = 0.0, z: float = 0.0) {
         self.x = x
         self.y = y
         self.z = z
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Point32) { return false }
+        if not other is Point32 { return false }
         return self.x == other.x and self.y == other.y and self.z == other.z
     }
 
@@ -625,17 +903,14 @@ pub class PointStamped {
     pub static let PLAIN: bool = false
     pub var header: Header
     pub var point: Point
-    fn init(
-        self,
-        header: Header? = null,
-        point: Point? = null,
-    ) {
+
+    fn init(self, header: Header? = null, point: Point? = null) {
         self.header = header ?? Header()
         self.point = point ?? Point()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is PointStamped) { return false }
+        if not other is PointStamped { return false }
         return self.header == other.header and self.point == other.point
     }
 
@@ -645,19 +920,40 @@ pub class PointStamped {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.point.x, self.point.y, self.point.z]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.point.x,
+            self.point.y,
+            self.point.z,
+        ]
         return _pack(1, "iISddd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.point.x, self.point.y, self.point.z]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.point.x,
+            self.point.y,
+            self.point.z,
+        ]
         return _pack(0, "iISddd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.point.x, self.point.y, self.point.z]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.point.x,
+            self.point.y,
+            self.point.z,
+        ]
         _wpack("iISddd", v1)
     }
 
@@ -688,15 +984,13 @@ pub class Polygon {
     pub static let FIELDS: str = "points:145:0:0:geometry_msgs/msg/Point32"
     pub static let PLAIN: bool = false
     pub var points: list[Point32]
-    fn init(
-        self,
-        points: list[Point32]? = null,
-    ) {
+
+    fn init(self, points: list[Point32]? = null) {
         self.points = points ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Polygon) { return false }
+        if not other is Polygon { return false }
         return self.points == other.points
     }
 
@@ -758,17 +1052,14 @@ pub class PolygonInstance {
     pub static let PLAIN: bool = false
     pub var polygon: Polygon
     pub var id: int
-    fn init(
-        self,
-        polygon: Polygon? = null,
-        id: int = 0,
-    ) {
+
+    fn init(self, polygon: Polygon? = null, id: int = 0) {
         self.polygon = polygon ?? Polygon()
         self.id = id
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is PolygonInstance) { return false }
+        if not other is PolygonInstance { return false }
         return self.polygon == other.polygon and self.id == other.id
     }
 
@@ -825,17 +1116,14 @@ pub class PolygonInstanceStamped {
     pub static let PLAIN: bool = false
     pub var header: Header
     pub var polygon: PolygonInstance
-    fn init(
-        self,
-        header: Header? = null,
-        polygon: PolygonInstance? = null,
-    ) {
+
+    fn init(self, header: Header? = null, polygon: PolygonInstance? = null) {
         self.header = header ?? Header()
         self.polygon = polygon ?? PolygonInstance()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is PolygonInstanceStamped) { return false }
+        if not other is PolygonInstanceStamped { return false }
         return self.header == other.header and self.polygon == other.polygon
     }
 
@@ -892,17 +1180,14 @@ pub class PolygonStamped {
     pub static let PLAIN: bool = false
     pub var header: Header
     pub var polygon: Polygon
-    fn init(
-        self,
-        header: Header? = null,
-        polygon: Polygon? = null,
-    ) {
+
+    fn init(self, header: Header? = null, polygon: Polygon? = null) {
         self.header = header ?? Header()
         self.polygon = polygon ?? Polygon()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is PolygonStamped) { return false }
+        if not other is PolygonStamped { return false }
         return self.header == other.header and self.polygon == other.polygon
     }
 
@@ -962,13 +1247,8 @@ pub class Quaternion {
     pub var y: float
     pub var z: float
     pub var w: float
-    fn init(
-        self,
-        x: float = 0.0,
-        y: float = 0.0,
-        z: float = 0.0,
-        w: float = 1.0,
-    ) {
+
+    fn init(self, x: float = 0.0, y: float = 0.0, z: float = 0.0, w: float = 1.0) {
         self.x = x
         self.y = y
         self.z = z
@@ -976,7 +1256,7 @@ pub class Quaternion {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Quaternion) { return false }
+        if not other is Quaternion { return false }
         return self.x == other.x and self.y == other.y and self.z == other.z and self.w == other.w
     }
 
@@ -1031,17 +1311,14 @@ pub class Pose {
     pub static let NATIVE_SIZE: int = 56
     pub var position: Point
     pub var orientation: Quaternion
-    fn init(
-        self,
-        position: Point? = null,
-        orientation: Quaternion? = null,
-    ) {
+
+    fn init(self, position: Point? = null, orientation: Quaternion? = null) {
         self.position = position ?? Point()
         self.orientation = orientation ?? Quaternion()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Pose) { return false }
+        if not other is Pose { return false }
         return self.position == other.position and self.orientation == other.orientation
     }
 
@@ -1051,19 +1328,43 @@ pub class Pose {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.position.x, self.position.y, self.position.z, self.orientation.x, self.orientation.y, self.orientation.z, self.orientation.w]
+        let v: list[any] = [
+            self.position.x,
+            self.position.y,
+            self.position.z,
+            self.orientation.x,
+            self.orientation.y,
+            self.orientation.z,
+            self.orientation.w,
+        ]
         return _pack(2, "ddddddd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.position.x, self.position.y, self.position.z, self.orientation.x, self.orientation.y, self.orientation.z, self.orientation.w]
+        let v: list[any] = [
+            self.position.x,
+            self.position.y,
+            self.position.z,
+            self.orientation.x,
+            self.orientation.y,
+            self.orientation.z,
+            self.orientation.w,
+        ]
         return _pack(0, "ddddddd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.position.x, self.position.y, self.position.z, self.orientation.x, self.orientation.y, self.orientation.z, self.orientation.w]
+        let v1: list[any] = [
+            self.position.x,
+            self.position.y,
+            self.position.z,
+            self.orientation.x,
+            self.orientation.y,
+            self.orientation.z,
+            self.orientation.w,
+        ]
         _wpack("ddddddd", v1)
     }
 
@@ -1097,19 +1398,15 @@ pub class Pose2D {
     pub var x: float
     pub var y: float
     pub var theta: float
-    fn init(
-        self,
-        x: float = 0.0,
-        y: float = 0.0,
-        theta: float = 0.0,
-    ) {
+
+    fn init(self, x: float = 0.0, y: float = 0.0, theta: float = 0.0) {
         self.x = x
         self.y = y
         self.theta = theta
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Pose2D) { return false }
+        if not other is Pose2D { return false }
         return self.x == other.x and self.y == other.y and self.theta == other.theta
     }
 
@@ -1163,17 +1460,14 @@ pub class PoseArray {
     pub static let PLAIN: bool = false
     pub var header: Header
     pub var poses: list[Pose]
-    fn init(
-        self,
-        header: Header? = null,
-        poses: list[Pose]? = null,
-    ) {
+
+    fn init(self, header: Header? = null, poses: list[Pose]? = null) {
         self.header = header ?? Header()
         self.poses = poses ?? []
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is PoseArray) { return false }
+        if not other is PoseArray { return false }
         return self.header == other.header and self.poses == other.poses
     }
 
@@ -1239,17 +1533,14 @@ pub class PoseStamped {
     pub static let PLAIN: bool = false
     pub var header: Header
     pub var pose: Pose
-    fn init(
-        self,
-        header: Header? = null,
-        pose: Pose? = null,
-    ) {
+
+    fn init(self, header: Header? = null, pose: Pose? = null) {
         self.header = header ?? Header()
         self.pose = pose ?? Pose()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is PoseStamped) { return false }
+        if not other is PoseStamped { return false }
         return self.header == other.header and self.pose == other.pose
     }
 
@@ -1259,32 +1550,71 @@ pub class PoseStamped {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.pose.position.x, self.pose.position.y, self.pose.position.z, self.pose.orientation.x, self.pose.orientation.y, self.pose.orientation.z, self.pose.orientation.w]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.pose.position.x,
+            self.pose.position.y,
+            self.pose.position.z,
+            self.pose.orientation.x,
+            self.pose.orientation.y,
+            self.pose.orientation.z,
+            self.pose.orientation.w,
+        ]
         return _pack(1, "iISddddddd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.pose.position.x, self.pose.position.y, self.pose.position.z, self.pose.orientation.x, self.pose.orientation.y, self.pose.orientation.z, self.pose.orientation.w]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.pose.position.x,
+            self.pose.position.y,
+            self.pose.position.z,
+            self.pose.orientation.x,
+            self.pose.orientation.y,
+            self.pose.orientation.z,
+            self.pose.orientation.w,
+        ]
         return _pack(0, "iISddddddd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.pose.position.x, self.pose.position.y, self.pose.position.z, self.pose.orientation.x, self.pose.orientation.y, self.pose.orientation.z, self.pose.orientation.w]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.pose.position.x,
+            self.pose.position.y,
+            self.pose.position.z,
+            self.pose.orientation.x,
+            self.pose.orientation.y,
+            self.pose.orientation.z,
+            self.pose.orientation.w,
+        ]
         _wpack("iISddddddd", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> PoseStamped {
         let r0 = _unpack("iISddddddd", data, 4, 1)
-        return PoseStamped(Header(Time(r0[0], r0[1]), r0[2]), Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])))
+        return PoseStamped(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> PoseStamped {
         let r0 = _unpack("iISddddddd", data, 0, 0)
-        return PoseStamped(Header(Time(r0[0], r0[1]), r0[2]), Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])))
+        return PoseStamped(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -1292,7 +1622,13 @@ pub class PoseStamped {
         var pos = p
         let r0 = _unpack("iISddddddd", b, pos, m)
         pos = r0[10]
-        return (PoseStamped(Header(Time(r0[0], r0[1]), r0[2]), Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))), pos)
+        return (
+            PoseStamped(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9]))
+            ),
+            pos
+        )
     }
 }
 
@@ -1304,17 +1640,14 @@ pub class PoseWithCovariance {
     pub static let NATIVE_SIZE: int = 344
     pub var pose: Pose
     pub var covariance: list[float]
-    fn init(
-        self,
-        pose: Pose? = null,
-        covariance: list[float]? = null,
-    ) {
+
+    fn init(self, pose: Pose? = null, covariance: list[float]? = null) {
         self.pose = pose ?? Pose()
         self.covariance = covariance ?? [0.0] * 36
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is PoseWithCovariance) { return false }
+        if not other is PoseWithCovariance { return false }
         return self.pose == other.pose and self.covariance == other.covariance
     }
 
@@ -1324,32 +1657,65 @@ pub class PoseWithCovariance {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.pose.position.x, self.pose.position.y, self.pose.position.z, self.pose.orientation.x, self.pose.orientation.y, self.pose.orientation.z, self.pose.orientation.w, self.covariance]
+        let v: list[any] = [
+            self.pose.position.x,
+            self.pose.position.y,
+            self.pose.position.z,
+            self.pose.orientation.x,
+            self.pose.orientation.y,
+            self.pose.orientation.z,
+            self.pose.orientation.w,
+            self.covariance,
+        ]
         return _pack(2, "ddddddd36d", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.pose.position.x, self.pose.position.y, self.pose.position.z, self.pose.orientation.x, self.pose.orientation.y, self.pose.orientation.z, self.pose.orientation.w, self.covariance]
+        let v: list[any] = [
+            self.pose.position.x,
+            self.pose.position.y,
+            self.pose.position.z,
+            self.pose.orientation.x,
+            self.pose.orientation.y,
+            self.pose.orientation.z,
+            self.pose.orientation.w,
+            self.covariance,
+        ]
         return _pack(0, "ddddddd36d", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.pose.position.x, self.pose.position.y, self.pose.position.z, self.pose.orientation.x, self.pose.orientation.y, self.pose.orientation.z, self.pose.orientation.w, self.covariance]
+        let v1: list[any] = [
+            self.pose.position.x,
+            self.pose.position.y,
+            self.pose.position.z,
+            self.pose.orientation.x,
+            self.pose.orientation.y,
+            self.pose.orientation.z,
+            self.pose.orientation.w,
+            self.covariance,
+        ]
         _wpack("ddddddd36d", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> PoseWithCovariance {
         let r0 = _unpack("ddddddd36d", data, 4, 1)
-        return PoseWithCovariance(Pose(Point(r0[0], r0[1], r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])), r0[7])
+        return PoseWithCovariance(
+            Pose(Point(r0[0], r0[1], r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])),
+            r0[7]
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> PoseWithCovariance {
         let r0 = _unpack("ddddddd36d", data, 0, 0)
-        return PoseWithCovariance(Pose(Point(r0[0], r0[1], r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])), r0[7])
+        return PoseWithCovariance(
+            Pose(Point(r0[0], r0[1], r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])),
+            r0[7]
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -1357,7 +1723,13 @@ pub class PoseWithCovariance {
         var pos = p
         let r0 = _unpack("ddddddd36d", b, pos, m)
         pos = r0[8]
-        return (PoseWithCovariance(Pose(Point(r0[0], r0[1], r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])), r0[7]), pos)
+        return (
+            PoseWithCovariance(
+                Pose(Point(r0[0], r0[1], r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])),
+                r0[7]
+            ),
+            pos
+        )
     }
 }
 
@@ -1368,17 +1740,14 @@ pub class PoseWithCovarianceStamped {
     pub static let PLAIN: bool = false
     pub var header: Header
     pub var pose: PoseWithCovariance
-    fn init(
-        self,
-        header: Header? = null,
-        pose: PoseWithCovariance? = null,
-    ) {
+
+    fn init(self, header: Header? = null, pose: PoseWithCovariance? = null) {
         self.header = header ?? Header()
         self.pose = pose ?? PoseWithCovariance()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is PoseWithCovarianceStamped) { return false }
+        if not other is PoseWithCovarianceStamped { return false }
         return self.header == other.header and self.pose == other.pose
     }
 
@@ -1388,32 +1757,80 @@ pub class PoseWithCovarianceStamped {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.pose.pose.position.x, self.pose.pose.position.y, self.pose.pose.position.z, self.pose.pose.orientation.x, self.pose.pose.orientation.y, self.pose.pose.orientation.z, self.pose.pose.orientation.w, self.pose.covariance]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.pose.pose.position.x,
+            self.pose.pose.position.y,
+            self.pose.pose.position.z,
+            self.pose.pose.orientation.x,
+            self.pose.pose.orientation.y,
+            self.pose.pose.orientation.z,
+            self.pose.pose.orientation.w,
+            self.pose.covariance,
+        ]
         return _pack(1, "iISddddddd36d", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.pose.pose.position.x, self.pose.pose.position.y, self.pose.pose.position.z, self.pose.pose.orientation.x, self.pose.pose.orientation.y, self.pose.pose.orientation.z, self.pose.pose.orientation.w, self.pose.covariance]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.pose.pose.position.x,
+            self.pose.pose.position.y,
+            self.pose.pose.position.z,
+            self.pose.pose.orientation.x,
+            self.pose.pose.orientation.y,
+            self.pose.pose.orientation.z,
+            self.pose.pose.orientation.w,
+            self.pose.covariance,
+        ]
         return _pack(0, "iISddddddd36d", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.pose.pose.position.x, self.pose.pose.position.y, self.pose.pose.position.z, self.pose.pose.orientation.x, self.pose.pose.orientation.y, self.pose.pose.orientation.z, self.pose.pose.orientation.w, self.pose.covariance]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.pose.pose.position.x,
+            self.pose.pose.position.y,
+            self.pose.pose.position.z,
+            self.pose.pose.orientation.x,
+            self.pose.pose.orientation.y,
+            self.pose.pose.orientation.z,
+            self.pose.pose.orientation.w,
+            self.pose.covariance,
+        ]
         _wpack("iISddddddd36d", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> PoseWithCovarianceStamped {
         let r0 = _unpack("iISddddddd36d", data, 4, 1)
-        return PoseWithCovarianceStamped(Header(Time(r0[0], r0[1]), r0[2]), PoseWithCovariance(Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])), r0[10]))
+        return PoseWithCovarianceStamped(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            PoseWithCovariance(
+                Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])),
+                r0[10]
+            )
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> PoseWithCovarianceStamped {
         let r0 = _unpack("iISddddddd36d", data, 0, 0)
-        return PoseWithCovarianceStamped(Header(Time(r0[0], r0[1]), r0[2]), PoseWithCovariance(Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])), r0[10]))
+        return PoseWithCovarianceStamped(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            PoseWithCovariance(
+                Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])),
+                r0[10]
+            )
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -1421,7 +1838,16 @@ pub class PoseWithCovarianceStamped {
         var pos = p
         let r0 = _unpack("iISddddddd36d", b, pos, m)
         pos = r0[11]
-        return (PoseWithCovarianceStamped(Header(Time(r0[0], r0[1]), r0[2]), PoseWithCovariance(Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])), r0[10])), pos)
+        return (
+            PoseWithCovarianceStamped(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                PoseWithCovariance(
+                    Pose(Point(r0[3], r0[4], r0[5]), Quaternion(r0[6], r0[7], r0[8], r0[9])),
+                    r0[10]
+                )
+            ),
+            pos
+        )
     }
 }
 
@@ -1432,17 +1858,14 @@ pub class QuaternionStamped {
     pub static let PLAIN: bool = false
     pub var header: Header
     pub var quaternion: Quaternion
-    fn init(
-        self,
-        header: Header? = null,
-        quaternion: Quaternion? = null,
-    ) {
+
+    fn init(self, header: Header? = null, quaternion: Quaternion? = null) {
         self.header = header ?? Header()
         self.quaternion = quaternion ?? Quaternion()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is QuaternionStamped) { return false }
+        if not other is QuaternionStamped { return false }
         return self.header == other.header and self.quaternion == other.quaternion
     }
 
@@ -1452,32 +1875,62 @@ pub class QuaternionStamped {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.quaternion.x, self.quaternion.y, self.quaternion.z, self.quaternion.w]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.quaternion.x,
+            self.quaternion.y,
+            self.quaternion.z,
+            self.quaternion.w,
+        ]
         return _pack(1, "iISdddd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.quaternion.x, self.quaternion.y, self.quaternion.z, self.quaternion.w]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.quaternion.x,
+            self.quaternion.y,
+            self.quaternion.z,
+            self.quaternion.w,
+        ]
         return _pack(0, "iISdddd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.quaternion.x, self.quaternion.y, self.quaternion.z, self.quaternion.w]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.quaternion.x,
+            self.quaternion.y,
+            self.quaternion.z,
+            self.quaternion.w,
+        ]
         _wpack("iISdddd", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> QuaternionStamped {
         let r0 = _unpack("iISdddd", data, 4, 1)
-        return QuaternionStamped(Header(Time(r0[0], r0[1]), r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6]))
+        return QuaternionStamped(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            Quaternion(r0[3], r0[4], r0[5], r0[6])
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> QuaternionStamped {
         let r0 = _unpack("iISdddd", data, 0, 0)
-        return QuaternionStamped(Header(Time(r0[0], r0[1]), r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6]))
+        return QuaternionStamped(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            Quaternion(r0[3], r0[4], r0[5], r0[6])
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -1485,7 +1938,13 @@ pub class QuaternionStamped {
         var pos = p
         let r0 = _unpack("iISdddd", b, pos, m)
         pos = r0[7]
-        return (QuaternionStamped(Header(Time(r0[0], r0[1]), r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])), pos)
+        return (
+            QuaternionStamped(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                Quaternion(r0[3], r0[4], r0[5], r0[6])
+            ),
+            pos
+        )
     }
 }
 
@@ -1497,17 +1956,14 @@ pub class Transform {
     pub static let NATIVE_SIZE: int = 56
     pub var translation: Vector3
     pub var rotation: Quaternion
-    fn init(
-        self,
-        translation: Vector3? = null,
-        rotation: Quaternion? = null,
-    ) {
+
+    fn init(self, translation: Vector3? = null, rotation: Quaternion? = null) {
         self.translation = translation ?? Vector3()
         self.rotation = rotation ?? Quaternion()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Transform) { return false }
+        if not other is Transform { return false }
         return self.translation == other.translation and self.rotation == other.rotation
     }
 
@@ -1517,19 +1973,43 @@ pub class Transform {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.translation.x, self.translation.y, self.translation.z, self.rotation.x, self.rotation.y, self.rotation.z, self.rotation.w]
+        let v: list[any] = [
+            self.translation.x,
+            self.translation.y,
+            self.translation.z,
+            self.rotation.x,
+            self.rotation.y,
+            self.rotation.z,
+            self.rotation.w,
+        ]
         return _pack(2, "ddddddd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.translation.x, self.translation.y, self.translation.z, self.rotation.x, self.rotation.y, self.rotation.z, self.rotation.w]
+        let v: list[any] = [
+            self.translation.x,
+            self.translation.y,
+            self.translation.z,
+            self.rotation.x,
+            self.rotation.y,
+            self.rotation.z,
+            self.rotation.w,
+        ]
         return _pack(0, "ddddddd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.translation.x, self.translation.y, self.translation.z, self.rotation.x, self.rotation.y, self.rotation.z, self.rotation.w]
+        let v1: list[any] = [
+            self.translation.x,
+            self.translation.y,
+            self.translation.z,
+            self.rotation.x,
+            self.rotation.y,
+            self.rotation.z,
+            self.rotation.w,
+        ]
         _wpack("ddddddd", v1)
     }
 
@@ -1550,7 +2030,10 @@ pub class Transform {
         var pos = p
         let r0 = _unpack("ddddddd", b, pos, m)
         pos = r0[7]
-        return (Transform(Vector3(r0[0], r0[1], r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])), pos)
+        return (
+            Transform(Vector3(r0[0], r0[1], r0[2]), Quaternion(r0[3], r0[4], r0[5], r0[6])),
+            pos
+        )
     }
 }
 
@@ -1562,20 +2045,18 @@ pub class TransformStamped {
     pub var header: Header
     pub var child_frame_id: str
     pub var transform: Transform
-    fn init(
-        self,
-        header: Header? = null,
-        child_frame_id: str = "",
-        transform: Transform? = null,
-    ) {
+
+    fn init(self, header: Header? = null, child_frame_id: str = "", transform: Transform? = null) {
         self.header = header ?? Header()
         self.child_frame_id = child_frame_id
         self.transform = transform ?? Transform()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is TransformStamped) { return false }
-        return self.header == other.header and self.child_frame_id == other.child_frame_id and self.transform == other.transform
+        if not other is TransformStamped { return false }
+        return self.header == other.header and
+            self.child_frame_id == other.child_frame_id and
+            self.transform == other.transform
     }
 
     fn __repr__(self) -> str {
@@ -1584,32 +2065,76 @@ pub class TransformStamped {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.child_frame_id, self.transform.translation.x, self.transform.translation.y, self.transform.translation.z, self.transform.rotation.x, self.transform.rotation.y, self.transform.rotation.z, self.transform.rotation.w]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.child_frame_id,
+            self.transform.translation.x,
+            self.transform.translation.y,
+            self.transform.translation.z,
+            self.transform.rotation.x,
+            self.transform.rotation.y,
+            self.transform.rotation.z,
+            self.transform.rotation.w,
+        ]
         return _pack(1, "iISSddddddd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.child_frame_id, self.transform.translation.x, self.transform.translation.y, self.transform.translation.z, self.transform.rotation.x, self.transform.rotation.y, self.transform.rotation.z, self.transform.rotation.w]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.child_frame_id,
+            self.transform.translation.x,
+            self.transform.translation.y,
+            self.transform.translation.z,
+            self.transform.rotation.x,
+            self.transform.rotation.y,
+            self.transform.rotation.z,
+            self.transform.rotation.w,
+        ]
         return _pack(0, "iISSddddddd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.child_frame_id, self.transform.translation.x, self.transform.translation.y, self.transform.translation.z, self.transform.rotation.x, self.transform.rotation.y, self.transform.rotation.z, self.transform.rotation.w]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.child_frame_id,
+            self.transform.translation.x,
+            self.transform.translation.y,
+            self.transform.translation.z,
+            self.transform.rotation.x,
+            self.transform.rotation.y,
+            self.transform.rotation.z,
+            self.transform.rotation.w,
+        ]
         _wpack("iISSddddddd", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> TransformStamped {
         let r0 = _unpack("iISSddddddd", data, 4, 1)
-        return TransformStamped(Header(Time(r0[0], r0[1]), r0[2]), r0[3], Transform(Vector3(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10])))
+        return TransformStamped(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            r0[3],
+            Transform(Vector3(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> TransformStamped {
         let r0 = _unpack("iISSddddddd", data, 0, 0)
-        return TransformStamped(Header(Time(r0[0], r0[1]), r0[2]), r0[3], Transform(Vector3(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10])))
+        return TransformStamped(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            r0[3],
+            Transform(Vector3(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -1617,7 +2142,17 @@ pub class TransformStamped {
         var pos = p
         let r0 = _unpack("iISSddddddd", b, pos, m)
         pos = r0[11]
-        return (TransformStamped(Header(Time(r0[0], r0[1]), r0[2]), r0[3], Transform(Vector3(r0[4], r0[5], r0[6]), Quaternion(r0[7], r0[8], r0[9], r0[10]))), pos)
+        return (
+            TransformStamped(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                r0[3],
+                Transform(
+                    Vector3(r0[4], r0[5], r0[6]),
+                    Quaternion(r0[7], r0[8], r0[9], r0[10])
+                )
+            ),
+            pos
+        )
     }
 }
 
@@ -1629,17 +2164,14 @@ pub class Twist {
     pub static let NATIVE_SIZE: int = 48
     pub var linear: Vector3
     pub var angular: Vector3
-    fn init(
-        self,
-        linear: Vector3? = null,
-        angular: Vector3? = null,
-    ) {
+
+    fn init(self, linear: Vector3? = null, angular: Vector3? = null) {
         self.linear = linear ?? Vector3()
         self.angular = angular ?? Vector3()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Twist) { return false }
+        if not other is Twist { return false }
         return self.linear == other.linear and self.angular == other.angular
     }
 
@@ -1649,19 +2181,40 @@ pub class Twist {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.linear.x, self.linear.y, self.linear.z, self.angular.x, self.angular.y, self.angular.z]
+        let v: list[any] = [
+            self.linear.x,
+            self.linear.y,
+            self.linear.z,
+            self.angular.x,
+            self.angular.y,
+            self.angular.z,
+        ]
         return _pack(2, "dddddd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.linear.x, self.linear.y, self.linear.z, self.angular.x, self.angular.y, self.angular.z]
+        let v: list[any] = [
+            self.linear.x,
+            self.linear.y,
+            self.linear.z,
+            self.angular.x,
+            self.angular.y,
+            self.angular.z,
+        ]
         return _pack(0, "dddddd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.linear.x, self.linear.y, self.linear.z, self.angular.x, self.angular.y, self.angular.z]
+        let v1: list[any] = [
+            self.linear.x,
+            self.linear.y,
+            self.linear.z,
+            self.angular.x,
+            self.angular.y,
+            self.angular.z,
+        ]
         _wpack("dddddd", v1)
     }
 
@@ -1693,17 +2246,14 @@ pub class TwistStamped {
     pub static let PLAIN: bool = false
     pub var header: Header
     pub var twist: Twist
-    fn init(
-        self,
-        header: Header? = null,
-        twist: Twist? = null,
-    ) {
+
+    fn init(self, header: Header? = null, twist: Twist? = null) {
         self.header = header ?? Header()
         self.twist = twist ?? Twist()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is TwistStamped) { return false }
+        if not other is TwistStamped { return false }
         return self.header == other.header and self.twist == other.twist
     }
 
@@ -1713,32 +2263,68 @@ pub class TwistStamped {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.twist.linear.x, self.twist.linear.y, self.twist.linear.z, self.twist.angular.x, self.twist.angular.y, self.twist.angular.z]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.twist.linear.x,
+            self.twist.linear.y,
+            self.twist.linear.z,
+            self.twist.angular.x,
+            self.twist.angular.y,
+            self.twist.angular.z,
+        ]
         return _pack(1, "iISdddddd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.twist.linear.x, self.twist.linear.y, self.twist.linear.z, self.twist.angular.x, self.twist.angular.y, self.twist.angular.z]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.twist.linear.x,
+            self.twist.linear.y,
+            self.twist.linear.z,
+            self.twist.angular.x,
+            self.twist.angular.y,
+            self.twist.angular.z,
+        ]
         return _pack(0, "iISdddddd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.twist.linear.x, self.twist.linear.y, self.twist.linear.z, self.twist.angular.x, self.twist.angular.y, self.twist.angular.z]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.twist.linear.x,
+            self.twist.linear.y,
+            self.twist.linear.z,
+            self.twist.angular.x,
+            self.twist.angular.y,
+            self.twist.angular.z,
+        ]
         _wpack("iISdddddd", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> TwistStamped {
         let r0 = _unpack("iISdddddd", data, 4, 1)
-        return TwistStamped(Header(Time(r0[0], r0[1]), r0[2]), Twist(Vector3(r0[3], r0[4], r0[5]), Vector3(r0[6], r0[7], r0[8])))
+        return TwistStamped(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            Twist(Vector3(r0[3], r0[4], r0[5]), Vector3(r0[6], r0[7], r0[8]))
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> TwistStamped {
         let r0 = _unpack("iISdddddd", data, 0, 0)
-        return TwistStamped(Header(Time(r0[0], r0[1]), r0[2]), Twist(Vector3(r0[3], r0[4], r0[5]), Vector3(r0[6], r0[7], r0[8])))
+        return TwistStamped(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            Twist(Vector3(r0[3], r0[4], r0[5]), Vector3(r0[6], r0[7], r0[8]))
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -1746,7 +2332,13 @@ pub class TwistStamped {
         var pos = p
         let r0 = _unpack("iISdddddd", b, pos, m)
         pos = r0[9]
-        return (TwistStamped(Header(Time(r0[0], r0[1]), r0[2]), Twist(Vector3(r0[3], r0[4], r0[5]), Vector3(r0[6], r0[7], r0[8]))), pos)
+        return (
+            TwistStamped(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                Twist(Vector3(r0[3], r0[4], r0[5]), Vector3(r0[6], r0[7], r0[8]))
+            ),
+            pos
+        )
     }
 }
 
@@ -1758,17 +2350,14 @@ pub class TwistWithCovariance {
     pub static let NATIVE_SIZE: int = 336
     pub var twist: Twist
     pub var covariance: list[float]
-    fn init(
-        self,
-        twist: Twist? = null,
-        covariance: list[float]? = null,
-    ) {
+
+    fn init(self, twist: Twist? = null, covariance: list[float]? = null) {
         self.twist = twist ?? Twist()
         self.covariance = covariance ?? [0.0] * 36
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is TwistWithCovariance) { return false }
+        if not other is TwistWithCovariance { return false }
         return self.twist == other.twist and self.covariance == other.covariance
     }
 
@@ -1778,32 +2367,62 @@ pub class TwistWithCovariance {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.twist.linear.x, self.twist.linear.y, self.twist.linear.z, self.twist.angular.x, self.twist.angular.y, self.twist.angular.z, self.covariance]
+        let v: list[any] = [
+            self.twist.linear.x,
+            self.twist.linear.y,
+            self.twist.linear.z,
+            self.twist.angular.x,
+            self.twist.angular.y,
+            self.twist.angular.z,
+            self.covariance,
+        ]
         return _pack(2, "dddddd36d", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.twist.linear.x, self.twist.linear.y, self.twist.linear.z, self.twist.angular.x, self.twist.angular.y, self.twist.angular.z, self.covariance]
+        let v: list[any] = [
+            self.twist.linear.x,
+            self.twist.linear.y,
+            self.twist.linear.z,
+            self.twist.angular.x,
+            self.twist.angular.y,
+            self.twist.angular.z,
+            self.covariance,
+        ]
         return _pack(0, "dddddd36d", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.twist.linear.x, self.twist.linear.y, self.twist.linear.z, self.twist.angular.x, self.twist.angular.y, self.twist.angular.z, self.covariance]
+        let v1: list[any] = [
+            self.twist.linear.x,
+            self.twist.linear.y,
+            self.twist.linear.z,
+            self.twist.angular.x,
+            self.twist.angular.y,
+            self.twist.angular.z,
+            self.covariance,
+        ]
         _wpack("dddddd36d", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> TwistWithCovariance {
         let r0 = _unpack("dddddd36d", data, 4, 1)
-        return TwistWithCovariance(Twist(Vector3(r0[0], r0[1], r0[2]), Vector3(r0[3], r0[4], r0[5])), r0[6])
+        return TwistWithCovariance(
+            Twist(Vector3(r0[0], r0[1], r0[2]), Vector3(r0[3], r0[4], r0[5])),
+            r0[6]
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> TwistWithCovariance {
         let r0 = _unpack("dddddd36d", data, 0, 0)
-        return TwistWithCovariance(Twist(Vector3(r0[0], r0[1], r0[2]), Vector3(r0[3], r0[4], r0[5])), r0[6])
+        return TwistWithCovariance(
+            Twist(Vector3(r0[0], r0[1], r0[2]), Vector3(r0[3], r0[4], r0[5])),
+            r0[6]
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -1811,7 +2430,13 @@ pub class TwistWithCovariance {
         var pos = p
         let r0 = _unpack("dddddd36d", b, pos, m)
         pos = r0[7]
-        return (TwistWithCovariance(Twist(Vector3(r0[0], r0[1], r0[2]), Vector3(r0[3], r0[4], r0[5])), r0[6]), pos)
+        return (
+            TwistWithCovariance(
+                Twist(Vector3(r0[0], r0[1], r0[2]), Vector3(r0[3], r0[4], r0[5])),
+                r0[6]
+            ),
+            pos
+        )
     }
 }
 
@@ -1822,17 +2447,14 @@ pub class TwistWithCovarianceStamped {
     pub static let PLAIN: bool = false
     pub var header: Header
     pub var twist: TwistWithCovariance
-    fn init(
-        self,
-        header: Header? = null,
-        twist: TwistWithCovariance? = null,
-    ) {
+
+    fn init(self, header: Header? = null, twist: TwistWithCovariance? = null) {
         self.header = header ?? Header()
         self.twist = twist ?? TwistWithCovariance()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is TwistWithCovarianceStamped) { return false }
+        if not other is TwistWithCovarianceStamped { return false }
         return self.header == other.header and self.twist == other.twist
     }
 
@@ -1842,32 +2464,77 @@ pub class TwistWithCovarianceStamped {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.twist.twist.linear.x, self.twist.twist.linear.y, self.twist.twist.linear.z, self.twist.twist.angular.x, self.twist.twist.angular.y, self.twist.twist.angular.z, self.twist.covariance]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.twist.twist.linear.x,
+            self.twist.twist.linear.y,
+            self.twist.twist.linear.z,
+            self.twist.twist.angular.x,
+            self.twist.twist.angular.y,
+            self.twist.twist.angular.z,
+            self.twist.covariance,
+        ]
         return _pack(1, "iISdddddd36d", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.twist.twist.linear.x, self.twist.twist.linear.y, self.twist.twist.linear.z, self.twist.twist.angular.x, self.twist.twist.angular.y, self.twist.twist.angular.z, self.twist.covariance]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.twist.twist.linear.x,
+            self.twist.twist.linear.y,
+            self.twist.twist.linear.z,
+            self.twist.twist.angular.x,
+            self.twist.twist.angular.y,
+            self.twist.twist.angular.z,
+            self.twist.covariance,
+        ]
         return _pack(0, "iISdddddd36d", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.twist.twist.linear.x, self.twist.twist.linear.y, self.twist.twist.linear.z, self.twist.twist.angular.x, self.twist.twist.angular.y, self.twist.twist.angular.z, self.twist.covariance]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.twist.twist.linear.x,
+            self.twist.twist.linear.y,
+            self.twist.twist.linear.z,
+            self.twist.twist.angular.x,
+            self.twist.twist.angular.y,
+            self.twist.twist.angular.z,
+            self.twist.covariance,
+        ]
         _wpack("iISdddddd36d", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> TwistWithCovarianceStamped {
         let r0 = _unpack("iISdddddd36d", data, 4, 1)
-        return TwistWithCovarianceStamped(Header(Time(r0[0], r0[1]), r0[2]), TwistWithCovariance(Twist(Vector3(r0[3], r0[4], r0[5]), Vector3(r0[6], r0[7], r0[8])), r0[9]))
+        return TwistWithCovarianceStamped(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            TwistWithCovariance(
+                Twist(Vector3(r0[3], r0[4], r0[5]), Vector3(r0[6], r0[7], r0[8])),
+                r0[9]
+            )
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> TwistWithCovarianceStamped {
         let r0 = _unpack("iISdddddd36d", data, 0, 0)
-        return TwistWithCovarianceStamped(Header(Time(r0[0], r0[1]), r0[2]), TwistWithCovariance(Twist(Vector3(r0[3], r0[4], r0[5]), Vector3(r0[6], r0[7], r0[8])), r0[9]))
+        return TwistWithCovarianceStamped(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            TwistWithCovariance(
+                Twist(Vector3(r0[3], r0[4], r0[5]), Vector3(r0[6], r0[7], r0[8])),
+                r0[9]
+            )
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -1875,7 +2542,16 @@ pub class TwistWithCovarianceStamped {
         var pos = p
         let r0 = _unpack("iISdddddd36d", b, pos, m)
         pos = r0[10]
-        return (TwistWithCovarianceStamped(Header(Time(r0[0], r0[1]), r0[2]), TwistWithCovariance(Twist(Vector3(r0[3], r0[4], r0[5]), Vector3(r0[6], r0[7], r0[8])), r0[9])), pos)
+        return (
+            TwistWithCovarianceStamped(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                TwistWithCovariance(
+                    Twist(Vector3(r0[3], r0[4], r0[5]), Vector3(r0[6], r0[7], r0[8])),
+                    r0[9]
+                )
+            ),
+            pos
+        )
     }
 }
 
@@ -1886,17 +2562,14 @@ pub class Vector3Stamped {
     pub static let PLAIN: bool = false
     pub var header: Header
     pub var vector: Vector3
-    fn init(
-        self,
-        header: Header? = null,
-        vector: Vector3? = null,
-    ) {
+
+    fn init(self, header: Header? = null, vector: Vector3? = null) {
         self.header = header ?? Header()
         self.vector = vector ?? Vector3()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Vector3Stamped) { return false }
+        if not other is Vector3Stamped { return false }
         return self.header == other.header and self.vector == other.vector
     }
 
@@ -1906,19 +2579,40 @@ pub class Vector3Stamped {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.vector.x, self.vector.y, self.vector.z]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.vector.x,
+            self.vector.y,
+            self.vector.z,
+        ]
         return _pack(1, "iISddd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.vector.x, self.vector.y, self.vector.z]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.vector.x,
+            self.vector.y,
+            self.vector.z,
+        ]
         return _pack(0, "iISddd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.vector.x, self.vector.y, self.vector.z]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.vector.x,
+            self.vector.y,
+            self.vector.z,
+        ]
         _wpack("iISddd", v1)
     }
 
@@ -1939,7 +2633,10 @@ pub class Vector3Stamped {
         var pos = p
         let r0 = _unpack("iISddd", b, pos, m)
         pos = r0[6]
-        return (Vector3Stamped(Header(Time(r0[0], r0[1]), r0[2]), Vector3(r0[3], r0[4], r0[5])), pos)
+        return (
+            Vector3Stamped(Header(Time(r0[0], r0[1]), r0[2]), Vector3(r0[3], r0[4], r0[5])),
+            pos
+        )
     }
 }
 
@@ -1952,12 +2649,13 @@ pub class VelocityStamped {
     pub var body_frame_id: str
     pub var reference_frame_id: str
     pub var velocity: Twist
+
     fn init(
         self,
         header: Header? = null,
         body_frame_id: str = "",
         reference_frame_id: str = "",
-        velocity: Twist? = null,
+        velocity: Twist? = null
     ) {
         self.header = header ?? Header()
         self.body_frame_id = body_frame_id
@@ -1966,8 +2664,11 @@ pub class VelocityStamped {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is VelocityStamped) { return false }
-        return self.header == other.header and self.body_frame_id == other.body_frame_id and self.reference_frame_id == other.reference_frame_id and self.velocity == other.velocity
+        if not other is VelocityStamped { return false }
+        return self.header == other.header and
+            self.body_frame_id == other.body_frame_id and
+            self.reference_frame_id == other.reference_frame_id and
+            self.velocity == other.velocity
     }
 
     fn __repr__(self) -> str {
@@ -1976,32 +2677,78 @@ pub class VelocityStamped {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.body_frame_id, self.reference_frame_id, self.velocity.linear.x, self.velocity.linear.y, self.velocity.linear.z, self.velocity.angular.x, self.velocity.angular.y, self.velocity.angular.z]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.body_frame_id,
+            self.reference_frame_id,
+            self.velocity.linear.x,
+            self.velocity.linear.y,
+            self.velocity.linear.z,
+            self.velocity.angular.x,
+            self.velocity.angular.y,
+            self.velocity.angular.z,
+        ]
         return _pack(1, "iISSSdddddd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.body_frame_id, self.reference_frame_id, self.velocity.linear.x, self.velocity.linear.y, self.velocity.linear.z, self.velocity.angular.x, self.velocity.angular.y, self.velocity.angular.z]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.body_frame_id,
+            self.reference_frame_id,
+            self.velocity.linear.x,
+            self.velocity.linear.y,
+            self.velocity.linear.z,
+            self.velocity.angular.x,
+            self.velocity.angular.y,
+            self.velocity.angular.z,
+        ]
         return _pack(0, "iISSSdddddd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.body_frame_id, self.reference_frame_id, self.velocity.linear.x, self.velocity.linear.y, self.velocity.linear.z, self.velocity.angular.x, self.velocity.angular.y, self.velocity.angular.z]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.body_frame_id,
+            self.reference_frame_id,
+            self.velocity.linear.x,
+            self.velocity.linear.y,
+            self.velocity.linear.z,
+            self.velocity.angular.x,
+            self.velocity.angular.y,
+            self.velocity.angular.z,
+        ]
         _wpack("iISSSdddddd", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> VelocityStamped {
         let r0 = _unpack("iISSSdddddd", data, 4, 1)
-        return VelocityStamped(Header(Time(r0[0], r0[1]), r0[2]), r0[3], r0[4], Twist(Vector3(r0[5], r0[6], r0[7]), Vector3(r0[8], r0[9], r0[10])))
+        return VelocityStamped(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            r0[3],
+            r0[4],
+            Twist(Vector3(r0[5], r0[6], r0[7]), Vector3(r0[8], r0[9], r0[10]))
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> VelocityStamped {
         let r0 = _unpack("iISSSdddddd", data, 0, 0)
-        return VelocityStamped(Header(Time(r0[0], r0[1]), r0[2]), r0[3], r0[4], Twist(Vector3(r0[5], r0[6], r0[7]), Vector3(r0[8], r0[9], r0[10])))
+        return VelocityStamped(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            r0[3],
+            r0[4],
+            Twist(Vector3(r0[5], r0[6], r0[7]), Vector3(r0[8], r0[9], r0[10]))
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -2009,7 +2756,15 @@ pub class VelocityStamped {
         var pos = p
         let r0 = _unpack("iISSSdddddd", b, pos, m)
         pos = r0[11]
-        return (VelocityStamped(Header(Time(r0[0], r0[1]), r0[2]), r0[3], r0[4], Twist(Vector3(r0[5], r0[6], r0[7]), Vector3(r0[8], r0[9], r0[10]))), pos)
+        return (
+            VelocityStamped(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                r0[3],
+                r0[4],
+                Twist(Vector3(r0[5], r0[6], r0[7]), Vector3(r0[8], r0[9], r0[10]))
+            ),
+            pos
+        )
     }
 }
 
@@ -2022,12 +2777,13 @@ pub class VelocityWithCovarianceStamped {
     pub var body_frame_id: str
     pub var reference_frame_id: str
     pub var velocity: TwistWithCovariance
+
     fn init(
         self,
         header: Header? = null,
         body_frame_id: str = "",
         reference_frame_id: str = "",
-        velocity: TwistWithCovariance? = null,
+        velocity: TwistWithCovariance? = null
     ) {
         self.header = header ?? Header()
         self.body_frame_id = body_frame_id
@@ -2036,8 +2792,11 @@ pub class VelocityWithCovarianceStamped {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is VelocityWithCovarianceStamped) { return false }
-        return self.header == other.header and self.body_frame_id == other.body_frame_id and self.reference_frame_id == other.reference_frame_id and self.velocity == other.velocity
+        if not other is VelocityWithCovarianceStamped { return false }
+        return self.header == other.header and
+            self.body_frame_id == other.body_frame_id and
+            self.reference_frame_id == other.reference_frame_id and
+            self.velocity == other.velocity
     }
 
     fn __repr__(self) -> str {
@@ -2046,32 +2805,87 @@ pub class VelocityWithCovarianceStamped {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.body_frame_id, self.reference_frame_id, self.velocity.twist.linear.x, self.velocity.twist.linear.y, self.velocity.twist.linear.z, self.velocity.twist.angular.x, self.velocity.twist.angular.y, self.velocity.twist.angular.z, self.velocity.covariance]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.body_frame_id,
+            self.reference_frame_id,
+            self.velocity.twist.linear.x,
+            self.velocity.twist.linear.y,
+            self.velocity.twist.linear.z,
+            self.velocity.twist.angular.x,
+            self.velocity.twist.angular.y,
+            self.velocity.twist.angular.z,
+            self.velocity.covariance,
+        ]
         return _pack(1, "iISSSdddddd36d", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.body_frame_id, self.reference_frame_id, self.velocity.twist.linear.x, self.velocity.twist.linear.y, self.velocity.twist.linear.z, self.velocity.twist.angular.x, self.velocity.twist.angular.y, self.velocity.twist.angular.z, self.velocity.covariance]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.body_frame_id,
+            self.reference_frame_id,
+            self.velocity.twist.linear.x,
+            self.velocity.twist.linear.y,
+            self.velocity.twist.linear.z,
+            self.velocity.twist.angular.x,
+            self.velocity.twist.angular.y,
+            self.velocity.twist.angular.z,
+            self.velocity.covariance,
+        ]
         return _pack(0, "iISSSdddddd36d", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.body_frame_id, self.reference_frame_id, self.velocity.twist.linear.x, self.velocity.twist.linear.y, self.velocity.twist.linear.z, self.velocity.twist.angular.x, self.velocity.twist.angular.y, self.velocity.twist.angular.z, self.velocity.covariance]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.body_frame_id,
+            self.reference_frame_id,
+            self.velocity.twist.linear.x,
+            self.velocity.twist.linear.y,
+            self.velocity.twist.linear.z,
+            self.velocity.twist.angular.x,
+            self.velocity.twist.angular.y,
+            self.velocity.twist.angular.z,
+            self.velocity.covariance,
+        ]
         _wpack("iISSSdddddd36d", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> VelocityWithCovarianceStamped {
         let r0 = _unpack("iISSSdddddd36d", data, 4, 1)
-        return VelocityWithCovarianceStamped(Header(Time(r0[0], r0[1]), r0[2]), r0[3], r0[4], TwistWithCovariance(Twist(Vector3(r0[5], r0[6], r0[7]), Vector3(r0[8], r0[9], r0[10])), r0[11]))
+        return VelocityWithCovarianceStamped(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            r0[3],
+            r0[4],
+            TwistWithCovariance(
+                Twist(Vector3(r0[5], r0[6], r0[7]), Vector3(r0[8], r0[9], r0[10])),
+                r0[11]
+            )
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> VelocityWithCovarianceStamped {
         let r0 = _unpack("iISSSdddddd36d", data, 0, 0)
-        return VelocityWithCovarianceStamped(Header(Time(r0[0], r0[1]), r0[2]), r0[3], r0[4], TwistWithCovariance(Twist(Vector3(r0[5], r0[6], r0[7]), Vector3(r0[8], r0[9], r0[10])), r0[11]))
+        return VelocityWithCovarianceStamped(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            r0[3],
+            r0[4],
+            TwistWithCovariance(
+                Twist(Vector3(r0[5], r0[6], r0[7]), Vector3(r0[8], r0[9], r0[10])),
+                r0[11]
+            )
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -2079,7 +2893,18 @@ pub class VelocityWithCovarianceStamped {
         var pos = p
         let r0 = _unpack("iISSSdddddd36d", b, pos, m)
         pos = r0[12]
-        return (VelocityWithCovarianceStamped(Header(Time(r0[0], r0[1]), r0[2]), r0[3], r0[4], TwistWithCovariance(Twist(Vector3(r0[5], r0[6], r0[7]), Vector3(r0[8], r0[9], r0[10])), r0[11])), pos)
+        return (
+            VelocityWithCovarianceStamped(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                r0[3],
+                r0[4],
+                TwistWithCovariance(
+                    Twist(Vector3(r0[5], r0[6], r0[7]), Vector3(r0[8], r0[9], r0[10])),
+                    r0[11]
+                )
+            ),
+            pos
+        )
     }
 }
 
@@ -2091,17 +2916,14 @@ pub class Wrench {
     pub static let NATIVE_SIZE: int = 48
     pub var force: Vector3
     pub var torque: Vector3
-    fn init(
-        self,
-        force: Vector3? = null,
-        torque: Vector3? = null,
-    ) {
+
+    fn init(self, force: Vector3? = null, torque: Vector3? = null) {
         self.force = force ?? Vector3()
         self.torque = torque ?? Vector3()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is Wrench) { return false }
+        if not other is Wrench { return false }
         return self.force == other.force and self.torque == other.torque
     }
 
@@ -2111,19 +2933,40 @@ pub class Wrench {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.force.x, self.force.y, self.force.z, self.torque.x, self.torque.y, self.torque.z]
+        let v: list[any] = [
+            self.force.x,
+            self.force.y,
+            self.force.z,
+            self.torque.x,
+            self.torque.y,
+            self.torque.z,
+        ]
         return _pack(2, "dddddd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.force.x, self.force.y, self.force.z, self.torque.x, self.torque.y, self.torque.z]
+        let v: list[any] = [
+            self.force.x,
+            self.force.y,
+            self.force.z,
+            self.torque.x,
+            self.torque.y,
+            self.torque.z,
+        ]
         return _pack(0, "dddddd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.force.x, self.force.y, self.force.z, self.torque.x, self.torque.y, self.torque.z]
+        let v1: list[any] = [
+            self.force.x,
+            self.force.y,
+            self.force.z,
+            self.torque.x,
+            self.torque.y,
+            self.torque.z,
+        ]
         _wpack("dddddd", v1)
     }
 
@@ -2155,17 +2998,14 @@ pub class WrenchStamped {
     pub static let PLAIN: bool = false
     pub var header: Header
     pub var wrench: Wrench
-    fn init(
-        self,
-        header: Header? = null,
-        wrench: Wrench? = null,
-    ) {
+
+    fn init(self, header: Header? = null, wrench: Wrench? = null) {
         self.header = header ?? Header()
         self.wrench = wrench ?? Wrench()
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is WrenchStamped) { return false }
+        if not other is WrenchStamped { return false }
         return self.header == other.header and self.wrench == other.wrench
     }
 
@@ -2175,32 +3015,68 @@ pub class WrenchStamped {
 
     #: Serialize as XCDR1 little endian with the 4-byte encapsulation header, as rmw_cyclonedds and rmw_fastrtps do.
     pub fn to_cdr(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.wrench.force.x, self.wrench.force.y, self.wrench.force.z, self.wrench.torque.x, self.wrench.torque.y, self.wrench.torque.z]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.wrench.force.x,
+            self.wrench.force.y,
+            self.wrench.force.z,
+            self.wrench.torque.x,
+            self.wrench.torque.y,
+            self.wrench.torque.z,
+        ]
         return _pack(1, "iISdddddd", v)
     }
 
     #: Serialize in the compact native encoding: packed little endian, no header, no padding.
     pub fn to_native(self) -> bytes {
-        let v: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.wrench.force.x, self.wrench.force.y, self.wrench.force.z, self.wrench.torque.x, self.wrench.torque.y, self.wrench.torque.z]
+        let v: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.wrench.force.x,
+            self.wrench.force.y,
+            self.wrench.force.z,
+            self.wrench.torque.x,
+            self.wrench.torque.y,
+            self.wrench.torque.z,
+        ]
         return _pack(0, "iISdddddd", v)
     }
 
     #: Append this message to the native writer (`bytes_wbegin` first).
     pub fn wire_put(self) -> void {
-        let v1: list[any] = [self.header.stamp.sec, self.header.stamp.nanosec, self.header.frame_id, self.wrench.force.x, self.wrench.force.y, self.wrench.force.z, self.wrench.torque.x, self.wrench.torque.y, self.wrench.torque.z]
+        let v1: list[any] = [
+            self.header.stamp.sec,
+            self.header.stamp.nanosec,
+            self.header.frame_id,
+            self.wrench.force.x,
+            self.wrench.force.y,
+            self.wrench.force.z,
+            self.wrench.torque.x,
+            self.wrench.torque.y,
+            self.wrench.torque.z,
+        ]
         _wpack("iISdddddd", v1)
     }
 
     #: Read a message written by `to_cdr`.
     pub static fn from_cdr(data: bytes) -> WrenchStamped {
         let r0 = _unpack("iISdddddd", data, 4, 1)
-        return WrenchStamped(Header(Time(r0[0], r0[1]), r0[2]), Wrench(Vector3(r0[3], r0[4], r0[5]), Vector3(r0[6], r0[7], r0[8])))
+        return WrenchStamped(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            Wrench(Vector3(r0[3], r0[4], r0[5]), Vector3(r0[6], r0[7], r0[8]))
+        )
     }
 
     #: Read a message written by `to_native`.
     pub static fn from_native(data: bytes) -> WrenchStamped {
         let r0 = _unpack("iISdddddd", data, 0, 0)
-        return WrenchStamped(Header(Time(r0[0], r0[1]), r0[2]), Wrench(Vector3(r0[3], r0[4], r0[5]), Vector3(r0[6], r0[7], r0[8])))
+        return WrenchStamped(
+            Header(Time(r0[0], r0[1]), r0[2]),
+            Wrench(Vector3(r0[3], r0[4], r0[5]), Vector3(r0[6], r0[7], r0[8]))
+        )
     }
 
     #: Read one message from `b` at `p` in mode `m` (1 CDR, 0 native); returns it and the next offset.
@@ -2208,7 +3084,13 @@ pub class WrenchStamped {
         var pos = p
         let r0 = _unpack("iISdddddd", b, pos, m)
         pos = r0[9]
-        return (WrenchStamped(Header(Time(r0[0], r0[1]), r0[2]), Wrench(Vector3(r0[3], r0[4], r0[5]), Vector3(r0[6], r0[7], r0[8]))), pos)
+        return (
+            WrenchStamped(
+                Header(Time(r0[0], r0[1]), r0[2]),
+                Wrench(Vector3(r0[3], r0[4], r0[5]), Vector3(r0[6], r0[7], r0[8]))
+            ),
+            pos
+        )
     }
 }
 

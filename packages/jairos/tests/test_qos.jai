@@ -9,9 +9,15 @@ fn fresh() -> Context { return Context(args: [], time: TimeSource.manual_at()) }
 
 fn test_named_profiles() -> void {
     let sd = QoS.sensor_data()
-    assert_eq((sd.reliability, sd.durability, sd.depth), (Reliability.BEST_EFFORT, Durability.VOLATILE, 5))
+    assert_eq(
+        (sd.reliability, sd.durability, sd.depth),
+        (Reliability.BEST_EFFORT, Durability.VOLATILE, 5)
+    )
     let d = QoS()
-    assert_eq((d.reliability, d.durability, d.history, d.depth), (Reliability.RELIABLE, Durability.VOLATILE, History.KEEP_LAST, 10))
+    assert_eq(
+        (d.reliability, d.durability, d.history, d.depth),
+        (Reliability.RELIABLE, Durability.VOLATILE, History.KEEP_LAST, 10)
+    )
     assert_eq(QoS.parameters().depth, 1000)
     assert_eq(QoS.parameter_events().depth, 1000)
     assert_eq(QoS.services().depth, 10)
@@ -19,13 +25,26 @@ fn test_named_profiles() -> void {
     assert_eq((st.durability, st.depth), (Durability.TRANSIENT_LOCAL, 1))
     assert_eq(QoS.clock().reliability, Reliability.BEST_EFFORT)
     let r = QoS.rosout()
-    assert_eq((r.durability, r.depth, r.lifespan_ns), (Durability.TRANSIENT_LOCAL, 1000, 10_000_000_000))
+    assert_eq(
+        (r.durability, r.depth, r.lifespan_ns),
+        (Durability.TRANSIENT_LOCAL, 1000, 10_000_000_000)
+    )
     let sys = QoS.system_default().resolve()
-    assert_eq((sys.history, sys.depth, sys.reliability, sys.durability, sys.liveliness), (History.KEEP_LAST, 1, Reliability.RELIABLE, Durability.VOLATILE, Liveliness.AUTOMATIC))
+    assert_eq(
+        (sys.history, sys.depth, sys.reliability, sys.durability, sys.liveliness),
+        (History.KEEP_LAST, 1, Reliability.RELIABLE, Durability.VOLATILE, Liveliness.AUTOMATIC)
+    )
     assert_eq(QoS.best_available().reliability, Reliability.BEST_AVAILABLE)
     assert_eq(QoS.keep_all().history, History.KEEP_ALL)
-    let q = QoS.reliable(depth: 3).replace(durability: Durability.TRANSIENT_LOCAL, deadline: ros.ms(100), lease: 2)
-    assert_eq((q.depth, q.durability, q.deadline_ns, q.lease_ns), (3, Durability.TRANSIENT_LOCAL, 100_000_000, 2_000_000_000))
+    let q = QoS.reliable(depth: 3).replace(
+        durability: Durability.TRANSIENT_LOCAL,
+        deadline: ros.ms(100),
+        lease: 2
+    )
+    assert_eq(
+        (q.depth, q.durability, q.deadline_ns, q.lease_ns),
+        (3, Durability.TRANSIENT_LOCAL, 100_000_000, 2_000_000_000)
+    )
     assert_eq(QoS.from_dict(q.to_dict()), q)
     assert_throws(ValueError, || QoS(0))
     assert_eq(ros.policy_name(PolicyKind.RELIABILITY), "RELIABILITY_QOS_POLICY")
@@ -62,7 +81,13 @@ fn test_compatibility_matrix() -> void {
     assert_eq(kinds(QoS(lease: 1), QoS(lease: 2)), [])
     assert_eq(kinds(QoS(lease: 2), QoS(lease: 1)), [PolicyKind.LIVELINESS_LEASE_DURATION])
     assert_eq(kinds(QoS(depth: 1, lifespan: 1), QoS.keep_all()), [])
-    assert_eq(kinds(be.replace(durability: Durability.VOLATILE), rel.replace(durability: Durability.TRANSIENT_LOCAL)), [PolicyKind.RELIABILITY, PolicyKind.DURABILITY])
+    assert_eq(
+        kinds(
+            be.replace(durability: Durability.VOLATILE),
+            rel.replace(durability: Durability.TRANSIENT_LOCAL)
+        ),
+        [PolicyKind.RELIABILITY, PolicyKind.DURABILITY]
+    )
     assert_eq(kinds(be, QoS.best_available()), [])
 }
 
@@ -85,7 +110,10 @@ fn test_mismatch_is_an_error_naming_both_sides_and_the_fix() -> void {
     assert_eq(b.count_subscribers("image"), 0)
     b.subscribe(String, "image", |m| null, qos: QoS.sensor_data())
     a.publisher(String, "dl", qos: QoS(deadline: 2))
-    assert_throws(QoSIncompatibleError, || b.subscribe(String, "dl", |m| null, qos: QoS(deadline: 1)))
+    assert_throws(
+        QoSIncompatibleError,
+        || b.subscribe(String, "dl", |m| null, qos: QoS(deadline: 1))
+    )
     ctx.shutdown()
 }
 
@@ -94,8 +122,19 @@ fn test_incompatible_events_fire_on_both_sides_when_handled() -> void {
     let n = Node("n", context: ctx)
     var pub_events: list[any] = []
     var sub_events: list[any] = []
-    let p = n.publisher(String, "t", qos: QoS.best_effort(), on_incompatible_qos: |s| pub_events.push(s))
-    let s = n.subscribe(String, "t", |m| null, qos: QoS.reliable(), on_incompatible_qos: |st| sub_events.push(st))
+    let p = n.publisher(
+        String,
+        "t",
+        qos: QoS.best_effort(),
+        on_incompatible_qos: |s| pub_events.push(s)
+    )
+    let s = n.subscribe(
+        String,
+        "t",
+        |m| null,
+        qos: QoS.reliable(),
+        on_incompatible_qos: |st| sub_events.push(st)
+    )
     let ex = SingleThreadedExecutor(ctx)
     ex.add_node(n)
     ex.spin_all()
@@ -123,8 +162,14 @@ fn test_incompatible_type_callback_replaces_the_error() -> void {
     let p = n.publisher(String, "t")
     var sub_events: list[any] = []
     var pub_events: list[any] = []
-    let s = n.subscribe(Int32, "t", fn(m: any) -> void { throw RuntimeError("no message may cross types") }, on_incompatible_type: fn(st: any) -> void { sub_events.push(st) })
-    let p2 = n.publisher(Int32, "t", on_incompatible_type: fn(st: any) -> void { pub_events.push(st) })
+    let s = n.subscribe(Int32, "t", fn(m: any) -> void {
+        throw RuntimeError("no message may cross types")
+    }, on_incompatible_type: fn(st: any) -> void {
+        sub_events.push(st)
+    })
+    let p2 = n.publisher(Int32, "t", on_incompatible_type: fn(st: any) -> void {
+        pub_events.push(st)
+    })
     let ex = SingleThreadedExecutor(ctx)
     ex.add_node(n)
     p.publish(String(data: "x"))
@@ -151,9 +196,15 @@ fn test_best_available_matches_any_offer() -> void {
     let s = n.subscribe(String, "ba", |m| null, qos: QoS.best_available())
     n.publisher(String, "ba", qos: QoS.sensor_data())
     let q = s.get_actual_qos()
-    assert_eq((q.reliability, q.durability, q.liveliness), (Reliability.BEST_EFFORT, Durability.VOLATILE, Liveliness.AUTOMATIC))
+    assert_eq(
+        (q.reliability, q.durability, q.liveliness),
+        (Reliability.BEST_EFFORT, Durability.VOLATILE, Liveliness.AUTOMATIC)
+    )
     let p2 = n.publisher(String, "ba2", qos: QoS.best_available())
-    assert_eq((p2.qos.reliability, p2.qos.durability), (Reliability.RELIABLE, Durability.TRANSIENT_LOCAL))
+    assert_eq(
+        (p2.qos.reliability, p2.qos.durability),
+        (Reliability.RELIABLE, Durability.TRANSIENT_LOCAL)
+    )
     ctx.shutdown()
 }
 
@@ -161,7 +212,11 @@ fn test_matched_events_and_counts() -> void {
     let ctx = fresh()
     let n = Node("n", context: ctx)
     var seen: list[(int, int)] = []
-    let p = n.publisher(String, "m", on_matched: |st| seen.push((st.current_count, st.current_count_change)))
+    let p = n.publisher(
+        String,
+        "m",
+        on_matched: |st| seen.push((st.current_count, st.current_count_change))
+    )
     let s1 = n.subscribe(String, "m", |m| null)
     let s2 = n.subscribe(String, "m", |m| null)
     assert_eq(p.get_subscription_count(), 2)
@@ -179,9 +234,18 @@ fn test_preset_profiles_by_short_key() -> void {
     assert_eq(ros.preset_short_keys().len(), 9)
     let sd = ros.qos_profile_from_short_key("SENSOR_DATA")
     assert_eq((sd.reliability, sd.depth), (Reliability.BEST_EFFORT, 5))
-    assert_eq(ros.preset_profile(ros.QoSPresetProfiles.ACTION_STATUS_DEFAULT).durability, Durability.TRANSIENT_LOCAL)
+    assert_eq(
+        ros.preset_profile(ros.QoSPresetProfiles.ACTION_STATUS_DEFAULT).durability,
+        Durability.TRANSIENT_LOCAL
+    )
     assert_eq(ros.preset_profile(ros.QoSPresetProfiles.UNKNOWN).reliability, Reliability.UNKNOWN)
-    assert_eq(ros.preset_profile(ros.QoSPresetProfiles.SYSTEM_DEFAULT).history, History.SYSTEM_DEFAULT)
-    assert_eq(ros.qos_profile_from_short_key("best_available").reliability, Reliability.BEST_AVAILABLE)
+    assert_eq(
+        ros.preset_profile(ros.QoSPresetProfiles.SYSTEM_DEFAULT).history,
+        History.SYSTEM_DEFAULT
+    )
+    assert_eq(
+        ros.qos_profile_from_short_key("best_available").reliability,
+        Reliability.BEST_AVAILABLE
+    )
     assert_throws(ValueError, || ros.qos_profile_from_short_key("fast"))
 }

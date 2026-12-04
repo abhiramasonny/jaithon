@@ -8,9 +8,14 @@ fn record(i: int) -> str {
     var tags: list[str] = []
     for t in 0..2 + i % 3 { tags.push("\"t" + str((i + t * 7) % 50) + "\"") }
     let ok: str = if i % 3 == 0 { "true" } else { "false" }
-    var s: str = "{\"id\":" + str(i) + ",\"name\":\"user_" + str(i) + "\",\"score\":" + str((i * 37) % 1000)
+    var s: str = "{\"id\":" +
+        str(i) +
+        ",\"name\":\"user_" +
+        str(i) +
+        "\",\"score\":" +
+        str(i * 37 % 1000)
     s += ",\"ok\":" + ok + ",\"tags\":[" + ",".join(tags) + "],\"pos\":{\"x\":" + str(i % 1000)
-    s += ",\"y\":" + str((i * 7) % 1000) + "},\"note\":\"" + "lorem ipsum dolor sit amet " * 3 + "\"}"
+    s += ",\"y\":" + str(i * 7 % 1000) + "},\"note\":\"" + "lorem ipsum dolor sit amet " * 3 + "\"}"
     return s
 }
 

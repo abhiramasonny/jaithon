@@ -7,7 +7,9 @@ from jairos.msg.std_msgs import String, Int32
 from jairos.msg.geometry_msgs import Twist, Vector3
 from std.test import assert_eq, assert_true, assert_false, assert_throws
 
-fn fresh(debug: bool = false) -> Context { return Context(args: [], time: TimeSource.manual_at(), debug: debug) }
+fn fresh(debug: bool = false) -> Context {
+    return Context(args: [], time: TimeSource.manual_at(), debug: debug)
+}
 
 fn setup(ctx: Context) -> (Node, SingleThreadedExecutor) {
     let n = Node("n", context: ctx, enable_rosout: false)
@@ -37,7 +39,13 @@ fn test_keep_last_drops_oldest_and_reports_loss() -> void {
     let (n, ex) = setup(ctx)
     var got: list[int] = []
     var lost: list[int] = []
-    let s = n.subscribe(Int32, "k", |m| got.push(m.data), qos: QoS(depth: 3), on_message_lost: |st| lost.push(st.total_count))
+    let s = n.subscribe(
+        Int32,
+        "k",
+        |m| got.push(m.data),
+        qos: QoS(depth: 3),
+        on_message_lost: |st| lost.push(st.total_count)
+    )
     let p = n.publisher(Int32, "k")
     for i in 0..5 { p.publish(Int32(data: i)) }
     ex.spin_all()
@@ -111,7 +119,13 @@ fn test_deadline_missed_on_both_sides() -> void {
     var requested: list[int] = []
     let q = QoS(deadline: ros.ms(100))
     let p = n.publisher(Int32, "dl", qos: q, on_deadline_missed: |st| offered.push(st.total_count))
-    n.subscribe(Int32, "dl", |m| null, qos: q, on_deadline_missed: |st| requested.push(st.total_count))
+    n.subscribe(
+        Int32,
+        "dl",
+        |m| null,
+        qos: q,
+        on_deadline_missed: |st| requested.push(st.total_count)
+    )
     ctx.domain.time.advance(ros.ms(50))
     p.publish(Int32(data: 1))
     ex.spin_all()
@@ -132,7 +146,13 @@ fn test_manual_liveliness_lost_and_regained() -> void {
     var changes: list[(int, int)] = []
     let q = QoS(liveliness: Liveliness.MANUAL_BY_TOPIC, lease: ros.ms(100))
     let p = n.publisher(Int32, "live", qos: q, on_liveliness_lost: |st| lost.push(st.total_count))
-    n.subscribe(Int32, "live", |m| null, qos: q, on_liveliness_changed: |st| changes.push((st.alive_count, st.not_alive_count)))
+    n.subscribe(
+        Int32,
+        "live",
+        |m| null,
+        qos: q,
+        on_liveliness_changed: |st| changes.push((st.alive_count, st.not_alive_count))
+    )
     ex.spin_all()
     assert_eq(changes, [(1, 0)])
     ctx.domain.time.advance(ros.ms(150))
@@ -157,7 +177,12 @@ fn test_content_filter_with_parameters() -> void {
     let ctx = fresh()
     let (n, ex) = setup(ctx)
     var got: list[int] = []
-    let s = n.subscribe(Int32, "cf", |m| got.push(m.data), content_filter: ("data > %0 AND data <> %1", ["2", "5"]))
+    let s = n.subscribe(
+        Int32,
+        "cf",
+        |m| got.push(m.data),
+        content_filter: ("data > %0 AND data <> %1", ["2", "5"])
+    )
     let p = n.publisher(Int32, "cf")
     for i in 0..8 { p.publish(Int32(data: i)) }
     ex.spin_all()
@@ -170,7 +195,10 @@ fn test_content_filter_with_parameters() -> void {
     ex.spin_all()
     assert_eq(got, [3, 4, 6, 7, 1])
     assert_eq(s.get_content_filter(), ("data BETWEEN 0 AND 1", []))
-    assert_throws(ros.FilterError, || n.subscribe(Int32, "cf", |m| null, content_filter: "nope > 1"))
+    assert_throws(
+        ros.FilterError,
+        || n.subscribe(Int32, "cf", |m| null, content_filter: "nope > 1")
+    )
     ctx.shutdown()
 }
 
@@ -211,6 +239,7 @@ fn test_loan_for_plain_types_only() -> void {
 
 class Celsius {
     pub var value: float
+
     fn init(self, value: float) { self.value = value }
 }
 

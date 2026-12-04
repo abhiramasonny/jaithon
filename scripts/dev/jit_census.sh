@@ -14,9 +14,7 @@ for f in tests/bench/*/*.jai; do
     case "$f" in */jaicv/*|*/jaiframe/*|*/jainum/*|*/jaitensor/*|*/shapes/*) continue ;; esac
     corpus+=("run $f")
 done
-for f in raytracer iris_classifier moons_classifier spiral_classifier sine_regression; do
-    corpus+=("run examples/$f.jai")
-done
+corpus+=("run examples/tour/main.jai")
 
 count() { "$@" 2>&1 >/dev/null | awk '/^vm: / {print $2; exit}'; }
 

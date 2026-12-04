@@ -472,6 +472,7 @@ pub class EqSpec {
     pub var solimp: list[float]
     pub var active: bool
     pub var relpose_auto: bool
+    pub var sites: bool
 
     pub fn init(self, name: str, kind: int, obj1: int, obj2: int) {
         self.name = name
@@ -485,21 +486,58 @@ pub class EqSpec {
         self.solimp = [0.9, 0.95, 0.001, 0.5, 2.0]
         self.active = true
         self.relpose_auto = true
+        self.sites = false
     }
 }
 
-#: A fixed tendon: length `sum coef[i] * q[joints[i]]` over hinge and slide joints.
+#: A tendon as MuJoCo's `tendon_*` fields. Fixed (`spatial` false): length `sum coef[i] * q[joints[i]]`. Spatial: a
+#: path of wraps `(WRAP_*, object, parameter)` through sites, with pulleys dividing the following branch by their
+#: parameter. `range` limits the length when `limited`; the spring pulls the length into `springlength` (lo, hi).
 pub class TendonSpec {
     pub var name: str
+    pub var spatial: bool
     pub var joints: list[int]
     pub var coefs: list[float]
+    pub var wraps: list[(int, int, float)]
+    pub var limited: bool
+    pub var range: list[float]
+    pub var margin: float
+    pub var stiffness: float
+    pub var damping: float
+    pub var frictionloss: float
+    pub var springlength: list[float]
+    pub var solref_limit: list[float]
+    pub var solimp_limit: list[float]
+    pub var solref_friction: list[float]
+    pub var solimp_friction: list[float]
 
     pub fn init(self, name: str) {
         self.name = name
+        self.spatial = false
         self.joints = []
         self.coefs = []
+        self.wraps = []
+        self.limited = false
+        self.range = [0.0, 0.0]
+        self.margin = 0.0
+        self.stiffness = 0.0
+        self.damping = 0.0
+        self.frictionloss = 0.0
+        self.springlength = [-1.0, -1.0]
+        self.solref_limit = [0.02, 1.0]
+        self.solimp_limit = [0.9, 0.95, 0.001, 0.5, 2.0]
+        self.solref_friction = [0.02, 1.0]
+        self.solimp_friction = [0.9, 0.95, 0.001, 0.5, 2.0]
     }
 }
+
+pub const WRAP_JOINT: int = 0
+pub const WRAP_SITE: int = 1
+pub const WRAP_PULLEY: int = 2
+pub const WRAP_SPHERE: int = 3
+pub const WRAP_CYLINDER: int = 4
+#: Floats per tendon at the start of `Model.ten_float` (see `Model.ten_float`).
+pub const TEN_FLOATS: int = 25
 
 #: A named state: qpos, qvel and ctrl (empty lists keep the defaults).
 pub class KeySpec {
@@ -959,17 +997,25 @@ pub class Model {
     pub var key_names: list[str]
     pub var neq: int
     pub var eq_names: list[str]
-    #: Per equality: kind, obj1, obj2, active (4 ints).
+    #: Per equality: kind, obj1, obj2, active, 1 when obj1/obj2 are sites (5 ints).
     pub var eq_int: list[int]
     #: Per equality: `EQ_FLOATS` floats (eq_data, solref, solimp).
     pub var eq_float: list[float]
     pub var eq_relpose_auto: list[bool]
     pub var ntendon: int
     pub var tendon_names: list[str]
-    #: Per tendon its first wrap and wrap count (2 ints), then one joint id per wrap.
+    #: `[ntendon]`, then per tendon its first wrap, wrap count and 1 when spatial (3 ints), then per wrap its `WRAP_*`
+    #: type and object (joint or site; 2 ints).
     pub var ten_int: list[int]
-    #: Per tendon its length at `qpos0` and `invweight0` (2 floats), then one coefficient per wrap.
+    #: Per tendon `TEN_FLOATS` floats: length at qpos0, invweight0, limited, range lo and hi, margin, stiffness, damping,
+    #: frictionloss, springlength lo and hi, solref and solimp of the limit, solref and solimp of the friction; then one
+    #: parameter (coefficient or pulley divisor) per wrap.
     pub var ten_float: list[float]
+    pub var nsite: int
+    pub var site_names: list[str]
+    pub var site_bodyid: list[int]
+    pub var site_pos: list[float]
+    pub var site_quat: list[float]
     pub var key_qpos: list[list[float]]
     pub var key_qvel: list[list[float]]
     pub var key_ctrl: list[list[float]]
@@ -1333,39 +1379,78 @@ pub class Model {
     fn _equalities(self, b: Builder) -> void {
         self.neq = b.equalities.len()
         self.eq_names = b.equalities.map(|e| e.name)
-        self.eq_int = [0] * (4 * self.neq)
+        self.eq_int = [0] * (5 * self.neq)
         self.eq_float = [0.0] * (EQ_FLOATS * self.neq)
         self.eq_relpose_auto = b.equalities.map(|e| e.relpose_auto)
         for (i, e) in b.equalities.enumerate() {
-            self.eq_int[4 * i] = e.kind
-            self.eq_int[4 * i + 1] = e.obj1
-            self.eq_int[4 * i + 2] = e.obj2
-            self.eq_int[4 * i + 3] = if e.active { 1 } else { 0 }
+            self.eq_int[5 * i] = e.kind
+            self.eq_int[5 * i + 1] = e.obj1
+            self.eq_int[5 * i + 2] = e.obj2
+            self.eq_int[5 * i + 3] = if e.active { 1 } else { 0 }
+            self.eq_int[5 * i + 4] = if e.sites { 1 } else { 0 }
             let o = EQ_FLOATS * i
             for k in 0..11 { self.eq_float[o + k] = e.data[k] }
             for k in 0..2 { self.eq_float[o + 11 + k] = e.solref[k] }
             for k in 0..5 { self.eq_float[o + 13 + k] = e.solimp[k] }
         }
+        let site_plugins = b.plugins.filter(|q| q.get("kind") == "site")
+        self.nsite = site_plugins.len()
+        self.site_names = site_plugins.map(|q| q.get("name") ?? "")
+        self.site_bodyid = [0] * self.nsite
+        self.site_pos = [0.0] * (3 * self.nsite)
+        self.site_quat = [0.0] * (4 * self.nsite)
+        for (i, q) in site_plugins.enumerate() {
+            self.site_bodyid[i] = q["body"]
+            let pos: list[float] = q["pos"]
+            let quat: list[float] = q["quat"]
+            for k in 0..3 { self.site_pos[3 * i + k] = pos[k] }
+            for k in 0..4 { self.site_quat[4 * i + k] = quat[k] }
+        }
         self.ntendon = b.tendons.len()
         self.tendon_names = b.tendons.map(|t| t.name)
-        var nwrap = 0
-        for t in b.tendons { nwrap += t.joints.len() }
         let nt = self.ntendon
-        self.ten_int = [0] * (2 * nt + nwrap)
-        self.ten_float = [0.0] * (2 * nt + nwrap)
-        var w = 2 * nt
+        var nwrap = 0
+        for t in b.tendons { nwrap += if t.spatial { t.wraps.len() } else { t.joints.len() } }
+        self.ten_int = [0] * (1 + 3 * nt + 2 * nwrap)
+        self.ten_float = [0.0] * (TEN_FLOATS * nt + nwrap)
+        self.ten_int[0] = nt
+        var w = 0
         for (i, t) in b.tendons.enumerate() {
-            self.ten_int[2 * i] = w
-            self.ten_int[2 * i + 1] = t.joints.len()
-            var length = 0.0
-            for (k, j) in t.joints.enumerate() {
-                self.ten_int[w] = j
-                self.ten_float[w] = t.coefs[k]
-                length += t.coefs[k] * self.qpos0[self.jnt_qposadr[j]]
-                w += 1
+            let n = if t.spatial { t.wraps.len() } else { t.joints.len() }
+            self.ten_int[1 + 3 * i] = w
+            self.ten_int[2 + 3 * i] = n
+            self.ten_int[3 + 3 * i] = if t.spatial { 1 } else { 0 }
+            for k in 0..n {
+                let wi = 1 + 3 * nt + 2 * (w + k)
+                if t.spatial {
+                    let (typ, obj, prm) = t.wraps[k]
+                    self.ten_int[wi] = typ
+                    self.ten_int[wi + 1] = obj
+                    self.ten_float[TEN_FLOATS * nt + w + k] = prm
+                } else {
+                    self.ten_int[wi] = WRAP_JOINT
+                    self.ten_int[wi + 1] = t.joints[k]
+                    self.ten_float[TEN_FLOATS * nt + w + k] = t.coefs[k]
+                }
             }
-            self.ten_float[2 * i] = length
+            w += n
+            let o = TEN_FLOATS * i
+            let vals: list[float] = [0.0, 0.0, if t.limited {
+                1.0
+            } else {
+                0.0
+            }, t.range[0], t.range[1], t.margin, t.stiffness, t.damping, t.frictionloss, t.springlength[0], t.springlength[1]]
+            for k in 0..11 { self.ten_float[o + k] = vals[k] }
+            for k in 0..2 { self.ten_float[o + 11 + k] = t.solref_limit[k] }
+            for k in 0..5 { self.ten_float[o + 13 + k] = t.solimp_limit[k] }
+            for k in 0..2 { self.ten_float[o + 18 + k] = t.solref_friction[k] }
+            for k in 0..5 { self.ten_float[o + 20 + k] = t.solimp_friction[k] }
         }
+    }
+
+    #: Index of the site called `name`, or -1.
+    pub fn site_id(self, name: str) -> int {
+        return if self.site_names.contains(name) { self.site_names.index(name) } else { -1 }
     }
 
     fn _actuators(self, b: Builder) -> void {

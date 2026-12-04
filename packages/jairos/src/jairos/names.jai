@@ -20,7 +20,9 @@ const NODE_NAME_MAX = 255
 const NAMESPACE_MAX = 246
 const TOPIC_NAME_MAX = 247
 
-fn _alnum_(c: str) -> bool { return c == "_" or c >= "a" and c <= "z" or c >= "A" and c <= "Z" or c >= "0" and c <= "9" }
+fn _alnum_(c: str) -> bool {
+    return c == "_" or c >= "a" and c <= "z" or c >= "A" and c <= "Z" or c >= "0" and c <= "9"
+}
 
 fn _digit(c: str) -> bool { return c >= "0" and c <= "9" }
 
@@ -39,7 +41,9 @@ pub fn validate_node_name(name: str) -> void {
             _fail("node name", name, "must only contain alphanumeric characters and underscores", i)
         }
     }
-    if name.len() > NODE_NAME_MAX { _fail("node name", name, f"must not exceed {NODE_NAME_MAX} characters", NODE_NAME_MAX) }
+    if name.len() > NODE_NAME_MAX {
+        _fail("node name", name, f"must not exceed {NODE_NAME_MAX} characters", NODE_NAME_MAX)
+    }
 }
 
 fn _validate_absolute(kind: str, name: str, limit: int, allow_root: bool) -> void {
@@ -53,7 +57,9 @@ fn _validate_absolute(kind: str, name: str, limit: int, allow_root: bool) -> voi
     for i in 0..name.len() {
         let c = name[i]
         if c == "/" {
-            if i > 0 and name[i - 1] == "/" { _fail(kind, name, "must not contain repeated '/'", i) }
+            if i > 0 and name[i - 1] == "/" {
+                _fail(kind, name, "must not contain repeated '/'", i)
+            }
         } elif not _alnum_(c) {
             _fail(kind, name, "must only contain alphanumeric characters, underscores and '/'", i)
         } elif _digit(c) and name[i - 1] == "/" {
@@ -65,23 +71,31 @@ fn _validate_absolute(kind: str, name: str, limit: int, allow_root: bool) -> voi
 
 #: Check a namespace: absolute, `/` alone allowed, no trailing or repeated `/`, tokens not starting
 #: with a digit, at most 246 characters.
-pub fn validate_namespace(ns: str) -> void { _validate_absolute("namespace", ns, NAMESPACE_MAX, true) }
+pub fn validate_namespace(ns: str) -> void {
+    _validate_absolute("namespace", ns, NAMESPACE_MAX, true)
+}
 
 #: Check a fully qualified topic or service name.
-pub fn validate_full_topic_name(name: str) -> void { _validate_absolute("topic name", name, TOPIC_NAME_MAX, false) }
+pub fn validate_full_topic_name(name: str) -> void {
+    _validate_absolute("topic name", name, TOPIC_NAME_MAX, false)
+}
 
 #: Check a topic name before expansion: it may be relative, start with `~` (alone or as `~/`), and
 #: hold `{node}`, `{ns}` or `{namespace}` substitutions.
 pub fn validate_topic_name(name: str) -> void {
     if name.len() == 0 { _fail("topic name", name, "must not be empty", -1) }
-    if name[name.len() - 1] == "/" { _fail("topic name", name, "must not end with '/'", name.len() - 1) }
+    if name[name.len() - 1] == "/" {
+        _fail("topic name", name, "must not end with '/'", name.len() - 1)
+    }
     var in_sub = false
     var sub_start = 0
     for i in 0..name.len() {
         let c = name[i]
         if c == "~" {
             if i != 0 { _fail("topic name", name, "'~' is only allowed at the start", i) }
-            if name.len() > 1 and name[1] != "/" { _fail("topic name", name, "'~' must be followed by '/'", 1) }
+            if name.len() > 1 and name[1] != "/" {
+                _fail("topic name", name, "'~' must be followed by '/'", 1)
+            }
         } elif c == "{" {
             if in_sub { _fail("topic name", name, "substitutions cannot nest", i) }
             in_sub = true
@@ -91,10 +105,17 @@ pub fn validate_topic_name(name: str) -> void {
             if i == sub_start + 1 { _fail("topic name", name, "empty substitution", i) }
             in_sub = false
         } elif c == "/" {
-            if i > 0 and name[i - 1] == "/" { _fail("topic name", name, "must not contain repeated '/'", i) }
+            if i > 0 and name[i - 1] == "/" {
+                _fail("topic name", name, "must not contain repeated '/'", i)
+            }
             if in_sub { _fail("topic name", name, "'/' is not allowed in a substitution", i) }
         } elif not _alnum_(c) {
-            _fail("topic name", name, "must only contain alphanumeric characters, underscores, '/', '~' and '{}'", i)
+            _fail(
+                "topic name",
+                name,
+                "must only contain alphanumeric characters, underscores, '/', '~' and '{}'",
+                i
+            )
         } elif _digit(c) and (i == 0 or name[i - 1] == "/") {
             _fail("topic name", name, "a token must not start with a number", i)
         }
@@ -121,7 +142,9 @@ pub fn expand_topic_name(name: str, node_name: str, ns: str) -> str {
     if out.contains("{") {
         out = out.replace("{node}", node_name).replace("{namespace}", ns).replace("{ns}", ns)
         if out.contains("{") {
-            throw InvalidNameError(f"invalid topic name '{name}': unknown substitution; use {{node}}, {{ns}} or {{namespace}}")
+            throw InvalidNameError(
+                f"invalid topic name '{name}': unknown substitution; use {{node}}, {{ns}} or {{namespace}}"
+            )
         }
         out = out.replace("//", "/")
     }
@@ -206,7 +229,9 @@ pub fn remap_topic(rules: list[RemapRule], fqn: str, node_name: str, ns: str) ->
     for r in rules {
         if r.kind != "topic" { continue }
         if r.node != null and r.node != node_name { continue }
-        if expand_topic_name(r.source, node_name, ns) == fqn { return expand_topic_name(r.target, node_name, ns) }
+        if expand_topic_name(r.source, node_name, ns) == fqn {
+            return expand_topic_name(r.target, node_name, ns)
+        }
     }
     return fqn
 }
@@ -259,7 +284,8 @@ pub fn parse_param_value(text: str) -> any {
     let lower = t.lower()
     if lower == "true" or lower == "yes" or lower == "on" { return true }
     if lower == "false" or lower == "no" or lower == "off" { return false }
-    if t.len() >= 2 and (t[0] == "'" and t[t.len() - 1] == "'" or t[0] == "\"" and t[t.len() - 1] == "\"") {
+    if t.len() >= 2 and
+        (t[0] == "'" and t[t.len() - 1] == "'" or t[0] == "\"" and t[t.len() - 1] == "\"") {
         return t.slice(1, t.len() - 1)
     }
     if t.starts_with("[") and t.ends_with("]") {
@@ -322,7 +348,11 @@ pub fn parse_ros_args(args: list[str]) -> RosArgs {
         } elif a == "--log-level" {
             let text = _value_after(args, i, a)
             let sep = text.find(":=")
-            if sep > 0 { out.log_levels.push((text.slice(0, sep), text.slice(sep + 2, text.len()).upper())) } else { out.log_levels.push(("", text.upper())) }
+            if sep > 0 {
+                out.log_levels.push((text.slice(0, sep), text.slice(sep + 2, text.len()).upper()))
+            } else {
+                out.log_levels.push(("", text.upper()))
+            }
             i += 1
         } elif a == "--enable-rosout-logs" {
             out.rosout_logs = true
