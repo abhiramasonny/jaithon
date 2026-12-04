@@ -197,6 +197,7 @@ fn fly_hil(run: Run, elf: str, work: str) -> void {
         "start",
     ]
     write_file(work + "/hil.resc", "\n".join(script) + "\n")
+    let _cleared = spawn(["rm", "-f", pty, console]).wait()
     let listener = TcpListener.bind("127.0.0.1", PORT)
     let rdir = renode[:renode.len() - "/renode".len()]
     let rp = spawn(
