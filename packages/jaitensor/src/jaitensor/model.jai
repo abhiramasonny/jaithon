@@ -59,6 +59,7 @@ pub class Sequential {
     #: differently from the last.
     var epochs_run: int
     var routes: PredictRoutes
+
     #: Create an uncompiled model from a non-empty layer list.
     pub fn init(self, layers: list[Layer]) {
         if layers.len() == 0 { throw ValueError("Sequential needs at least one layer") }
@@ -277,7 +278,9 @@ pub class Sequential {
         self._build(features.shape[1])
         let wanted = if device.len() == 0 { default_device("auto") } else { device }
         if wanted == "gpu" or wanted == "auto" {
-            if host_infer_wins(self.layers, features.shape[0], self.host_route) { return host_predict(self.layers, features) }
+            if host_infer_wins(self.layers, features.shape[0], self.host_route) {
+                return host_predict(self.layers, features)
+            }
             if wanted == "gpu" or strict or strict_default() { return self._gpu_predict(features) }
         }
         return self._routed_predict(features, wanted)
@@ -290,7 +293,9 @@ pub class Sequential {
         if self.input_units == 0 { return 0 }
         var stamp = 0
         for layer in self.layers {
-            for parameter in layer.parameters() { stamp += parameter.version * 1000003 + parameter.id }
+            for parameter in layer.parameters() {
+                stamp += parameter.version * 1000003 + parameter.id
+            }
         }
         return stamp
     }
@@ -313,7 +318,9 @@ pub class Sequential {
 
     #: Which device the last "auto" router for `rows` input rows settled on,
     #: or "" when there is none yet.
-    pub fn inference_route(self, rows: int) -> str { return self.routes.route([rows, self.input_units]) }
+    pub fn inference_route(self, rows: int) -> str {
+        return self.routes.route([rows, self.input_units])
+    }
 
     fn _gpu_predict(self, features: Tensor) -> Tensor {
         let raw = self._infer(features)
@@ -337,9 +344,15 @@ pub class Sequential {
         device: str = "",
         strict: bool = false
     ) -> list[int] {
-        let probabilities = self.predict(features, batch_size: batch_size, device: device, strict: strict)
+        let probabilities = self.predict(
+            features,
+            batch_size: batch_size,
+            device: device,
+            strict: strict
+        )
         defer { probabilities.free() }
-        if probabilities.rank() == 2 and host_infer_wins(self.layers, features.shape[0], self.host_route) {
+        if probabilities.rank() == 2 and
+            host_infer_wins(self.layers, features.shape[0], self.host_route) {
             return accel.argmax_rows(
                 probabilities.buffer(),
                 probabilities.shape[0],
@@ -511,8 +524,18 @@ pub class Sequential {
         if not gpu.labels_valid(dataset.labels.buffer(), dataset.samples, classes) {
             throw ValueError(f"a label is outside the model's {classes} classes")
         }
-        self.fused_sgd = can_fuse_sgd(self.layers, self.input_units, self.loss_value, self.optimizer_value)
-        self.fused_mlp_step = can_fuse_mlp_step(self.layers, self.input_units, self.loss_value, self.optimizer_value)
+        self.fused_sgd = can_fuse_sgd(
+            self.layers,
+            self.input_units,
+            self.loss_value,
+            self.optimizer_value
+        )
+        self.fused_mlp_step = can_fuse_mlp_step(
+            self.layers,
+            self.input_units,
+            self.loss_value,
+            self.optimizer_value
+        )
         if training {
             self.host_route = self._host_epoch_wins(dataset, batch_size, true)
             if self.host_route {
@@ -811,28 +834,27 @@ pub class Sequential {
 
     fn _host_epoch_wins(self, dataset: Dataset, batch_size: int, training: bool) -> bool {
         let replay = self._replay_step_seconds
-        return host_epoch_wins(
-            self.layers,
-            self._parameters(),
-            self.loss_value,
-            self.optimizer_value,
-            dataset,
-            batch_size,
-            training,
-            self.shuffle_batches,
-            fn(products: list[list[int]], moments: int) -> float {
-                return replay(dataset, batch_size, products, moments)
-            }
-        )
+        return host_epoch_wins(self.layers, self._parameters(), self.loss_value, self.optimizer_value, dataset, batch_size, training, self.shuffle_batches, fn(products: list[list[int]], moments: int) -> float {
+            return replay(dataset, batch_size, products, moments)
+        })
     }
 
     #: What a replayed step (`replay`) would cost this fit a batch, or -1 when
     #: the GPU route would not replay it.
-    fn _replay_step_seconds(self, dataset: Dataset, batch_size: int, products: list[list[int]], moments: int) -> float {
+    fn _replay_step_seconds(
+        self,
+        dataset: Dataset,
+        batch_size: int,
+        products: list[list[int]],
+        moments: int
+    ) -> float {
         let wanted = replay_policy()
         if wanted == 0 or not compiled_step_allowed() { return -1.0 }
-        if half.default_precision() != half.FP32 or half.default_precision(backward: true) != half.FP32 { return -1.0 }
-        if self.fused_sgd or (self.fused_mlp_step and prefer_fused_mlp_step()) { return -1.0 }
+        if half.default_precision() != half.FP32 or
+            half.default_precision(backward: true) != half.FP32 {
+            return -1.0
+        }
+        if self.fused_sgd or self.fused_mlp_step and prefer_fused_mlp_step() { return -1.0 }
         if self._compiled_shape(dataset, batch_size) is null { return -1.0 }
         for layer in self.layers {
             if not layer is Dense and not layer is Flatten { return -1.0 }
@@ -855,7 +877,14 @@ pub class Sequential {
         let optimizer = self.optimizer_value
         if optimizer is null { throw RuntimeError("model is not compiled") }
         if self.shuffle_batches { self.epochs_run += 1 }
-        return run_host_epoch(self.layers, self._parameters(), optimizer, dataset, batch_size, training)
+        return run_host_epoch(
+            self.layers,
+            self._parameters(),
+            optimizer,
+            dataset,
+            batch_size,
+            training
+        )
     }
 
     fn _fit_fused_async(

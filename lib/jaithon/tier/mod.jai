@@ -52,7 +52,9 @@ pub fn front(path: str, text: str) -> tuple[Unit, Node] {
             let init = stmt.child("init")
             if kind == DeclKind.Const and pat is not null and init is not null {
                 let p = pat ?? (throw ValueError("tier: pattern"))
-                if p.kind == NodeKind.PatBind { unit.consts[p.text("name")] = init ?? (throw ValueError("tier: init")) }
+                if p.kind == NodeKind.PatBind {
+                    unit.consts[p.text("name")] = init ?? (throw ValueError("tier: init"))
+                }
             }
         } elif stmt.kind == NodeKind.FromImport {
             let source: str = stmt.get("path")
@@ -120,7 +122,9 @@ var _LOADING: set[str] = set()
 pub fn has_tier_marks(text: str) -> bool {
     for line in text.split("\n") {
         let t = line.rstrip()
-        if t == "@compile" or t == "@ieee" or t.starts_with("@compile ") or t.starts_with("@ieee ") { return true }
+        if t == "@compile" or t == "@ieee" or t.starts_with("@compile ") or t.starts_with("@ieee ") {
+            return true
+        }
     }
     return false
 }
@@ -158,7 +162,15 @@ fn _user_unit(unit: Unit, path: str, source: str) -> Unit? {
     return m
 }
 
-let _GPU_INTRINSICS: list[str] = ["tid", "tid2", "tid3", "atomic_add", "atomic_min", "atomic_max", "atomic_cas"]
+let _GPU_INTRINSICS: list[str] = [
+    "tid",
+    "tid2",
+    "tid3",
+    "atomic_add",
+    "atomic_min",
+    "atomic_max",
+    "atomic_cas",
+]
 
 fn _load_lib(name: str) -> Unit {
     var search: list[str] = []
@@ -272,7 +284,12 @@ pub class Compiled {
 #: Build `roots`, take `regions` as built, add every unit function they call directly,
 #: and order them for lowering with calls renumbered to positions in the unit. With `strict`,
 #: roots get no entry guards either, for callers with no interpreter to fall back to.
-pub fn gather(unit: Unit, roots: list[str], regions: list[Region], strict: bool = false) -> Compiled {
+pub fn gather(
+    unit: Unit,
+    roots: list[str],
+    regions: list[Region],
+    strict: bool = false
+) -> Compiled {
     let out = Compiled()
     var names: list[str] = []
     var fns: list[Func] = []
@@ -394,7 +411,14 @@ pub fn compile_fn(path: str, name: str, fallback: any) -> any {
     let c = compile_unit(unit, [name])
     let handle = __prim__.tier_load(c.code.words, c.code.relocs)
     let f = c.fns[0]
-    return __prim__.tier_entry(handle, c.code.entries[0], f.sig, ret_code(f), written_code(f), fallback)
+    return __prim__.tier_entry(
+        handle,
+        c.code.entries[0],
+        f.sig,
+        ret_code(f),
+        written_code(f),
+        fallback
+    )
 }
 
 #: What the module hook installs: rewritten source, one code blob, and its entries.
@@ -630,6 +654,9 @@ pub fn prepare(path: str, text: str) -> Prepared {
 fn _build_c(path: str, c: Compiled) -> str {
     let source = C_PRELUDE + emit_unit(c.fns, "tier_fn_")
     let lib = f"{temp_dir()}/jaitier_{pid()}_{__prim__.tier_stats()[2]}_{source.len()}.dylib"
-    run_checked(["clang", "-O0", "-ffp-contract=off", "-shared", "-x", "c", "-", "-o", lib], stdin_text: source)
+    run_checked(
+        ["clang", "-O0", "-ffp-contract=off", "-shared", "-x", "c", "-", "-o", lib],
+        stdin_text: source
+    )
     return lib
 }

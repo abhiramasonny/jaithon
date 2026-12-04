@@ -35,7 +35,14 @@ pub fn labels_2d(cams: BatchCamera, world: int) -> list[Label2D] {
     var out: list[Label2D] = []
     var i = 0
     while i + 6 < flat.len() {
-        out.push(Label2D(flat[i], flat[i + 1], [flat[i + 2], flat[i + 3], flat[i + 4] + 1, flat[i + 5] + 1], flat[i + 6]))
+        out.push(
+            Label2D(
+                flat[i],
+                flat[i + 1],
+                [flat[i + 2], flat[i + 3], flat[i + 4] + 1, flat[i + 5] + 1],
+                flat[i + 6]
+            )
+        )
         i += 7
     }
     return out
@@ -45,7 +52,10 @@ pub fn labels_2d(cams: BatchCamera, world: int) -> list[Label2D] {
 #: background, as `{"counts": [...], "size": [height, width]}`.
 pub fn coco_rle(cams: BatchCamera, world: int, instance: int) -> dict[str, any] {
     let k = cams.intrinsics
-    return {"counts": __prim__.render_rle(cams.instances().raw(), k.width, k.height, world, instance), "size": [k.height, k.width]}
+    return {
+        "counts": __prim__.render_rle(cams.instances().raw(), k.width, k.height, world, instance),
+        "size": [k.height, k.width],
+    }
 }
 
 #: An object's oriented 3D box: `pose` (box frame to world) puts its center, and `size` is its extent along
@@ -67,21 +77,41 @@ pub class Object3D {
     }
 
     #: The box around `mesh` placed at `pose` (mesh frame to world, unscaled).
-    pub static fn of_mesh(mesh: Mesh, pose: transform, instance: int, cls: int, name: str) -> Object3D {
+    pub static fn of_mesh(
+        mesh: Mesh,
+        pose: transform,
+        instance: int,
+        cls: int,
+        name: str
+    ) -> Object3D {
         let b = mesh.bounds()
         let c = vec3((b[0] + b[3]) * 0.5, (b[1] + b[4]) * 0.5, (b[2] + b[5]) * 0.5)
-        return Object3D(instance, cls, name, pose.mul(transform(quat(), c)), vec3(b[3] - b[0], b[4] - b[1], b[5] - b[2]))
+        return Object3D(
+            instance,
+            cls,
+            name,
+            pose.mul(transform(quat(), c)),
+            vec3(b[3] - b[0], b[4] - b[1], b[5] - b[2])
+        )
     }
 
     #: The eight corners in world coordinates.
     pub fn corners(self) -> list[vec3] {
         var out: list[vec3] = []
         for i in 0..8 {
-            let s = vec3(
-                if i & 1 == 0 { -0.5 } else { 0.5 },
-                if i & 2 == 0 { -0.5 } else { 0.5 },
-                if i & 4 == 0 { -0.5 } else { 0.5 }
-            )
+            let s = vec3(if i & 1 == 0 {
+                -0.5
+            } else {
+                0.5
+            }, if i & 2 == 0 {
+                -0.5
+            } else {
+                0.5
+            }, if i & 4 == 0 {
+                -0.5
+            } else {
+                0.5
+            })
             out.push(self.pose.apply(vec3(s.x * self.size.x, s.y * self.size.y, s.z * self.size.z)))
         }
         return out
@@ -109,7 +139,12 @@ pub class DatasetWriter {
     var _annotations: list[any]
 
     #: A writer into `root`, created if missing.
-    pub fn init(self, root: str, categories: dict[int, str], formats: list[str] = ["coco", "kitti"]) {
+    pub fn init(
+        self,
+        root: str,
+        categories: dict[int, str],
+        formats: list[str] = ["coco", "kitti"]
+    ) {
         self.root = root
         self.categories = categories
         self.formats = formats
@@ -119,7 +154,11 @@ pub class DatasetWriter {
         for f in formats {
             if f != "coco" and f != "kitti" { throw ValueError(f"unknown dataset format {f}") }
         }
-        let dirs = if "kitti" in formats { ["images", "kitti/image_2", "kitti/label_2", "kitti/calib"] } else { ["images"] }
+        let dirs = if "kitti" in formats {
+            ["images", "kitti/image_2", "kitti/label_2", "kitti/calib"]
+        } else {
+            ["images"]
+        }
         for d in dirs { Path(f"{root}/{d}").mkdir(parents: true, exist_ok: true) }
     }
 
@@ -144,48 +183,77 @@ pub class DatasetWriter {
         if "coco" in self.formats {
             save_png(f"{self.root}/images/{name}.png", png)
             if depth is not null {
-                save_png(f"{self._dir("depth")}/{name}.png", __prim__.render_png(depth, w, h, 4, 0.0, 256.0, world * n))
+                save_png(
+                    f"{self._dir("depth")}/{name}.png",
+                    __prim__.render_png(depth, w, h, 4, 0.0, 256.0, world * n)
+                )
             }
-            save_png(f"{self._dir("instances")}/{name}.png", encode_rgba(cams.instances(), w, h, alpha: true, offset: world * n))
+            save_png(
+                f"{self._dir("instances")}/{name}.png",
+                encode_rgba(cams.instances(), w, h, alpha: true, offset: world * n)
+            )
             if cams.has("normals") {
-                save_png(f"{self._dir("normals")}/{name}.png", encode_rgba(cams.normals(), w, h, offset: world * n))
+                save_png(
+                    f"{self._dir("normals")}/{name}.png",
+                    encode_rgba(cams.normals(), w, h, offset: world * n)
+                )
             }
-            self._images.push({"id": id, "file_name": f"images/{name}.png", "width": w, "height": h})
+            self._images.push(
+                {"id": id, "file_name": f"images/{name}.png", "width": w, "height": h}
+            )
             for l in labels {
                 if l.cls <= 0 { continue }
-                self._annotations.push({
-                    "id": self._annotations.len() + 1,
-                    "image_id": id,
-                    "category_id": l.cls,
-                    "instance_id": l.instance,
-                    "bbox": [l.box[0], l.box[1], l.box[2] - l.box[0], l.box[3] - l.box[1]],
-                    "area": l.area,
-                    "iscrowd": 0,
-                    "segmentation": coco_rle(cams, world, l.instance),
-                })
+                self._annotations.push(
+                    {
+                        "id": self._annotations.len() + 1,
+                        "image_id": id,
+                        "category_id": l.cls,
+                        "instance_id": l.instance,
+                        "bbox": [l.box[0], l.box[1], l.box[2] - l.box[0], l.box[3] - l.box[1]],
+                        "area": l.area,
+                        "iscrowd": 0,
+                        "segmentation": coco_rle(cams, world, l.instance),
+                    }
+                )
             }
         }
         if "kitti" in self.formats {
             save_png(f"{self.root}/kitti/image_2/{name}.png", png)
             if depth is not null {
-                save_png(f"{self._dir("kitti/depth_2")}/{name}.png", __prim__.render_png(depth, w, h, 4, 0.0, 256.0, world * n))
+                save_png(
+                    f"{self._dir("kitti/depth_2")}/{name}.png",
+                    __prim__.render_png(depth, w, h, 4, 0.0, 256.0, world * n)
+                )
             }
             if cams.has("flow") {
                 let fl = cams.flow().raw()
-                save_png(f"{self._dir("kitti/flow")}/{name}.png", __prim__.render_png(fl, w, h, 5, 0.0, 0.0, world * n))
+                save_png(
+                    f"{self._dir("kitti/flow")}/{name}.png",
+                    __prim__.render_png(fl, w, h, 5, 0.0, 0.0, world * n)
+                )
             }
             let p = f"{_fmt(k.fx)} 0.00 {_fmt(k.cx)} 0.00 0.00 {_fmt(k.fy)} {_fmt(k.cy)} 0.00 0.00 0.00 1.00 0.00"
             var calib = ""
             for c in ["P0", "P1", "P2", "P3"] { calib += f"{c}: {p}\n" }
             calib += "R0_rect: 1 0 0 0 1 0 0 0 1\nTr_velo_to_cam: 1 0 0 0 0 1 0 0 0 0 1 0\nTr_imu_to_velo: 1 0 0 0 0 1 0 0 0 0 1 0\n"
             write_file(f"{self.root}/kitti/calib/{name}.txt", calib)
-            write_file(f"{self.root}/kitti/label_2/{name}.txt", self._kitti(cams, world, k, labels, objects))
+            write_file(
+                f"{self.root}/kitti/label_2/{name}.txt",
+                self._kitti(cams, world, k, labels, objects)
+            )
         }
         self.frames += 1
         return id
     }
 
-    fn _kitti(self, cams: BatchCamera, world: int, k: Intrinsics, labels: list[Label2D], objects: list[Object3D]) -> str {
+    fn _kitti(
+        self,
+        cams: BatchCamera,
+        world: int,
+        k: Intrinsics,
+        labels: list[Label2D],
+        objects: list[Object3D]
+    ) -> str {
         let cam = cams.camera_pose(world)
         var text = ""
         for l in labels {
@@ -227,7 +295,8 @@ pub class DatasetWriter {
             let occluded = if seen >= 0.6 { 0 } elif seen >= 0.3 { 1 } else { 2 }
             let up = o.pose.q.rotate(vec3(0.0, 0.0, 1.0))
             let bottom = _optical(cam, o.pose.p - up * (o.size.z * 0.5))
-            let head = _optical(cam, o.pose.p + o.pose.q.rotate(vec3(1.0, 0.0, 0.0))) - _optical(cam, o.pose.p)
+            let head = _optical(cam, o.pose.p + o.pose.q.rotate(vec3(1.0, 0.0, 0.0))) -
+                _optical(cam, o.pose.p)
             let ry = -math.atan2(head.z, head.x)
             var alpha = ry - math.atan2(bottom.x, bottom.z)
             while alpha > math.PI { alpha -= 2.0 * math.PI }

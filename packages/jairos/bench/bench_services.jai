@@ -127,4 +127,6 @@ if is_main() and not argv().contains("--server") {
     print(f"| jaiROS cross process | {c[0]:.1f} | {c[1]:.1f} | {c[2]:.1f} | {int(c[3])} |")
 }
 
-if is_main() and argv().contains("--server") { server_process(argv()[argv().len() - 1].to_int() ?? 0) }
+if is_main() and argv().contains("--server") {
+    server_process(argv()[argv().len() - 1].to_int() ?? 0)
+}

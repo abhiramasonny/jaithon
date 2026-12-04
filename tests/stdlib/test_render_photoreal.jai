@@ -62,7 +62,12 @@ fn test_raster_and_path_tracer_agree_under_a_uniform_sky() -> void {
     let scene = _uniform_scene()
     let raster = _center(RASTER, scene)
     let traced = _center(PATHTRACE, scene)
-    assert_near(float(traced), 99.0, 6.0, "albedo 0.5 under radiance 0.2 is 0.1, ACES maps it to 99")
+    assert_near(
+        float(traced),
+        99.0,
+        6.0,
+        "albedo 0.5 under radiance 0.2 is 0.1, ACES maps it to 99"
+    )
     assert_near(float(raster), float(traced), 6.0)
     scene.free()
 }
@@ -101,7 +106,11 @@ fn test_linear_textures_skip_the_srgb_decode() -> void {
         scene.add_mesh(plane(10.0, 10.0), Material([1.0, 1.0, 1.0, 1.0], texture: tex, unlit: true))
         let target = Target.offscreen_target(16, 16, 1)
         let r = Renderer(target, BASIC)
-        r.render(scene, Camera(look_at(vec3(0.0, 0.0, 2.0), vec3(0.0, 0.0, 0.0)), fov_y: 0.5), wait: true)
+        r.render(
+            scene,
+            Camera(look_at(vec3(0.0, 0.0, 2.0), vec3(0.0, 0.0, 0.0)), fov_y: 0.5),
+            wait: true
+        )
         let p = target.capture()[8 * 16 + 8]
         assert_near(float(p & 255), float(want), 3.0)
         target.free()
@@ -114,10 +123,22 @@ fn test_procedural_textures_render() -> void {
     let t = procedural_textures(SURFACE_CONCRETE, 64)
     assert_eq(t.len(), 3)
     let scene = Scene()
-    scene.add_mesh(plane(10.0, 10.0), Material([1.0, 1.0, 1.0, 1.0], texture: t[0], normal_texture: t[1], metallic_roughness_texture: t[2]))
+    scene.add_mesh(
+        plane(10.0, 10.0),
+        Material(
+            [1.0, 1.0, 1.0, 1.0],
+            texture: t[0],
+            normal_texture: t[1],
+            metallic_roughness_texture: t[2]
+        )
+    )
     let target = Target.offscreen_target(16, 16, 1)
     let r = Renderer(target, RASTER)
-    r.render(scene, Camera(look_at(vec3(0.0, 0.0, 2.0), vec3(0.0, 0.0, 0.0)), fov_y: 0.5), wait: true)
+    r.render(
+        scene,
+        Camera(look_at(vec3(0.0, 0.0, 2.0), vec3(0.0, 0.0, 0.0)), fov_y: 0.5),
+        wait: true
+    )
     let p = target.capture()[8 * 16 + 8]
     assert_true(p & 255 > 10, "the concrete is lit")
     target.free()
@@ -147,10 +168,19 @@ fn test_gltf_reads_every_texture_map_and_extension() -> void {
     let doc = parse_gltf(text)
     assert_eq(doc.parts.len(), 1)
     let m = doc.parts[0].material
-    for t in [m.base_color_texture, m.metallic_roughness_texture, m.normal_texture, m.occlusion_texture, m.emissive_texture] {
+    for t in [
+        m.base_color_texture,
+        m.metallic_roughness_texture,
+        m.normal_texture,
+        m.occlusion_texture,
+        m.emissive_texture,
+    ] {
         assert_true(t is not null)
     }
-    assert_eq((m.normal_scale, m.occlusion_strength, m.alpha_mode, m.alpha_cutoff, m.double_sided), (0.5, 0.7, "mask", 0.3, true))
+    assert_eq(
+        (m.normal_scale, m.occlusion_strength, m.alpha_mode, m.alpha_cutoff, m.double_sided),
+        (0.5, 0.7, "mask", 0.3, true)
+    )
     assert_eq((m.clearcoat, m.clearcoat_roughness), (1.0, 0.1))
 }
 
@@ -181,8 +211,14 @@ fn test_collada_and_mtl_textures_load_from_disk() -> void {
     let m = model.parts[0].material
     assert_true(m.base_color_texture is not null, "the diffuse texture was followed to cf.png")
     assert_near(m.roughness, (2.0 / 52.0) ** 0.5, 1e-9)
-    write_file(dir.join("t.mtl").to_str(), "newmtl a\nKd 1 1 1\nmap_Kd -s 1 1 1 cf.png\nmap_Bump cf.png\nPc 0.5\n")
-    write_file(dir.join("t.obj").to_str(), "mtllib t.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl a\nf 1 2 3\n")
+    write_file(
+        dir.join("t.mtl").to_str(),
+        "newmtl a\nKd 1 1 1\nmap_Kd -s 1 1 1 cf.png\nmap_Bump cf.png\nPc 0.5\n"
+    )
+    write_file(
+        dir.join("t.obj").to_str(),
+        "mtllib t.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl a\nf 1 2 3\n"
+    )
     let obj = load_obj(dir.join("t.obj").to_str())
     let om = obj.parts[0].material
     assert_true(om.base_color_texture is not null and om.normal_texture is not null)
@@ -195,7 +231,11 @@ fn test_terrain_is_flat_in_the_work_area_and_hilly_beyond() -> void {
     var spread = 0.0
     for k in 0..20 { spread = max(spread, abs(t.height_at(200.0 + 9.0 * k, -150.0))) }
     assert_true(spread > 0.5, "the hills rise away from the work area")
-    assert_near(t.height_at(220.0, 40.0), Terrain(height: 6.0, flat_radius: 20.0, flat_blend: 30.0).height_at(220.0, 40.0), 0.0)
+    assert_near(
+        t.height_at(220.0, 40.0),
+        Terrain(height: 6.0, flat_radius: 20.0, flat_blend: 30.0).height_at(220.0, 40.0),
+        0.0
+    )
 }
 
 fn test_grass_tiles_follow_the_camera_and_keep_pads_bare() -> void {
@@ -240,7 +280,10 @@ fn test_alpha_masked_parts_are_holes_for_ids_and_both_photoreal_modes() -> void 
     scene.sky.sun_direction = vec3(0.0, 0.0, -1.0)
     scene.update_sky()
     let tex = Texture(_holes())
-    let n = scene.add_mesh(plane(2.0, 2.0, 2.0), Material([1.0, 1.0, 1.0, 1.0], texture: tex, alpha_mode: "mask"))
+    let n = scene.add_mesh(
+        plane(2.0, 2.0, 2.0),
+        Material([1.0, 1.0, 1.0, 1.0], texture: tex, alpha_mode: "mask")
+    )
     let k = Intrinsics(64, 64, 64.0, 64.0, 31.5, 31.5)
     let cam = CameraSensor(k, rgb: false, segmentation: true)
     let pose = look_at(vec3(0.0, 0.0, 2.0), vec3(0.0, 0.0, 0.0), vec3(1.0, 0.0, 0.0))
@@ -250,13 +293,24 @@ fn test_alpha_masked_parts_are_holes_for_ids_and_both_photoreal_modes() -> void 
     var solid = 0
     for v in [16, 48] {
         for u in [16, 48] {
-            if ids[v * 64 + u] == 0 { holes += 1 } elif ids[v * 64 + u] == n.index + 1 { solid += 1 }
+            if ids[v * 64 + u] == 0 {
+                holes += 1
+            } elif ids[v * 64 + u] == n.index + 1 {
+                solid += 1
+            }
         }
     }
     assert_eq((holes, solid), (2, 2), "two quadrants are cut out")
-    scene.add_mesh(plane(8.0, 8.0), Material([0.1, 0.9, 0.1, 1.0], unlit: true), transform(quat(), vec3(0.0, 0.0, -1.0)))
+    scene.add_mesh(
+        plane(8.0, 8.0),
+        Material([0.1, 0.9, 0.1, 1.0], unlit: true),
+        transform(quat(), vec3(0.0, 0.0, -1.0))
+    )
     let target = Target.offscreen_target(64, 64, 1)
-    let view = Camera(look_at(vec3(0.0, 0.0, 2.0), vec3(0.0, 0.0, 0.0), vec3(1.0, 0.0, 0.0)), fov_y: 0.9)
+    let view = Camera(
+        look_at(vec3(0.0, 0.0, 2.0), vec3(0.0, 0.0, 0.0), vec3(1.0, 0.0, 0.0)),
+        fov_y: 0.9
+    )
     for mode in [RASTER, PATHTRACE] {
         let r = Renderer(target, mode)
         r.settings.ao = false
@@ -272,7 +326,11 @@ fn test_alpha_masked_parts_are_holes_for_ids_and_both_photoreal_modes() -> void 
                 if r > g + 20 { orange += 1 } elif g > r + 40 { green += 1 }
             }
         }
-        assert_eq((orange, green), (2, 2), f"mode {mode} shows the floor through the cut-out quadrants")
+        assert_eq(
+            (orange, green),
+            (2, 2),
+            f"mode {mode} shows the floor through the cut-out quadrants"
+        )
     }
     target.free()
     scene.free()
@@ -286,7 +344,11 @@ fn _marker_scene() -> Scene {
     scene.sky.sun_intensity = 0.0
     scene.update_sky()
     for (i, p) in [vec3(4.0, 0.8, 0.5), vec3(5.0, -1.2, -0.6), vec3(3.5, 0.0, 0.0)].enumerate() {
-        let n = scene.add_mesh(sphere(0.12, 32, 16), Material([1.0, 1.0, 1.0, 1.0], unlit: true), transform(quat(), p))
+        let n = scene.add_mesh(
+            sphere(0.12, 32, 16),
+            Material([1.0, 1.0, 1.0, 1.0], unlit: true),
+            transform(quat(), p)
+        )
         n.set_ids(i + 1)
     }
     return scene
@@ -328,7 +390,10 @@ fn test_photoreal_sensors_line_up_with_segmentation_with_and_without_distortion(
     if not _rt() { return }
     let scene = _marker_scene()
     let pose = look_at(vec3(0.0, 0.0, 0.0), vec3(4.0, 0.0, 0.0))
-    for k in [Intrinsics(160, 120, 120.0, 118.0, 81.5, 58.0), Intrinsics(160, 120, 120.0, 118.0, 81.5, 58.0, -0.25, 0.08)] {
+    for k in [
+        Intrinsics(160, 120, 120.0, 118.0, 81.5, 58.0),
+        Intrinsics(160, 120, 120.0, 118.0, 81.5, 58.0, -0.25, 0.08),
+    ] {
         for mode in [RASTER, PATHTRACE] {
             let cam = CameraSensor(k, rgb: true, segmentation: true, mode: mode, spp: 16)
             cam.settings.bloom = false
@@ -393,7 +458,11 @@ fn _row_x(ids: array[any], v: int) -> float {
 fn test_rolling_shutter_slants_a_pole_by_the_pan_during_readout() -> void {
     if not is_available() { return }
     let scene = Scene()
-    let pole = scene.add_mesh(box(0.1, 0.1, 6.0), Material([1.0, 1.0, 1.0, 1.0], unlit: true), transform(quat(), vec3(5.0, 0.0, 1.0)))
+    let pole = scene.add_mesh(
+        box(0.1, 0.1, 6.0),
+        Material([1.0, 1.0, 1.0, 1.0], unlit: true),
+        transform(quat(), vec3(5.0, 0.0, 1.0))
+    )
     pole.set_ids(7)
     let k = Intrinsics(128, 96, 100.0, 100.0, 63.5, 47.5)
     let cam = CameraSensor(k, rgb: false, segmentation: true)
@@ -402,7 +471,12 @@ fn test_rolling_shutter_slants_a_pole_by_the_pan_during_readout() -> void {
     let top = _row_x(ids, 2)
     let bottom = _row_x(ids, 93)
     let expect = 100.0 * 2.0 * 0.02 * (93.0 - 2.0) / 96.0
-    assert_near(abs(top - bottom), expect, 1.2, "the pole leans by focal length times pan rate times readout")
+    assert_near(
+        abs(top - bottom),
+        expect,
+        1.2,
+        "the pole leans by focal length times pan rate times readout"
+    )
     scene.free()
 }
 
@@ -418,7 +492,10 @@ fn _blade_scene() -> Scene {
     let pos = [-0.05, 0.0, 0.0, 0.05, 0.0, 0.0, 0.05, 0.0, 1.0, -0.05, 0.0, 1.0]
     let uv = [0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0]
     let nrm = [0.0, -1.0, 0.0, 0.0, -1.0, 0.0, 0.0, -1.0, 0.0, 0.0, -1.0, 0.0]
-    scene.add_mesh(MeshData(pos, [0, 1, 2, 0, 2, 3], nrm, uv), Material([1.0, 1.0, 1.0, 1.0], unlit: true, wind: 3.0))
+    scene.add_mesh(
+        MeshData(pos, [0, 1, 2, 0, 2, 3], nrm, uv),
+        Material([1.0, 1.0, 1.0, 1.0], unlit: true, wind: 3.0)
+    )
     return scene
 }
 
@@ -536,14 +613,20 @@ fn test_batch_randomization_is_seeded_and_reports_intrinsics() -> void {
     }
     assert_true(same, "equal seeds give equal images")
     assert_true(differs, "different seeds give different images")
-    assert_true(abs(cams.intrinsics_of(2).fx - cams.intrinsics_of(3).fx) > 0.01, "focal lengths vary")
+    assert_true(
+        abs(cams.intrinsics_of(2).fx - cams.intrinsics_of(3).fx) > 0.01,
+        "focal lengths vary"
+    )
     for w in 0..n {
         let kw = cams.intrinsics_of(w)
         let edge = kw.project_world(wd[2][w], vec3(2.6, 0.3 - 0.38, 0.5)) ?? [0.0, 0.0]
         let inside = int(edge[1]) * 48 + int(edge[0]) - 1
         let outside = int(edge[1]) * 48 + int(edge[0]) + 2
         assert_eq(cams.instances()[w * 2304 + inside], 7)
-        assert_true(cams.instances()[w * 2304 + outside] != 7, f"world {w} box edge sits where its intrinsics say")
+        assert_true(
+            cams.instances()[w * 2304 + outside] != 7,
+            f"world {w} box edge sits where its intrinsics say"
+        )
     }
     wd[0].free()
 }
@@ -562,9 +645,9 @@ fn test_batch_flow_and_normals() -> void {
     assert_near(cams.flow()[at * 2 + 1], 0.0, 0.2)
     assert_near(cams.flow()[(63 * 64 + 5) * 2], 0.0, 0.05, "the static floor has no flow")
     let nz = cams.normals()[at]
-    assert_true((nz >> 16) & 255 < 10, "the box face looks back at the camera (-z)")
+    assert_true(nz >> 16 & 255 < 10, "the box face looks back at the camera (-z)")
     let nf = cams.normals()[63 * 64 + 5]
-    assert_true((nf >> 8) & 255 < 10, "the floor faces up (-y in the optical frame)")
+    assert_true(nf >> 8 & 255 < 10, "the floor faces up (-y in the optical frame)")
     wd[0].free()
 }
 
@@ -608,6 +691,9 @@ fn test_dataset_writer_coco_and_kitti_match_the_geometry() -> void {
     assert_near(float(line[14]), -1.57, 0.01, "heading along the optical axis")
     assert_true(Path(f"{root}/kitti/depth_2/000000.png").exists(), "depth written")
     assert_true(Path(f"{root}/kitti/flow/000000.png").exists(), "flow written")
-    assert_true(read_file(f"{root}/kitti/calib/000000.txt").starts_with("P0: 50.00 0.00 31.50"), "calib")
+    assert_true(
+        read_file(f"{root}/kitti/calib/000000.txt").starts_with("P0: 50.00 0.00 31.50"),
+        "calib"
+    )
     scene.free()
 }

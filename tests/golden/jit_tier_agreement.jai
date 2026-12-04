@@ -18,17 +18,29 @@
 #: string indexing out of range at both ends, negative indexing that is in
 #: range, and float division and modulo by both signs of zero.
 fn f_add(a: int, b: int) -> int { return a + b }
+
 fn f_sub(a: int, b: int) -> int { return a - b }
+
 fn f_mul(a: int, b: int) -> int { return a * b }
+
 fn f_neg(a: int) -> int { return -a }
+
 fn f_div(a: int, b: int) -> float { return a / b }
+
 fn f_mod(a: int, b: int) -> int { return a % b }
+
 fn f_fdiv(a: int, b: int) -> int { return a // b }
+
 fn f_pow(a: int, b: int) -> int { return a ** b }
+
 fn f_shl(a: int, b: int) -> int { return a << b }
+
 fn f_fltdiv(a: float, b: float) -> float { return a / b }
+
 fn f_fltmod(a: float, b: float) -> float { return a % b }
+
 fn f_idx(xs: list[int], i: int) -> int { return xs[i] }
+
 fn f_sidx(s: str, i: int) -> str { return s[i] }
 
 fn main() {
@@ -71,21 +83,49 @@ fn main() {
     try { print(f"MAX*2 {f_mul(MAX, 2)}") } catch _e: OverflowError { print("MAX*2 Overflow") }
     try { print(f"-MIN {f_neg(MIN)}") } catch _e: OverflowError { print("-MIN Overflow") }
     try { print(f"1/0 {f_div(1, z)}") } catch _e: DivisionByZeroError { print("1/0 DivZero") }
-    try { print(f"MIN/-1 {f_div(MIN, n1)}") } catch _e: OverflowError | DivisionByZeroError { print("MIN/-1 raised") }
+    try {
+        print(f"MIN/-1 {f_div(MIN, n1)}")
+    } catch _e: OverflowError | DivisionByZeroError {
+        print("MIN/-1 raised")
+    }
     try { print(f"1mod0 {f_mod(1, z)}") } catch _e: DivisionByZeroError { print("1mod0 DivZero") }
-    try { print(f"MINmod-1 {f_mod(MIN, n1)}") } catch _e: OverflowError | DivisionByZeroError { print("MINmod-1 raised") }
+    try {
+        print(f"MINmod-1 {f_mod(MIN, n1)}")
+    } catch _e: OverflowError | DivisionByZeroError {
+        print("MINmod-1 raised")
+    }
     try { print(f"1//0 {f_fdiv(1, z)}") } catch _e: DivisionByZeroError { print("1//0 DivZero") }
-    try { print(f"MIN//-1 {f_fdiv(MIN, n1)}") } catch _e: OverflowError | DivisionByZeroError { print("MIN//-1 raised") }
-    try { print(f"2**-1 {f_pow(2, n1)}") } catch _e: ValueError | OverflowError { print("2**-1 raised") }
+    try {
+        print(f"MIN//-1 {f_fdiv(MIN, n1)}")
+    } catch _e: OverflowError | DivisionByZeroError {
+        print("MIN//-1 raised")
+    }
+    try {
+        print(f"2**-1 {f_pow(2, n1)}")
+    } catch _e: ValueError | OverflowError {
+        print("2**-1 raised")
+    }
     try { print(f"MAX**2 {f_pow(MAX, 2)}") } catch _e: OverflowError { print("MAX**2 Overflow") }
     try { print(f"1<<64 {f_shl(1, big)}") } catch _e: ValueError { print("1<<64 raised") }
     try { print(f"1<<-1 {f_shl(1, n1)}") } catch _e: ValueError { print("1<<-1 raised") }
     try { print(f"xs99 {f_idx(xs, 99)}") } catch _e: IndexError { print("xs99 IndexError") }
     try { print(f"xs-99 {f_idx(xs, -99)}") } catch _e: IndexError { print("xs-99 IndexError") }
     print(f"xs-1 {f_idx(xs, n1)}")
-    try { print(f"fdiv0 {f_fltdiv(1.0, 0.0)}") } catch _e: DivisionByZeroError { print("fdiv0 DivZero") }
-    try { print(f"fdivn0 {f_fltdiv(-1.0, 0.0)}") } catch _e: DivisionByZeroError { print("fdivn0 DivZero") }
-    try { print(f"fmod0 {f_fltmod(1.0, 0.0)}") } catch _e: DivisionByZeroError { print("fmod0 DivZero") }
+    try {
+        print(f"fdiv0 {f_fltdiv(1.0, 0.0)}")
+    } catch _e: DivisionByZeroError {
+        print("fdiv0 DivZero")
+    }
+    try {
+        print(f"fdivn0 {f_fltdiv(-1.0, 0.0)}")
+    } catch _e: DivisionByZeroError {
+        print("fdivn0 DivZero")
+    }
+    try {
+        print(f"fmod0 {f_fltmod(1.0, 0.0)}")
+    } catch _e: DivisionByZeroError {
+        print("fmod0 DivZero")
+    }
     try { print(f"s99 {f_sidx(abc, 99)}") } catch _e: IndexError { print("s99 IndexError") }
     print(f"s-1 {f_sidx(abc, n1)}")
 }

@@ -69,20 +69,29 @@ if is_main() {
     let log = node.get_logger()
     let client = ActionClient(node, Fibonacci, "fibonacci")
     client.wait_for_server()
-    let goal = client.send_goal(Fibonacci.Goal(order: order), feedback_callback: |m| log.info(f"Received feedback: {m.feedback.sequence}"))
+    let goal = client.send_goal(
+        Fibonacci.Goal(order: order),
+        feedback_callback: |m| log.info(f"Received feedback: {m.feedback.sequence}")
+    )
     log.info(if goal.accepted { "Goal accepted" } else { "Goal rejected" })
     let result = goal.get_result_async()
     ex.spin_until_future_complete(result)
-    log.info(f"Result: {result.result().result.sequence} ({ros.status_name(result.result().status)})")
+    log.info(
+        f"Result: {result.result().result.sequence} ({ros.status_name(result.result().status)})"
+    )
     let second = client.send_goal(Fibonacci.Goal(order: 50))
     let stop_at = node.context.domain.time.steady_ns() + 350_000_000
     while node.context.domain.time.steady_ns() < stop_at { ex.spin_once(0.05) }
     let cancel = second.cancel_goal_async()
     ex.spin_until_future_complete(cancel)
-    log.info(f"Cancel request answered with {cancel.result().goals_canceling.len()} goal(s) canceling")
+    log.info(
+        f"Cancel request answered with {cancel.result().goals_canceling.len()} goal(s) canceling"
+    )
     let partial = second.get_result_async()
     ex.spin_until_future_complete(partial)
-    log.info(f"Canceled goal result: {partial.result().result.sequence} ({ros.status_name(partial.result().status)})")
+    log.info(
+        f"Canceled goal result: {partial.result().result.sequence} ({ros.status_name(partial.result().status)})"
+    )
     ros.shutdown()
     ex.join()
 }

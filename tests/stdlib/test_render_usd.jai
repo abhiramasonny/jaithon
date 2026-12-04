@@ -100,7 +100,11 @@ def Xform "World"
 
 fn _part_point(stage: any, k: int, x: float, y: float, z: float) -> vec3 {
     let m = stage.model.parts[k].matrix
-    return vec3(m[0] * x + m[1] * y + m[2] * z + m[3], m[4] * x + m[5] * y + m[6] * z + m[7], m[8] * x + m[9] * y + m[10] * z + m[11])
+    return vec3(
+        m[0] * x + m[1] * y + m[2] * z + m[3],
+        m[4] * x + m[5] * y + m[6] * z + m[7],
+        m[8] * x + m[9] * y + m[10] * z + m[11]
+    )
 }
 
 fn test_usda_transforms_meshes_and_units() -> void {

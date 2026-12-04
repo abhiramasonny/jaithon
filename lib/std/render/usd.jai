@@ -43,7 +43,12 @@ class _Ref {
 
 fn _ident_char(c: str) -> bool {
     let o = ord(c)
-    return (o >= 48 and o <= 57) or (o >= 65 and o <= 90) or (o >= 97 and o <= 122) or c == "_" or c == ":" or c == "."
+    return o >= 48 and o <= 57 or
+        o >= 65 and o <= 90 or
+        o >= 97 and o <= 122 or
+        c == "_" or
+        c == ":" or
+        c == "."
 }
 
 fn _tokens(text: str) -> list[_Tok] {
@@ -110,13 +115,16 @@ fn _tokens(text: str) -> list[_Tok] {
             continue
         }
         let o = ord(c)
-        if (o >= 48 and o <= 57) or c == "-" or c == "+" or (c == "." and i + 1 < n and ord(text[i + 1]) >= 48 and ord(text[i + 1]) <= 57) {
+        if o >= 48 and o <= 57 or
+            c == "-" or
+            c == "+" or
+            c == "." and i + 1 < n and ord(text[i + 1]) >= 48 and ord(text[i + 1]) <= 57 {
             let start = i
             i += 1
             while i < n {
                 let d = text[i]
                 let od = ord(d)
-                if (od >= 48 and od <= 57) or d == "." or d == "e" or d == "E" {
+                if od >= 48 and od <= 57 or d == "." or d == "e" or d == "E" {
                     i += 1
                 } elif (d == "-" or d == "+") and (text[i - 1] == "e" or text[i - 1] == "E") {
                     i += 1
@@ -176,7 +184,9 @@ pub class UsdPrim {
     }
 
     #: Attribute `name`, or `fallback` when the layer does not author it.
-    pub fn get(self, name: str, fallback: any = null) -> any { return self.attrs.get(name) ?? fallback }
+    pub fn get(self, name: str, fallback: any = null) -> any {
+        return self.attrs.get(name) ?? fallback
+    }
 }
 
 class _Parser {
@@ -278,7 +288,11 @@ class _Parser {
                 continue
             }
             var key = self.next().text
-            if key == "prepend" or key == "append" or key == "add" or key == "delete" or key == "reorder" {
+            if key == "prepend" or
+                key == "append" or
+                key == "add" or
+                key == "delete" or
+                key == "reorder" {
                 key = self.next().text
             }
             if key == "variants" or key == "customData" or key == "assetInfo" {
@@ -303,7 +317,9 @@ class _Parser {
 
     fn prim(self, parent: str) -> UsdPrim {
         let spec = self.next().text
-        if spec != "def" and spec != "over" and spec != "class" { throw self.fail("expected def, over or class") }
+        if spec != "def" and spec != "over" and spec != "class" {
+            throw self.fail("expected def, over or class")
+        }
         var type_name = ""
         if self.peek().kind == _IDENT { type_name = self.next().text }
         let nt = self.next()
@@ -317,7 +333,9 @@ class _Parser {
             if t.text == "def" or t.text == "over" or t.text == "class" {
                 p.children.push(self.prim(p.path))
             } elif t.text == "variantSet" {
-                throw ValueError(f"{self.file}:{t.line}: {p.path} has variant sets, which are not supported yet")
+                throw ValueError(
+                    f"{self.file}:{t.line}: {p.path} has variant sets, which are not supported yet"
+                )
             } elif t.text == "reorder" {
                 self.at += 2
                 self.expect("=")
@@ -334,7 +352,14 @@ class _Parser {
 
     fn property(self, p: UsdPrim) -> void {
         var t = self.next()
-        while t.text == "custom" or t.text == "uniform" or t.text == "varying" or t.text == "config" or t.text == "prepend" or t.text == "append" or t.text == "delete" or t.text == "add" {
+        while t.text == "custom" or
+            t.text == "uniform" or
+            t.text == "varying" or
+            t.text == "config" or
+            t.text == "prepend" or
+            t.text == "append" or
+            t.text == "delete" or
+            t.text == "add" {
             t = self.next()
         }
         let is_rel = t.text == "rel"
@@ -389,7 +414,16 @@ pub class UsdCamera {
     pub let far: float
 
     #: A camera.
-    pub fn init(self, path: str, matrix: list[float], focal_length: float, horizontal_aperture: float, vertical_aperture: float, near: float, far: float) {
+    pub fn init(
+        self,
+        path: str,
+        matrix: list[float],
+        focal_length: float,
+        horizontal_aperture: float,
+        vertical_aperture: float,
+        near: float,
+        far: float
+    ) {
         self.path = path
         self.matrix = matrix
         self.focal_length = focal_length
@@ -403,7 +437,14 @@ pub class UsdCamera {
     #: aperture sets the field of view).
     pub fn intrinsics(self, width: int, height: int) -> Intrinsics {
         let f = float(width) * self.focal_length / self.horizontal_aperture
-        return Intrinsics(width, height, f, f, (float(width) - 1.0) * 0.5, (float(height) - 1.0) * 0.5)
+        return Intrinsics(
+            width,
+            height,
+            f,
+            f,
+            (float(width) - 1.0) * 0.5,
+            (float(height) - 1.0) * 0.5
+        )
     }
 
     #: The `std.render` camera pose (body to world, X forward, Z up) this camera has.
@@ -432,7 +473,17 @@ pub class UsdLight {
     pub let texture: str
 
     #: A light.
-    pub fn init(self, path: str, kind: str, matrix: list[float], radiance: list[float], radius: float, angle: float, cone: float, texture: str) {
+    pub fn init(
+        self,
+        path: str,
+        kind: str,
+        matrix: list[float],
+        radiance: list[float],
+        radius: float,
+        angle: float,
+        cone: float,
+        texture: str
+    ) {
         self.path = path
         self.kind = kind
         self.matrix = matrix
@@ -463,7 +514,15 @@ pub class UsdStage {
     pub let meters_per_unit: float
 
     #: A stage.
-    pub fn init(self, model: ModelData, cameras: list[UsdCamera], lights: list[UsdLight], prims: list[UsdPrim], up_axis: str, meters_per_unit: float) {
+    pub fn init(
+        self,
+        model: ModelData,
+        cameras: list[UsdCamera],
+        lights: list[UsdLight],
+        prims: list[UsdPrim],
+        up_axis: str,
+        meters_per_unit: float
+    ) {
         self.model = model
         self.cameras = cameras
         self.lights = lights
@@ -495,15 +554,35 @@ pub class UsdStage {
                 scene.sky.sun_color = [r[0] / peak, r[1] / peak, r[2] / peak]
                 scene.sky.sun_intensity = peak
                 scene.update_sky()
-            } elif l.kind == "SphereLight" or l.kind == "DiskLight" or l.kind == "RectLight" or l.kind == "CylinderLight" {
+            } elif l.kind == "SphereLight" or
+                l.kind == "DiskLight" or
+                l.kind == "RectLight" or
+                l.kind == "CylinderLight" {
                 let area = math.PI * max(l.radius, 0.01) * max(l.radius, 0.01)
                 let peak = max(r[0], max(r[1], r[2]), 1.0e-9)
                 let color = [r[0] / peak, r[1] / peak, r[2] / peak]
                 if l.cone > 0.0 and l.cone < 180.0 {
                     let half = l.cone * math.PI / 180.0
-                    let _i = scene.add_light(SpotLight(l.position(), l.direction(), color: color, intensity: peak * area, inner: half * 0.8, outer: half, radius: l.radius))
+                    let _i = scene.add_light(
+                        SpotLight(
+                            l.position(),
+                            l.direction(),
+                            color: color,
+                            intensity: peak * area,
+                            inner: half * 0.8,
+                            outer: half,
+                            radius: l.radius
+                        )
+                    )
                 } else {
-                    let _i = scene.add_light(PointLight(l.position(), color: color, intensity: peak * area, radius: l.radius))
+                    let _i = scene.add_light(
+                        PointLight(
+                            l.position(),
+                            color: color,
+                            intensity: peak * area,
+                            radius: l.radius
+                        )
+                    )
                 }
             }
         }
@@ -540,8 +619,12 @@ fn _rot(axis: int, deg: float) -> list[float] {
     let a = deg * math.PI / 180.0
     let c = math.cos(a)
     let s = math.sin(a)
-    if axis == 0 { return [1.0, 0.0, 0.0, 0.0, 0.0, c, -s, 0.0, 0.0, s, c, 0.0, 0.0, 0.0, 0.0, 1.0] }
-    if axis == 1 { return [c, 0.0, s, 0.0, 0.0, 1.0, 0.0, 0.0, -s, 0.0, c, 0.0, 0.0, 0.0, 0.0, 1.0] }
+    if axis == 0 {
+        return [1.0, 0.0, 0.0, 0.0, 0.0, c, -s, 0.0, 0.0, s, c, 0.0, 0.0, 0.0, 0.0, 1.0]
+    }
+    if axis == 1 {
+        return [c, 0.0, s, 0.0, 0.0, 1.0, 0.0, 0.0, -s, 0.0, c, 0.0, 0.0, 0.0, 0.0, 1.0]
+    }
     return [c, -s, 0.0, 0.0, s, c, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]
 }
 
@@ -552,10 +635,22 @@ fn _quat16(w: float, x: float, y: float, z: float) -> list[float] {
     let c = y / l
     let d = z / l
     return [
-        1.0 - 2.0 * (c * c + d * d), 2.0 * (b * c - a * d), 2.0 * (b * d + a * c), 0.0,
-        2.0 * (b * c + a * d), 1.0 - 2.0 * (b * b + d * d), 2.0 * (c * d - a * b), 0.0,
-        2.0 * (b * d - a * c), 2.0 * (c * d + a * b), 1.0 - 2.0 * (b * b + c * c), 0.0,
-        0.0, 0.0, 0.0, 1.0,
+        1.0 - 2.0 * (c * c + d * d),
+        2.0 * (b * c - a * d),
+        2.0 * (b * d + a * c),
+        0.0,
+        2.0 * (b * c + a * d),
+        1.0 - 2.0 * (b * b + d * d),
+        2.0 * (c * d - a * b),
+        0.0,
+        2.0 * (b * d - a * c),
+        2.0 * (c * d + a * b),
+        1.0 - 2.0 * (b * b + c * c),
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        1.0,
     ]
 }
 
@@ -564,7 +659,9 @@ fn _invert_rigid(m: list[float]) -> list[float] {
     for r in 0..3 {
         for c in 0..3 { out[r * 4 + c] = m[c * 4 + r] }
     }
-    for r in 0..3 { out[r * 4 + 3] = -(out[r * 4] * m[3] + out[r * 4 + 1] * m[7] + out[r * 4 + 2] * m[11]) }
+    for r in 0..3 {
+        out[r * 4 + 3] = -(out[r * 4] * m[3] + out[r * 4 + 1] * m[7] + out[r * 4 + 2] * m[11])
+    }
     return out
 }
 
@@ -580,7 +677,11 @@ fn _op(p: UsdPrim, name: str) -> list[float] {
         let t = _v3(v, [0.0, 0.0, 0.0])
         m = _translate(t[0], t[1], t[2])
     } elif kind == "scale" {
-        let s = if isinstance(v, list) { _v3(v, [1.0, 1.0, 1.0]) } else { [_f(v, 1.0), _f(v, 1.0), _f(v, 1.0)] }
+        let s = if isinstance(v, list) {
+            _v3(v, [1.0, 1.0, 1.0])
+        } else {
+            [_f(v, 1.0), _f(v, 1.0), _f(v, 1.0)]
+        }
         m = _scale(s[0], s[1], s[2])
     } elif kind == "orient" {
         m = _quat16(_f(v[0], 1.0), _f(v[1], 0.0), _f(v[2], 0.0), _f(v[3], 0.0))
@@ -676,14 +777,20 @@ class _Builder {
     fn refuse(self, p: UsdPrim) -> void {
         for key in ["references", "payload", "inherits", "specializes"] {
             if p.meta.get(key) is not null {
-                throw ValueError(f"{self.file}: {p.path} uses USD {key}, which this reader does not resolve; flatten the stage first (usdcat --flatten)")
+                throw ValueError(
+                    f"{self.file}: {p.path} uses USD {key}, which this reader does not resolve; flatten the stage first (usdcat --flatten)"
+                )
             }
         }
         if p.meta.get("variantSets") is not null or p.meta.get("variants") is not null {
-            throw ValueError(f"{self.file}: {p.path} has variants, which this reader does not resolve; flatten the stage first")
+            throw ValueError(
+                f"{self.file}: {p.path} has variants, which this reader does not resolve; flatten the stage first"
+            )
         }
         if p.meta.get("instanceable") == true {
-            throw ValueError(f"{self.file}: {p.path} is instanceable, which this reader does not resolve; flatten the stage first")
+            throw ValueError(
+                f"{self.file}: {p.path} is instanceable, which this reader does not resolve; flatten the stage first"
+            )
         }
     }
 
@@ -696,38 +803,45 @@ class _Builder {
         let world = mul16(base, _local(p))
         var mat = material
         let b = p.rels.get("material:binding")
-        if b is _Ref { mat = b.text } elif isinstance(b, list) and b.len() > 0 and b[0] is _Ref { mat = b[0].text }
+        if b is _Ref {
+            mat = b.text
+        } elif isinstance(b, list) and b.len() > 0 and b[0] is _Ref {
+            mat = b[0].text
+        }
         let t = p.type_name
-        if t == "Mesh" or t == "Cube" or t == "Sphere" or t == "Cylinder" or t == "Cone" or t == "Capsule" {
+        if t == "Mesh" or
+            t == "Cube" or
+            t == "Sphere" or
+            t == "Cylinder" or
+            t == "Cone" or
+            t == "Capsule" {
             let mesh = self.geometry(p)
             if mesh is not null {
                 self.parts.push(ModelPart(mesh, self.material(p, mat), world))
             }
         } elif t == "Camera" {
             let clip = _v3(p.get("clippingRange", null), [0.1, 1000.0, 0.0])
-            self.cameras.push(UsdCamera(
-                p.path,
-                world,
-                _f(p.get("focalLength"), 50.0),
-                _f(p.get("horizontalAperture"), 20.955),
-                _f(p.get("verticalAperture"), 15.2908),
-                clip[0],
-                clip[1]
-            ))
+            self.cameras.push(
+                UsdCamera(
+                    p.path,
+                    world,
+                    _f(p.get("focalLength"), 50.0),
+                    _f(p.get("horizontalAperture"), 20.955),
+                    _f(p.get("verticalAperture"), 15.2908),
+                    clip[0],
+                    clip[1]
+                )
+            )
         } elif t.ends_with("Light") {
             let color = _v3(p.get("inputs:color", p.get("color")), [1.0, 1.0, 1.0])
-            let k = _f(p.get("inputs:intensity", p.get("intensity")), 1.0) * (2.0 ** _f(p.get("inputs:exposure", p.get("exposure")), 0.0))
+            let k = _f(p.get("inputs:intensity", p.get("intensity")), 1.0) *
+                2.0 ** _f(p.get("inputs:exposure", p.get("exposure")), 0.0)
             let tex = p.get("inputs:texture:file", p.get("texture:file"))
-            self.lights.push(UsdLight(
-                p.path,
-                t,
-                world,
-                [color[0] * k, color[1] * k, color[2] * k],
-                _f(p.get("inputs:radius", p.get("radius")), 0.5),
-                _f(p.get("inputs:angle", p.get("angle")), 0.53),
-                _f(p.get("inputs:shaping:cone:angle", p.get("shaping:cone:angle")), 180.0),
-                if tex is _Ref { self.resolve(tex.text) } else { "" }
-            ))
+            self.lights.push(UsdLight(p.path, t, world, [color[0] * k, color[1] * k, color[2] * k], _f(p.get("inputs:radius", p.get("radius")), 0.5), _f(p.get("inputs:angle", p.get("angle")), 0.53), _f(p.get("inputs:shaping:cone:angle", p.get("shaping:cone:angle")), 180.0), if tex is _Ref {
+                self.resolve(tex.text)
+            } else {
+                ""
+            }))
         }
         for c in p.children { self.walk(c, world, mat) }
     }
@@ -769,7 +883,9 @@ class _Builder {
         let pts = p.get("points")
         let counts = p.get("faceVertexCounts")
         let idx = p.get("faceVertexIndices")
-        if not (isinstance(pts, list)) or not (isinstance(counts, list)) or not (isinstance(idx, list)) { return null }
+        if not isinstance(pts, list) or not isinstance(counts, list) or not isinstance(idx, list) {
+            return null
+        }
         let left = p.get("orientation") == "leftHanded"
         var nname = "normals"
         var nv = p.get("normals")
@@ -786,7 +902,12 @@ class _Builder {
         let uv = if uname != "" { p.get(uname) } else { null }
         let ui = if uname != "" { _interp(p, uname, "vertex") } else { "" }
         let uidx = if uname != "" { p.get(f"{uname}:indices") } else { null }
-        let expand = ni == "faceVarying" or ni == "uniform" or ui == "faceVarying" or ui == "uniform" or isinstance(nidx, list) or isinstance(uidx, list)
+        let expand = ni == "faceVarying" or
+            ni == "uniform" or
+            ui == "faceVarying" or
+            ui == "uniform" or
+            isinstance(nidx, list) or
+            isinstance(uidx, list)
         var pos: list[float] = []
         var nrm: list[float] = []
         var tex: list[float] = []
@@ -813,13 +934,29 @@ class _Builder {
                     let q = pts[v]
                     pos.extend([_f(q[0], 0.0), _f(q[1], 0.0), _f(q[2], 0.0)])
                     if has_n {
-                        var j = if ni == "faceVarying" { fv } elif ni == "uniform" { face } elif ni == "constant" { 0 } else { v }
+                        var j = if ni == "faceVarying" {
+                            fv
+                        } elif ni == "uniform" {
+                            face
+                        } elif ni == "constant" {
+                            0
+                        } else {
+                            v
+                        }
                         if isinstance(nidx, list) { j = int(nidx[j]) }
                         let w = nv[min(j, nv.len() - 1)]
                         nrm.extend([_f(w[0], 0.0), _f(w[1], 0.0), _f(w[2], 0.0)])
                     }
                     if has_u {
-                        var j = if ui == "faceVarying" { fv } elif ui == "uniform" { face } elif ui == "constant" { 0 } else { v }
+                        var j = if ui == "faceVarying" {
+                            fv
+                        } elif ui == "uniform" {
+                            face
+                        } elif ui == "constant" {
+                            0
+                        } else {
+                            v
+                        }
                         if isinstance(uidx, list) { j = int(uidx[j]) }
                         let w = uv[min(j, uv.len() - 1)]
                         tex.extend([_f(w[0], 0.0), 1.0 - _f(w[1], 0.0)])
@@ -839,14 +976,22 @@ class _Builder {
             corner += n
         }
         let vc = pos.len() // 3
-        let d = MeshData(pos, tris, if nrm.len() == vc * 3 { nrm } else { [] }, if tex.len() == vc * 2 { tex } else { [] })
+        let d = MeshData(pos, tris, if nrm.len() == vc * 3 {
+            nrm
+        } else {
+            []
+        }, if tex.len() == vc * 2 {
+            tex
+        } else {
+            []
+        })
         return d
     }
 
     fn texture(self, shader: UsdPrim?) -> bytes? {
         if shader is null { return null }
         let f = shader.get("inputs:file")
-        if not (f is _Ref) { return null }
+        if not f is _Ref { return null }
         let path = self.resolve(f.text)
         if path in self.textures { return self.textures[path] }
         var data: bytes? = null
@@ -880,8 +1025,14 @@ class _Builder {
             if surface is null { surface = m.connections.get("outputs:displacement") }
             if surface is not null {
                 let cut = surface.rfind(".")
-                let shader = self.index.get(if cut > surface.rfind("/") { surface[0:cut] } else { surface })
-                if shader is not null and shader.get("info:id") == "UsdPreviewSurface" { out = self.preview(b, shader) }
+                let shader = self.index.get(if cut > surface.rfind("/") {
+                    surface[0:cut]
+                } else {
+                    surface
+                })
+                if shader is not null and shader.get("info:id") == "UsdPreviewSurface" {
+                    out = self.preview(b, shader)
+                }
             }
         }
         self.materials[b] = out
@@ -891,7 +1042,13 @@ class _Builder {
     fn preview(self, name: str, s: UsdPrim) -> MaterialData {
         let base = _v3(s.get("inputs:diffuseColor"), [0.18, 0.18, 0.18])
         let opacity = _f(s.get("inputs:opacity"), 1.0)
-        let m = MaterialData(name, [base[0], base[1], base[2], opacity], _f(s.get("inputs:metallic"), 0.0), _f(s.get("inputs:roughness"), 0.5), _v3(s.get("inputs:emissiveColor"), [0.0, 0.0, 0.0]))
+        let m = MaterialData(
+            name,
+            [base[0], base[1], base[2], opacity],
+            _f(s.get("inputs:metallic"), 0.0),
+            _f(s.get("inputs:roughness"), 0.5),
+            _v3(s.get("inputs:emissiveColor"), [0.0, 0.0, 0.0])
+        )
         let diffuse = self.source(s, "inputs:diffuseColor")
         let tex = self.texture(diffuse)
         if tex is not null {
@@ -972,7 +1129,9 @@ pub fn parse_usda(text: str, base_dir: str = "", file: str = "<usda>") -> UsdSta
 pub fn load_usd(path: str) -> UsdStage {
     let data = read_bytes(path)
     if data.len() >= 8 and data[0] == 80 and data[1] == 88 and data[2] == 82 and data[3] == 45 {
-        throw ValueError(f"{path} is a binary USD crate file; convert it to text with `usdcat {path} -o out.usda`")
+        throw ValueError(
+            f"{path} is a binary USD crate file; convert it to text with `usdcat {path} -o out.usda`"
+        )
     }
     let p = Path(path)
     return parse_usda(read_file(path), p.parent().to_str(), path)

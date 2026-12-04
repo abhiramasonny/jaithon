@@ -71,16 +71,24 @@ pub const OB_REF_INIT: int = 3
 pub const OB_SIZE: int = 4
 
 @ieee
-fn _sqrt(x: f32) -> f32 { return sqrt(x) }
+fn _sqrt(x: f32) -> f32 {
+    return sqrt(x)
+}
 
 @ieee
-fn _le(a: f32, b: f32) -> bool { return a <= b }
+fn _le(a: f32, b: f32) -> bool {
+    return a <= b
+}
 
 @ieee
-fn _ge(a: f32, b: f32) -> bool { return a >= b }
+fn _ge(a: f32, b: f32) -> bool {
+    return a >= b
+}
 
 @ieee
-fn _div(a: f32, b: f32) -> f32 { return a / b }
+fn _div(a: f32, b: f32) -> f32 {
+    return a / b
+}
 
 #: `sinf` as the crlibm reference computes it: the f64 libm `sin`, rounded once.
 @compile
@@ -137,10 +145,14 @@ fn _dot(a: vec3, b: vec3) -> f32 {
 }
 
 @ieee
-fn _norm(a: vec3) -> f32 { return _sqrt(_dot(a, a)) }
+fn _norm(a: vec3) -> f32 {
+    return _sqrt(_dot(a, a))
+}
 
 @ieee
-fn _unit(a: vec3) -> vec3 { return a * _div(1.0, _norm(a)) }
+fn _unit(a: vec3) -> vec3 {
+    return a * _div(1.0, _norm(a))
+}
 
 @ieee
 fn _cross(a: vec3, b: vec3) -> vec3 {
@@ -151,7 +163,9 @@ fn _cross(a: vec3, b: vec3) -> vec3 {
 }
 
 @ieee
-fn _q(w: f32, x: f32, y: f32, z: f32) -> quat { return quat(x, y, z, w) }
+fn _q(w: f32, x: f32, y: f32, z: f32) -> quat {
+    return quat(x, y, z, w)
+}
 
 @ieee
 fn _qmul(q: quat, p: quat) -> quat {
@@ -175,10 +189,14 @@ fn _qinv(q: quat) -> quat {
 }
 
 @ieee
-fn _qscale(q: quat, k: f32) -> quat { return _q(q.w * k, q.x * k, q.y * k, q.z * k) }
+fn _qscale(q: quat, k: f32) -> quat {
+    return _q(q.w * k, q.x * k, q.y * k, q.z * k)
+}
 
 @ieee
-fn _qnormalized(q: quat) -> quat { return _qscale(q, _div(1.0, _sqrt(_qdot(q)))) }
+fn _qnormalized(q: quat) -> quat {
+    return _qscale(q, _div(1.0, _sqrt(_qdot(q))))
+}
 
 @ieee
 fn _sign_of_first(q: quat) -> f32 {

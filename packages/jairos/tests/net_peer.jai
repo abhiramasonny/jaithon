@@ -31,7 +31,7 @@ fn checksum(data: bytes) -> int {
     var h = 0
     var i = 0
     while i < data.len() {
-        h = (h * 31 + data.at(i)) & 0xFFFFFF
+        h = h * 31 + data.at(i) & 0xFFFFFF
         i += 4093
     }
     return h
@@ -102,7 +102,16 @@ fn main() -> int {
             ex.spin_once(0.01)
         }
     } elif role == "manual_pub" {
-        let p = node.publisher(Int32, prefix + "/manual", qos: QoS(depth: 10, liveliness: Liveliness.MANUAL_BY_TOPIC, lease: 0.4, deadline: 0.15))
+        let p = node.publisher(
+            Int32,
+            prefix + "/manual",
+            qos: QoS(
+                depth: 10,
+                liveliness: Liveliness.MANUAL_BY_TOPIC,
+                lease: 0.4,
+                deadline: 0.15
+            )
+        )
         say("ready", p.get_topic_name())
         while p.get_subscription_count() < 1 and monotonic_ns() < deadline { ex.spin_once(0.01) }
         for i in 0..n {
@@ -112,7 +121,11 @@ fn main() -> int {
         say("sent", n)
         while not quit and monotonic_ns() < deadline { ex.spin_once(0.05) }
     } elif role == "latched_pub" {
-        let p = node.publisher(Int32, prefix + "/latched", qos: QoS(depth: 5, durability: Durability.TRANSIENT_LOCAL))
+        let p = node.publisher(
+            Int32,
+            prefix + "/latched",
+            qos: QoS(depth: 5, durability: Durability.TRANSIENT_LOCAL)
+        )
         for i in 0..n { p.publish(Int32(data: i)) }
         say("ready", n)
         while not quit and monotonic_ns() < deadline { ex.spin_once(0.05) }
@@ -130,7 +143,12 @@ fn main() -> int {
         say("ready", p.get_topic_name())
         while not quit and monotonic_ns() < deadline { ex.spin_once(0.05) }
     } elif role == "stalled_sub" {
-        let s = node.subscribe(Int32, prefix + "/stall", |m| null, qos: QoS(depth: 16, history: History.KEEP_ALL))
+        let s = node.subscribe(
+            Int32,
+            prefix + "/stall",
+            |m| null,
+            qos: QoS(depth: 16, history: History.KEEP_ALL)
+        )
         say("ready", s.get_topic_name())
         while s.get_publisher_count() < 1 and monotonic_ns() < deadline { ex.spin_once(0.01) }
         say("matched", 1)
@@ -164,7 +182,10 @@ fn main() -> int {
             let tf = TransformStamped(
                 Header(stamp, "map"),
                 "base_link",
-                Transform(Vector3(1.0 + float(k) * 0.001, 2.0, 0.0), Quaternion(0.0, 0.0, 0.0, 1.0))
+                Transform(
+                    Vector3(1.0 + float(k) * 0.001, 2.0, 0.0),
+                    Quaternion(0.0, 0.0, 0.0, 1.0)
+                )
             )
             if p.get_subscription_count() > 0 { p.publish(TFMessage(transforms: [tf])) }
             k += 1

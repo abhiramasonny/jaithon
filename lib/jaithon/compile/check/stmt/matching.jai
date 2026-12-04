@@ -233,7 +233,7 @@ fn _sequence_coverage_complete(subject: Type?, cov: _Coverage) -> bool {
 #: statement position the answer is `void`; in expression position the arms are
 #: joined, and a match that may fall through yields `T?` on the missing arm.
 #:
-#: A statically unknown subject (`any`, or an enum this module only imported) 
+#: A statically unknown subject (`any`, or an enum this module only imported)
 #: is not evidence of a missing arm, so the arms are taken at their word rather
 #: than infecting every result with `| null`.
 pub fn match_expr(c: Ctx, node: Node?, is_statement_position: bool) -> Type {

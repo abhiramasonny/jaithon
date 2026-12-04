@@ -5,14 +5,20 @@ const REPS: int = 4
 
 fn main() -> int {
     let alphabet: list[str] = [
-        "abcdbadc", "bcadcbda", "cdabacbd", "dacbdabc",
-        "abdcadbc", "bdacbcad", "cabdbdca", "dbcaabcd",
+        "abcdbadc",
+        "bcadcbda",
+        "cdabacbd",
+        "dacbdabc",
+        "abdcadbc",
+        "bdacbcad",
+        "cabdbdca",
+        "dbcaabcd",
     ]
     var parts: list[str] = []
     var s: int = 7
     for _i in 0..CHUNKS {
         s = s *% 6364136223846793005 +% 1442695040888963407
-        parts.push(alphabet[((s >> 33) & 0x7FFFFFFF) % 8])
+        parts.push(alphabet[(s >> 33 & 0x7FFFFFFF) % 8])
     }
     let text: str = "".join(parts)
     let needles: list[str] = ["abcd", "bcad", "cdab", "bdac"]

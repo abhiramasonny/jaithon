@@ -226,14 +226,38 @@ fn kernel_plan(
         if seen.contains(name) { continue }
         seen.push(name)
         for _warm in 0..2 {
-            dispatch_plan(plan, a, b, output, bias, rows, inner, columns, trans_a, trans_b, partials: partials)
+            dispatch_plan(
+                plan,
+                a,
+                b,
+                output,
+                bias,
+                rows,
+                inner,
+                columns,
+                trans_a,
+                trans_b,
+                partials: partials
+            )
         }
         gpu.synchronize()
         var took = 0
         for pass in 0..2 {
             let started = Instant.now()
             for _repeat in 0..TIMING_REPEATS {
-                dispatch_plan(plan, a, b, output, bias, rows, inner, columns, trans_a, trans_b, partials: partials)
+                dispatch_plan(
+                    plan,
+                    a,
+                    b,
+                    output,
+                    bias,
+                    rows,
+                    inner,
+                    columns,
+                    trans_a,
+                    trans_b,
+                    partials: partials
+                )
             }
             gpu.synchronize()
             let spent = started.elapsed().to_nanos()
@@ -362,9 +386,7 @@ pub class ReplayedStep {
     pub fn step_into(self, features: Tensor, labels: Tensor, scores: Tensor, into: Tensor) -> void {
         if self.freed { throw RuntimeError("this step has been released") }
         if features.size != self.feature_count or labels.size != self.batch_size {
-            throw ValueError(
-                f"a step recorded for {self.batch_size} rows was given {labels.size}"
-            )
+            throw ValueError(f"a step recorded for {self.batch_size} rows was given {labels.size}")
         }
         if scores.size < self.batch_size * self.classes or into.size < 1 {
             throw ValueError("the step's outputs are smaller than one batch")
@@ -436,7 +458,9 @@ fn planned(
 ) -> bool {
     let plan = kernel_plan(a, b, output, bias, rows, inner, columns, trans_a, trans_b)
     if plan is null { return false }
-    products.push(Product(plan, a, b, output, bias, rows, inner, columns, trans_a, trans_b, epilogue))
+    products.push(
+        Product(plan, a, b, output, bias, rows, inner, columns, trans_a, trans_b, epilogue)
+    )
     return true
 }
 
@@ -485,7 +509,9 @@ pub fn replay_step(
         let found = layer.parameters()
         if found.len() != 2 { return refuse("a dense layer without a weight and a bias") }
         let epilogue = epilogue_for(layer.activation, index == layers.len() - 1)
-        if epilogue < 0 { return refuse(f"an activation the products do not apply ({layer.activation})") }
+        if epilogue < 0 {
+            return refuse(f"an activation the products do not apply ({layer.activation})")
+        }
         if found[0].shape[0] != widths[widths.len() - 1] {
             return refuse("a dense layer built for another width")
         }
@@ -496,7 +522,9 @@ pub fn replay_step(
         params.push(found[1])
     }
     if epilogues.len() == 0 { return refuse("no dense layer") }
-    if widths[widths.len() - 1] != classes { return refuse("the last layer is not one score a class") }
+    if widths[widths.len() - 1] != classes {
+        return refuse("the last layer is not one score a class")
+    }
     let depth = epilogues.len()
     var work = 0
     for layer in 0..depth { work += rows * widths[layer] * widths[layer + 1] }
@@ -634,22 +662,34 @@ pub fn replay_step(
             let value = param.buffer()
             if adam and steps is not null {
                 adam_update.dispatch_async(
-                    [value, grads[index], moments[2 * index], moments[2 * index + 1], settings, steps],
+                    [
+                        value,
+                        grads[index],
+                        moments[2 * index],
+                        moments[2 * index + 1],
+                        settings,
+                        steps,
+                    ],
                     param.size,
                     [param.size]
                 )
             } elif momentum != 0.0 {
-                carry.dispatch_async(
-                    [value, grads[index], moments[index], settings],
-                    param.size,
-                    [param.size, if nesterov { 1 } else { 0 }]
-                )
+                carry.dispatch_async([value, grads[index], moments[index], settings], param.size, [param.size, if nesterov {
+                    1
+                } else {
+                    0
+                }])
             } else {
                 sgd.dispatch_async([value, grads[index], settings], param.size, [param.size])
             }
         }
     } finally {
-        var handles: list[int] = [features.handle_of(), labels.handle_of(), scores.handle_of(), loss.handle_of()]
+        var handles: list[int] = [
+            features.handle_of(),
+            labels.handle_of(),
+            scores.handle_of(),
+            loss.handle_of(),
+        ]
         for param in params { handles.push(param.buffer().handle_of()) }
         for buffer in moments { handles.push(buffer.handle_of()) }
         for buffer in owned { handles.push(buffer.handle_of()) }
@@ -659,7 +699,12 @@ pub fn replay_step(
         for buffer in owned { buffer.free() }
         return refuse(f"the recording would not replay: {made}")
     }
-    var slots: list[int] = [features.handle_of(), labels.handle_of(), scores.handle_of(), loss.handle_of()]
+    var slots: list[int] = [
+        features.handle_of(),
+        labels.handle_of(),
+        scores.handle_of(),
+        loss.handle_of(),
+    ]
     for param in params { slots.push(param.buffer().handle_of()) }
     for buffer in moments { slots.push(buffer.handle_of()) }
     for buffer in owned { slots.push(buffer.handle_of()) }

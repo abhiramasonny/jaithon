@@ -323,6 +323,19 @@ fn _add_field(c: Ctx, d: TypeDecl, record: dict[str, any], next_slot: int) -> in
         return next_slot
     }
 
+    let hidden = find_member(d.superclass, name)
+    if hidden is not null {
+        let parent = d.superclass
+        let parent_name = if parent is null { "its base class" } else { parent.name }
+        let diag = c.error(
+            E0709_DUPLICATE_MEMBER,
+            _record_span(record),
+            f"field `{name}` of `{d.name}` would hide the method `{name}` of `{parent_name}`"
+        )
+        diag.label(d.span, "in this declaration")
+        return next_slot
+    }
+
     let is_static = _record_flag(record, "isStatic")
     var slot = -1
     var out = next_slot

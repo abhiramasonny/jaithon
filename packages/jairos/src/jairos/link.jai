@@ -13,6 +13,8 @@ from .transport import RD_TAKEN, RD_AGE_SUM, RD_AGE_MAX, RD_FIRST, RD_LAST, RD_R
 from .qos import QoS, History, Reliability, check_compatible, policy_name
 from .network import NetSender, NetLink, NetAssert, net_id, CMD_RX
 from .netrx import NetReceiver
+from .netsec import net_key, net_cipher, net_ciphers, alg_of, record_statement
+from .security.guard import PROTECT_NONE
 from .security.crypto import random_bytes, gcm_hardware
 from .security.guard import ALG_GCM, open_payload
 
@@ -114,7 +116,9 @@ pub class HostGraph {
             if not a0s.has(eid) { a0s[eid] = e["assert"].load() }
         }
         if not down {
-            if self.security != null { want["id"] = self.security.id_record(self.domain_id, self.pid, self.reg.token) }
+            if self.security != null {
+                want["id"] = self.security.id_record(self.domain_id, self.pid, self.reg.token)
+            }
             for (nid, n) in g["nodes"].items() {
                 if n.get("remote") != true {
                     let copy: dict[str, any] = {
@@ -164,6 +168,14 @@ pub class HostGraph {
         for (key, rec) in want.items() {
             let text = stringify(rec)
             if txt.get(key) == text and self.reg.owns(out[key]) { continue }
+            let k = rec["k"]
+            if self.security != null and (k == "node" or k == "pub" or k == "sub") {
+                let statement = record_statement(self.domain_id, self.pid, self.reg.host_id(), rec)
+                if not g.has("host_sigs") { g["host_sigs"] = {} }
+                let sigs = g["host_sigs"]
+                if not sigs.has(statement) { sigs[statement] = self.security.sign_text(statement) }
+                rec["rsig"] = sigs[statement]
+            }
             let old = out.get(key)
             out[key] = self.reg.put(rec)
             if old != null { self.reg.drop(old) }
@@ -189,12 +201,19 @@ pub class HostGraph {
         var ids: dict[int, any] = {}
         g["ids"] = ids
         let entries = self.reg.entries()
+        g["net_ids"] = {}
         var addrs: dict[str, list[any]] = {}
         var net_on = false
         for (_slot, owner, rec) in entries {
             if rec["k"] != "net" { continue }
             if rec.get("host") != null {
-                addrs[f"{rec["host"]}/{rec["hpid"]}"] = [rec["ip"], rec["port"], rec["key"]]
+                addrs[f"{rec["host"]}/{rec["hpid"]}"] = [
+                    rec["ip"],
+                    rec["port"],
+                    rec["key"],
+                    rec.get("nsig"),
+                    rec.get("ciph"),
+                ]
             } elif owner != 0 {
                 net_on = true
             }
@@ -203,9 +222,18 @@ pub class HostGraph {
         let asserts: dict[int, any] = g.get("net_assert") ?? {}
         var live_asserts: dict[int, bool] = {}
         let my_host = if net_on { self.reg.host_id() } else { 0 }
+        if net_on and self.security != null {
+            for (_s, _o, rec) in entries {
+                if rec.get("host") != null and rec["k"] == "id" {
+                    self.take_net(g, rec, addrs, asserts, live_asserts, my_host, inc_seen)
+                }
+            }
+        }
         for (slot, owner, rec) in entries {
             if rec.get("host") != null {
-                if net_on { self.take_net(g, rec, addrs, asserts, live_asserts, my_host, inc_seen) }
+                if net_on and rec["k"] != "id" {
+                    self.take_net(g, rec, addrs, asserts, live_asserts, my_host, inc_seen)
+                }
                 continue
             }
             if owner == self.pid { continue }
@@ -252,14 +280,22 @@ pub class HostGraph {
                     e["ignore_local"] = rec["ignore_local"]
                 }
                 g["endpoints"][cid] = e
-            } elif kind == "incompat" and rec["target_pid"] == self.pid and rec.get("target_host") == null {
+            } elif kind == "incompat" and
+                rec["target_pid"] == self.pid and
+                rec.get("target_host") == null {
                 self.take_incompat(g, f"{owner}", rec, inc_seen)
             }
         }
         for k in asserts.keys() { if not live_asserts.has(k) { asserts.remove(k) } }
     }
 
-    fn take_incompat(self, g: dict[str, any], origin: str, rec: dict[str, any], inc_seen: dict[any, any]) -> void {
+    fn take_incompat(
+        self,
+        g: dict[str, any],
+        origin: str,
+        rec: dict[str, any],
+        inc_seen: dict[any, any]
+    ) -> void {
         let target = rec["target"]
         let key = f"{origin}:{target}"
         let before = inc_seen.get(key) ?? 0
@@ -268,6 +304,17 @@ pub class HostGraph {
             g["incompat"][target] = [seen[0] + rec["count"] - before, rec["policy"]]
             inc_seen[key] = rec["count"]
         }
+    }
+
+    fn signed(self, rec: dict[str, any], host: int, hpid: int, g: dict[str, any]) -> bool {
+        if self.security == null { return false }
+        let id_rec = g["net_ids"].get(f"{host}/{hpid}")
+        if id_rec == null { return false }
+        return self.security.signed_by(
+            id_rec,
+            record_statement(self.domain_id, hpid, host, rec),
+            rec.get("rsig")
+        )
     }
 
     fn take_net(
@@ -284,6 +331,16 @@ pub class HostGraph {
         let hpid = rec["hpid"]
         if host == my_host { return }
         let kind = rec["k"]
+        if kind == "id" {
+            let addr = addrs.get(f"{host}/{hpid}")
+            if self.security == null or
+                addr == null or
+                not self.security.net_verified(self.domain_id, hpid, host, addr, rec) {
+                return
+            }
+            g["net_ids"][f"{host}/{hpid}"] = rec
+            return
+        }
         if kind == "node" {
             let n: dict[str, any] = {
                 "name": rec["name"],
@@ -293,6 +350,7 @@ pub class HostGraph {
                 "remote": true,
                 "pid": hpid,
                 "host": host,
+                "signed": self.signed(rec, host, hpid, g),
             }
             g["nodes"][net_id(host, hpid, rec["id"])] = n
             return
@@ -307,28 +365,11 @@ pub class HostGraph {
         let addr = addrs.get(f"{host}/{hpid}")
         if addr == null { return }
         let cid = net_id(host, hpid, rec["id"])
-        let e: dict[str, any] = {
-            "id": cid,
-            "kind": kind,
-            "topic": rec["topic"],
-            "type": rec["type"],
-            "hash": rec["hash"],
-            "qos": _qos_ints(rec["qos"]),
-            "node_id": net_id(host, hpid, rec["node_id"]),
-            "node_name": rec["node_name"],
-            "node_ns": rec["node_ns"],
-            "gid": rec["gid"],
-            "rid": -1,
-            "remote": true,
-            "pid": hpid,
-            "host": host,
-            "net": if kind == "sub" and rec.get("np") != null { [addr[0], rec["np"], addr[2]] } else { addr },
-            "src_id": rec["id"],
-            "pending": null,
-            "adapter": 0,
-            "filter": null,
-            "ignore_local": false,
-        }
+        let e: dict[str, any] = {"id": cid, "kind": kind, "topic": rec["topic"], "type": rec["type"], "hash": rec["hash"], "qos": _qos_ints(rec["qos"]), "node_id": net_id(host, hpid, rec["node_id"]), "node_name": rec["node_name"], "node_ns": rec["node_ns"], "gid": rec["gid"], "rid": -1, "remote": true, "pid": hpid, "host": host, "net": if kind == "sub" and rec.get("np") != null {
+            [addr[0], rec["np"], addr[2]]
+        } else {
+            addr
+        }, "src_id": rec["id"], "ciph": addr[4], "signed": self.signed(rec, host, hpid, g), "pending": null, "adapter": 0, "filter": null, "ignore_local": false}
         if kind == "pub" {
             var a = asserts.get(cid)
             if a == null {
@@ -443,10 +484,39 @@ pub class HostPort {
 
     #: Open a network stream from publisher `p` to the subscription `rec` on another host, or null
     #: when this process is off the network.
-    pub fn net_link(self, p: any, rec: dict[str, any], reliable: bool, keep_all: bool, cap: int) -> NetLink? {
+    pub fn net_link(
+        self,
+        p: any,
+        rec: dict[str, any],
+        reliable: bool,
+        keep_all: bool,
+        cap: int,
+        peer: any = null
+    ) -> NetLink? {
         if self.net == null or rec.get("net") == null { return null }
         let sender: NetSender = self.net
-        return sender.open(self.rt.domain.next_id(), p.id, rec, reliable, keep_all, cap)
+        let sec = self.rt.ctx.security
+        let sid = self.rt.domain.next_id()
+        if sec == null { return sender.open(sid, p.id, rec, reliable, keep_all, cap) }
+        let mode = sec.net_protection(p.topic)
+        if mode == PROTECT_NONE { return sender.open(sid, p.id, rec, reliable, keep_all, cap) }
+        if peer == null {
+            if sec.protection(p.topic) != PROTECT_NONE { return null }
+            return sender.open(sid, p.id, rec, reliable, keep_all, cap)
+        }
+        let cipher = net_cipher(net_ciphers(), rec.get("ciph"))
+        if cipher == "" { return null }
+        return sender.open(
+            sid,
+            p.id,
+            rec,
+            reliable,
+            keep_all,
+            cap,
+            mode,
+            net_key(sec, peer.x_public, p.gid, rec["gid"], cipher),
+            alg_of(cipher)
+        )
     }
 
     #: Queue the sample `p` is publishing on network stream `link`; returns a `PUSH_*` code.
@@ -477,7 +547,15 @@ pub class HostPort {
         let depth = if q.history == History.KEEP_ALL { max(q.depth, 16) } else { q.depth }
         let sec = self.rt.ctx.security
         let mode = if sec != null { sec.protection(p.topic) } else { 0 }
-        let plain_size = if p.msg_type.PLAIN { p.msg_type.NATIVE_SIZE + (if mode > 0 { 16 } else { 0 }) } else { 0 }
+        let plain_size = if p.msg_type.PLAIN {
+            p.msg_type.NATIVE_SIZE + (if mode > 0 {
+                16
+            } else {
+                0
+            })
+        } else {
+            0
+        }
         let w = TopicWriter(
             self.reg,
             self.graph.segment_for(p.topic, p.id),
@@ -499,7 +577,13 @@ pub class HostPort {
         w.reap_readers()
         let found = w.reader_slot(rec["pid"], rec["src_id"])
         if found[0] >= 0 and w.mode > 0 and peer != null {
-            let wrapped = self.rt.ctx.security.wrap(peer.x_public, w.name, found[0], found[1], w.key)
+            let wrapped = self.rt.ctx.security.wrap(
+                peer.x_public,
+                w.name,
+                found[0],
+                found[1],
+                w.key
+            )
             if wrapped != null { w.grant(found[0], wrapped) }
         }
         return found
@@ -542,7 +626,9 @@ pub class HostPort {
         let w = self.writer(p)
         w.stamp(loan.ref, loan.length, ts, seq, expires, monotonic_ns())
         if w.mode > 0 and w.protect_slot(loan.ref, loan.length, seq, ts) < 0 {
-            throw RuntimeError(f"{p.topic} is signed or encrypted: loans need AES-GCM hardware (ARMv8 AES and PMULL) and 16 bytes after the {loan.length} written")
+            throw RuntimeError(
+                f"{p.topic} is signed or encrypted: loans need AES-GCM hardware (ARMv8 AES and PMULL) and 16 bytes after the {loan.length} written"
+            )
         }
         w.loans += 1
         self.staged[p.id] = (seq, loan.ref)
@@ -676,14 +762,15 @@ pub class HostPort {
     pub fn drain(self) -> int {
         var n = if self.recv != null { self.recv.drain() } else { 0 }
         if self.readers.len() == 0 { return n }
-        for (sub_id, mine) in self.readers.items() {
+        for (sub_id, mine) in list(self.readers.items()) {
             let s = self.rt.subs.get(sub_id)
             if s == null { continue }
             let loaned = s.loaned
             let time = self.rt.domain.time
-            for (pub_id, a) in mine.items() {
+            for (pub_id, a) in list(mine.items()) {
                 let r = a.reader
                 loop {
+                    if not self.rt.subs.has(sub_id) or not self.readers.has(sub_id) { break }
                     if a.keep_all and s.queued() >= a.cap { break }
                     let ref = r.pop()
                     if ref < 0 { break }
@@ -709,7 +796,9 @@ pub class HostPort {
                     }
                     r.note(hd[1], time.system_ns())
                     let hook = s.intercept
-                    if hook != null and enc == ENC_NATIVE_BYTES and hook([DATA, sub_id, payload, hd[1], pub_id, hd[2], enc, hd[3], null, 0]) {
+                    if hook != null and
+                        enc == ENC_NATIVE_BYTES and
+                        hook([DATA, sub_id, payload, hd[1], pub_id, hd[2], enc, hd[3], null, 0]) {
                         self.rt.completions += 1
                         n += 1
                         continue
@@ -740,7 +829,9 @@ pub class HostPort {
             r.drop(ref)
             return null
         }
-        if a.mode == 0 { return if loaned { r.take_loan(ref, hd[0]) } else { r.take_bytes(ref, hd[0]) } }
+        if a.mode == 0 {
+            return if loaned { r.take_loan(ref, hd[0]) } else { r.take_bytes(ref, hd[0]) }
+        }
         if a.key == null and sec != null and a.peer_x != null {
             let (state, wrapped, gen) = r.wrapped_key()
             if state == 1 { a.key = sec.unwrap(a.peer_x, r.name, r.slot, gen, wrapped) }
@@ -750,7 +841,15 @@ pub class HostPort {
             return null
         }
         if a.alg != ALG_GCM {
-            return open_payload(a.mode, a.key, r.name, hd[2], hd[1], r.take_bytes(ref, hd[0]), a.alg)
+            return open_payload(
+                a.mode,
+                a.key,
+                r.name,
+                hd[2],
+                hd[1],
+                r.take_bytes(ref, hd[0]),
+                a.alg
+            )
         }
         if not gcm_hardware() {
             r.drop(ref)
@@ -825,7 +924,9 @@ pub class HostPort {
             } else {
                 __prim__.shm_store_u32(h, bell + 4, 1)
             }
-            if rxfd >= 0 and not on_socket { let _armed = __prim__.net_poller_set(rt.domain.net.poller_fd, rxfd, 1) }
+            if rxfd >= 0 and not on_socket {
+                let _armed = __prim__.net_poller_set(rt.domain.net.poller_fd, rxfd, 1)
+            }
             let word = __prim__.shm_fetch_add_u32(h, bell, 0)
             if word == seen and
                 (rxfd < 0 or __prim__.net_wait(rxfd, 1, 0) <= 0) and
@@ -898,7 +999,9 @@ pub class TopicLink {
         var out = f"sent {self.sent}, dropped {self.dropped}"
         if self.taken >= 0 {
             out = out + f", taken {self.taken}"
-            if self.taken > 0 { out = out + f", age {self.age_ms:.3f} ms (max {self.age_max_ms:.3f})" }
+            if self.taken > 0 {
+                out = out + f", age {self.age_ms:.3f} ms (max {self.age_max_ms:.3f})"
+            }
             if self.rate_hz >= 0.0 { out = out + f", {self.rate_hz:.1f} Hz" }
         }
         if self.rejected > 0 { out = out + f", rejected {self.rejected}" }
@@ -921,7 +1024,13 @@ fn _fqn(e: dict[str, any]) -> str {
     return base + where_
 }
 
-fn _shm_link(who_p: str, who_s: str, e_pub: dict[str, any], e_sub: dict[str, any], my_pid: int) -> TopicLink {
+fn _shm_link(
+    who_p: str,
+    who_s: str,
+    e_pub: dict[str, any],
+    e_sub: dict[str, any],
+    my_pid: int
+) -> TopicLink {
     let seg = if e_pub.get("remote") == true { e_pub["seg"] } else { e_pub.get("seg_local") ?? "" }
     if seg == "" { return TopicLink(who_p, who_s, "shared-memory", -1, -1) }
     let h = __prim__.shm_open(seg, 0, 0)
@@ -932,8 +1041,17 @@ fn _shm_link(who_p: str, who_s: str, e_pub: dict[str, any], e_sub: dict[str, any
     for r in 0..READERS {
         let at = SG_HEADER + r * RD_BYTES
         if __prim__.shm_load_u32(h, at + RD_STATE) != 2 { continue }
-        if __prim__.shm_load_u64(h, at + RD_PID) != sub_pid or __prim__.shm_load_u64(h, at + RD_SUB) != sub_id { continue }
-        out = TopicLink(who_p, who_s, "shared-memory", __prim__.shm_load_u64(h, at + RD_SENT), __prim__.shm_load_u64(h, at + RD_DROPPED))
+        if __prim__.shm_load_u64(h, at + RD_PID) != sub_pid or
+            __prim__.shm_load_u64(h, at + RD_SUB) != sub_id {
+            continue
+        }
+        out = TopicLink(
+            who_p,
+            who_s,
+            "shared-memory",
+            __prim__.shm_load_u64(h, at + RD_SENT),
+            __prim__.shm_load_u64(h, at + RD_DROPPED)
+        )
         let taken = __prim__.shm_load_u64(h, at + RD_TAKEN)
         out.taken = taken
         out.rejected = __prim__.shm_load_u64(h, at + RD_REJECTED)

@@ -1,0 +1,19 @@
+{
+ "scenario": "composition_dlopen",
+ "procs": {
+  "node": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [dlopen_composition]: Load library <LIB>",
+    "[INFO] [T] [dlopen_composition]: Instantiate class rclcpp_components::NodeFactoryTemplate<composition::Talker>",
+    "[INFO] [T] [dlopen_composition]: Load library <LIB>",
+    "[INFO] [T] [dlopen_composition]: Instantiate class rclcpp_components::NodeFactoryTemplate<composition::Listener>",
+    "[INFO] [T] [talker]: Publishing: 'Hello World: 1'",
+    "[INFO] [T] [listener]: I heard: [Hello World: 1]",
+    "[INFO] [T] [talker]: Publishing: 'Hello World: 2'",
+    "[INFO] [T] [listener]: I heard: [Hello World: 2]"
+   ],
+   "exit": null
+  }
+ }
+}

@@ -125,7 +125,14 @@ pub class CameraSensor {
         let st = |a| if a is not null { a._storage() } else { null }
         var last: Launch? = null
         if self._depth is not null or self._instances is not null {
-            let slot = __prim__.render_camera(scene.handle, rec, null, st(self._depth), st(self._instances), st(self._classes))
+            let slot = __prim__.render_camera(
+                scene.handle,
+                rec,
+                null,
+                st(self._depth),
+                st(self._instances),
+                st(self._classes)
+            )
             var outs: list[array[any]] = []
             for a in [self._depth, self._instances, self._classes] {
                 if a is not null { outs.push(a) }
@@ -445,14 +452,31 @@ pub class BatchCamera {
         self.shadows = shadows
         self.world_extent = world_extent
         let n = intrinsics.width * intrinsics.height * worlds
-        self._out = [
-            if rgb { array(U32, n, device: GPU) } else { null },
-            if depth { array(F32, n, device: GPU) } else { null },
-            if segmentation { array(U32, n, device: GPU) } else { null },
-            if semantic { array(U32, n, device: GPU) } else { null },
-            if normals { array(U32, n, device: GPU) } else { null },
-            if flow { array(F32, n * 2, device: GPU) } else { null },
-        ]
+        self._out = [if rgb {
+            array(U32, n, device: GPU)
+        } else {
+            null
+        }, if depth {
+            array(F32, n, device: GPU)
+        } else {
+            null
+        }, if segmentation {
+            array(U32, n, device: GPU)
+        } else {
+            null
+        }, if semantic {
+            array(U32, n, device: GPU)
+        } else {
+            null
+        }, if normals {
+            array(U32, n, device: GPU)
+        } else {
+            null
+        }, if flow {
+            array(F32, n * 2, device: GPU)
+        } else {
+            null
+        }]
         self._params = array(F32, worlds * 16, device: GPU)
         self._randomized = false
         self._cameras = null
@@ -477,7 +501,9 @@ pub class BatchCamera {
     pub fn camera_pose(self, w: int) -> transform {
         let c = self._cameras
         if c is null { throw ValueError("nothing has been rendered yet") }
-        if c.elem.name != "transform" { throw TypeError("camera_pose needs transform camera poses") }
+        if c.elem.name != "transform" {
+            throw TypeError("camera_pose needs transform camera poses")
+        }
         return c[w]
     }
 
@@ -504,14 +530,28 @@ pub class BatchCamera {
         let k = self.intrinsics
         if not self._randomized { return k }
         let p = self._params
-        return Intrinsics(k.width, k.height, p[w * 16 + 8], p[w * 16 + 9], p[w * 16 + 10], p[w * 16 + 11])
+        return Intrinsics(
+            k.width,
+            k.height,
+            p[w * 16 + 8],
+            p[w * 16 + 9],
+            p[w * 16 + 10],
+            p[w * 16 + 11]
+        )
     }
 
     #: The sun direction (toward the sun) and color world `w` was lit with, as `[x, y, z, r, g, b]`, after a
     #: randomized render.
     pub fn sun_of(self, w: int) -> list[float] {
         let p = self._params
-        return [p[w * 16], p[w * 16 + 1], p[w * 16 + 2], p[w * 16 + 4], p[w * 16 + 5], p[w * 16 + 6]]
+        return [
+            p[w * 16],
+            p[w * 16 + 1],
+            p[w * 16 + 2],
+            p[w * 16 + 4],
+            p[w * 16 + 5],
+            p[w * 16 + 6],
+        ]
     }
 
     #: Render every world: cameras from `cameras` (one per world), body nodes from `bodies` (`bodies_per_world`
@@ -531,44 +571,45 @@ pub class BatchCamera {
         let name = cameras.elem.name
         let fmt = if name == "mat44" { 1 } elif name == "transform" { 2 } else { 0 }
         if fmt == 0 { throw TypeError("cameras must be an array of transform or mat44") }
-        if cameras.len() < self.worlds { throw ValueError(f"cameras holds {cameras.len()} of {self.worlds} worlds") }
+        if cameras.len() < self.worlds {
+            throw ValueError(f"cameras holds {cameras.len()} of {self.worlds} worlds")
+        }
         var body_store: any = null
         if bodies is not null {
-            if bodies.elem.name != "transform" { throw TypeError("bodies must be an array of transform") }
+            if bodies.elem.name != "transform" {
+                throw TypeError("bodies must be an array of transform")
+            }
             if bodies.len() < self.worlds * bodies_per_world {
-                throw ValueError(f"bodies holds {bodies.len()} poses, {self.worlds * bodies_per_world} are needed")
+                throw ValueError(
+                    f"bodies holds {bodies.len()} poses, {self.worlds * bodies_per_world} are needed"
+                )
             }
             body_store = bodies._storage()
         }
         let r = randomize ?? Randomization()
         let on = randomize is not null
-        let opts = [
-            float(self.shading),
-            if self.shadows { 1.0 } else { 0.0 },
-            self.world_extent,
-            if on { 1.0 } else { 0.0 },
-            r.sun_elevation[0],
-            r.sun_elevation[1],
-            r.sun_azimuth[0],
-            r.sun_azimuth[1],
-            r.sun_intensity[0],
-            r.sun_intensity[1],
-            r.sun_kelvin[0],
-            r.sun_kelvin[1],
-            r.ambient[0],
-            r.ambient[1],
-            r.focal[0],
-            r.focal[1],
-            r.principal,
-            r.value,
-            r.hue,
-            r.roughness[0],
-            r.roughness[1],
-            r.metallic,
-            if reset { 1.0 } else { 0.0 },
+        let opts = [float(self.shading), if self.shadows {
+            1.0
+        } else {
+            0.0
+        }, self.world_extent, if on {
+            1.0
+        } else {
+            0.0
+        }, r.sun_elevation[0], r.sun_elevation[1], r.sun_azimuth[0], r.sun_azimuth[1], r.sun_intensity[0], r.sun_intensity[1], r.sun_kelvin[0], r.sun_kelvin[1], r.ambient[0], r.ambient[1], r.focal[0], r.focal[1], r.principal, r.value, r.hue, r.roughness[0], r.roughness[1], r.metallic, if reset {
+            1.0
+        } else {
+            0.0
+        }, 0.0]
+        let rec = view_record(
+            transform(),
+            self.intrinsics,
+            self.near,
+            self.far,
+            self.exposure,
             0.0,
-        ]
-        let rec = view_record(transform(), self.intrinsics, self.near, self.far, self.exposure, 0.0, 1)
+            1
+        )
         var outs: list[any] = []
         var adopted: list[array[any]] = [self._params]
         for a in self._out {
@@ -581,20 +622,11 @@ pub class BatchCamera {
         }
         let seed_store = if seeds is not null { seeds._storage() } else { null }
         let pool = [t.handle for t in r.textures]
-        let slot = __prim__.render_batch(
-            scene.handle,
-            rec,
-            cameras._storage(),
-            fmt,
-            body_store,
-            if bodies is not null { bodies_per_world } else { 0 },
-            self.worlds,
-            outs,
-            opts,
-            seed_store,
-            self._params._storage(),
-            pool
-        )
+        let slot = __prim__.render_batch(scene.handle, rec, cameras._storage(), fmt, body_store, if bodies is not null {
+            bodies_per_world
+        } else {
+            0
+        }, self.worlds, outs, opts, seed_store, self._params._storage(), pool)
         self._randomized = on
         self._cameras = cameras
         let l = adopt("batch", slot, adopted)

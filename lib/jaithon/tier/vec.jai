@@ -13,7 +13,14 @@ from .unroll import counted, _uses_outside
 pub const VF: int = 2
 pub const INTERLEAVE: int = 2
 
-let _VOP: dict[int, int] = {O_FADD: O_VADD, O_FSUB: O_VSUB, O_FMUL: O_VMUL, O_FDIV: O_VDIV, O_FNEG: O_VNEG, O_FSQRT: O_VSQRT}
+let _VOP: dict[int, int] = {
+    O_FADD: O_VADD,
+    O_FSUB: O_VSUB,
+    O_FMUL: O_VMUL,
+    O_FDIV: O_VDIV,
+    O_FNEG: O_VNEG,
+    O_FSQRT: O_VSQRT,
+}
 
 #: Vectorize every eligible innermost loop. Returns true if any changed.
 pub fn vectorize(f: Func) -> bool {
@@ -56,8 +63,14 @@ fn _vectorize(f: Func, lp: Loop) -> bool {
     var work = 0
     var single = -1
     fn kind(elem: int, ty: int) -> bool {
-        let s = if elem == E_F64 and ty == T_F64 { 0 } elif elem == E_F32 and ty == T_F32 { 1 } else { -1 }
-        if s < 0 or (single >= 0 and single != s) { return false }
+        let s = if elem == E_F64 and ty == T_F64 {
+            0
+        } elif elem == E_F32 and ty == T_F32 {
+            1
+        } else {
+            -1
+        }
+        if s < 0 or single >= 0 and single != s { return false }
         single = s
         return true
     }
@@ -68,7 +81,8 @@ fn _vectorize(f: Func, lp: Loop) -> bool {
         if op == O_IADD or op == O_ISUB {
             let a = v.args[0]
             let b = v.args[1]
-            if (a in lane_index and b not in inside) or (op == O_IADD and b in lane_index and a not in inside and a != iv) {
+            if a in lane_index and b not in inside or
+                op == O_IADD and b in lane_index and a not in inside and a != iv {
                 if a in lane_index and b in lane_index { return false }
                 lane_index.add(i)
                 continue
@@ -121,14 +135,18 @@ fn _vectorize(f: Func, lp: Loop) -> bool {
         }
         for s2 in stores {
             let v2 = f.vals[s2]
-            if s2 != s and v2.args[0] != sv.args[0] and may_alias(f, v2.args[0], sv.args[0]) { return false }
+            if s2 != s and v2.args[0] != sv.args[0] and may_alias(f, v2.args[0], sv.args[0]) {
+                return false
+            }
             if s2 != s and v2.args[0] == sv.args[0] and v2.args[1] == sv.args[1] { return false }
         }
     }
     let pre = preheader(f, lp)
     if pre < 0 { return false }
     var lanes_per = if single == 1 and work <= 8 { 4 } else { INTERLEAVE }
-    if f.is_ci(cc.start) and f.is_ci(cc.stop) and f.vals[cc.stop].imm - f.vals[cc.start].imm < 32 { lanes_per = 1 }
+    if f.is_ci(cc.start) and f.is_ci(cc.stop) and f.vals[cc.stop].imm - f.vals[cc.start].imm < 32 {
+        lanes_per = 1
+    }
     let step = vf * lanes_per
     let pb = f.blocks[pre]
     let start = pb.succ_args[0][0]
@@ -162,8 +180,12 @@ fn _vectorize(f: Func, lp: Loop) -> bool {
         let idx = v.args[1]
         if idx == iv { return f"{v.args[0]}:-" }
         let x = f.vals[idx]
-        if x.op == O_IADD and x.args[0] == iv and x.args[1] not in inside { return f"{v.args[0]}:{x.args[1]}" }
-        if x.op == O_IADD and x.args[1] == iv and x.args[0] not in inside { return f"{v.args[0]}:{x.args[0]}" }
+        if x.op == O_IADD and x.args[0] == iv and x.args[1] not in inside {
+            return f"{v.args[0]}:{x.args[1]}"
+        }
+        if x.op == O_IADD and x.args[1] == iv and x.args[0] not in inside {
+            return f"{v.args[0]}:{x.args[0]}"
+        }
         return ""
     }
     for i in loads + stores {

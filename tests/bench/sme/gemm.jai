@@ -39,8 +39,8 @@ fn main() -> int {
     var b: list[float] = __prim__.list_typed(stg, n * n)
     var c: list[float] = __prim__.list_typed(stg, n * n)
     for i in 0..n * n {
-        a[i] = float((i * 7) % 13 - 5) / 8.0
-        b[i] = float((i * 5) % 17 - 7) / 16.0
+        a[i] = float(i * 7 % 13 - 5) / 8.0
+        b[i] = float(i * 5 % 17 - 7) / 16.0
     }
     if kind == "f32" { run32(a, b, c, n, reps) } else { run64(a, b, c, n, reps) }
     var sum: float = 0.0
