@@ -242,8 +242,8 @@ let sync = SceneSync(w, planes: false)
 let env = Environment(sync.scene, "airfield", pad: false)
 let has_desk = env.add_asset("metal_office_desk", 0.3, 0.0)
 if not has_desk { print("metal_office_desk asset missing: the table is invisible") }
-let orbit = OrbitRig(vec3(0.45, 0.0, 0.85), 1.6, 0.6, 0.07, -0.9, 0.62)
-let close = Tripod(vec3(1.15, -0.65, 1.1), 0.65)
+let orbit = OrbitRig(vec3(0.4, 0.0, 1.0), 2.3, 0.75, 0.07, -0.9, 0.62)
+let close = Tripod(vec3(1.3, -0.8, 1.25), 0.9)
 close.thirds = 1.0 / 3.0
 
 class Clock {
@@ -264,7 +264,7 @@ fn camera_at(t: float) -> Camera {
     cam_clock.last = t
     let p = tcp_of(w)
     let close_cam = close.update(vec3(p[0], p[1], p[2] + 0.02), dtf)
-    let wide = orbit.at(t, vec3(0.5, 0.0, 0.88))
+    let wide = orbit.at(t, vec3(0.4, 0.0, 1.05))
     let mix = 0.5 - 0.5 * math.cos(2.0 * math.PI * t / 14.0)
     return blend(wide, close_cam, (mix - 0.35) / 0.3)
 }
