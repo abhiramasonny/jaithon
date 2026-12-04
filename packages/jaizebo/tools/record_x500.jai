@@ -30,7 +30,7 @@ fn _flag(name: str, fallback: str) -> str {
     return fallback
 }
 let mode = if _flag("--mode", "raster") == "pt" { PATHTRACE } else { RASTER }
-let motion = int(_flag("--motion", "16"))
+let motion = int(_flag("--motion", "8"))
 let clip_at = float(_flag("--clip", "-1"))
 let clip_len = float(_flag("--length", "4"))
 let settings = demo_settings()
@@ -84,6 +84,8 @@ if env is not null and _flag("--fog", "") != "" {
 }
 settings.exposure_compensation = float(_flag("--ev", "-0.3"))
 settings.tonemap = int(_flag("--tonemap", "0"))
+settings.rt_reflections = _flag("--reflections", "0") == "1"
+settings.ao = _flag("--ao", "1") == "1"
 if _flag("--sun", "") != "" {
     sync.scene.sky.sun_intensity = sync.scene.sky.sun_intensity * float(_flag("--sun", "1"))
     sync.scene.sky.intensity = float(_flag("--envi", "1"))
