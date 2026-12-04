@@ -596,7 +596,47 @@ static bool primSha256(int argc, Value *args, Value *out) {
     return true;
 }
 
+static bool primJoinRanges(int argc, Value *args, Value *out) {
+    (void)argc;
+    ObjList *parts, *starts, *lens;
+    if (!jaiArgList(args[0], 0, "bytes_join_ranges", &parts)) return false;
+    if (!jaiArgList(args[1], 1, "bytes_join_ranges", &starts)) return false;
+    if (!jaiArgList(args[2], 2, "bytes_join_ranges", &lens)) return false;
+    if (starts->count != parts->count || lens->count != parts->count) {
+        return jaiThrow(vm.cValueError, "bytes_join_ranges(): %d parts, %d starts and %d lengths",
+                        parts->count, starts->count, lens->count);
+    }
+    size_t total = 0;
+    for (int i = 0; i < parts->count; i++) {
+        Value p = jaiListGet(parts, i), s = jaiListGet(starts, i), n = jaiListGet(lens, i);
+        if (!IS_BYTES(p) || !IS_INT(s) || !IS_INT(n)) {
+            return jaiThrow(vm.cTypeError, "bytes_join_ranges(): part %d needs bytes, an int start and an int length", i);
+        }
+        int64_t st = AS_INT(s), ln = AS_INT(n);
+        if (st < 0 || ln < 0 || (uint64_t)(st + ln) > AS_BYTES(p)->length) {
+            return jaiThrow(vm.cValueError, "bytes_join_ranges(): range %lld+%lld of part %d is outside its %u bytes",
+                            (long long)st, (long long)ln, i, AS_BYTES(p)->length);
+        }
+        total += (size_t)ln;
+    }
+    uint8_t *buf = (uint8_t *)malloc(total > 0 ? total : 1);
+    if (buf == NULL) return jaiThrow(vm.cRuntimeError, "bytes_join_ranges(): out of memory");
+    size_t at = 0;
+    for (int i = 0; i < parts->count; i++) {
+        ObjBytes *p = AS_BYTES(jaiListGet(parts, i));
+        size_t ln = (size_t)AS_INT(jaiListGet(lens, i));
+        memcpy(buf + at, p->data + AS_INT(jaiListGet(starts, i)), ln);
+        at += ln;
+    }
+    ObjBytes *b = jaiBytesNew(buf, total);
+    free(buf);
+    if (b == NULL) return false;
+    *out = OBJ_VAL(b);
+    return true;
+}
+
 void jaiWireRegisterPrimitives(ObjModule *ns) {
+    jaiStrDefinePrim(ns, "bytes_join_ranges", primJoinRanges, 3, 3);
     jaiStrDefinePrim(ns, "bytes_sha256", primSha256, 1, 1);
     jaiStrDefinePrim(ns, "bytes_wbegin", primWBegin, 1, 1);
     jaiStrDefinePrim(ns, "bytes_wpack", primWPack, 2, 2);

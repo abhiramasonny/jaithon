@@ -24,6 +24,8 @@ pub class Sim {
     pub var wind: list[float]
     pub var elevation: float
     var wind_magnitude: float
+    pub var tracing: bool
+    pub var trace: list[float]
     var noise: list[int]
     var imu_out: list[float]
     var mag_clock: Schedule
@@ -46,6 +48,8 @@ pub class Sim {
         self.time_us = 0
         self.steps = 0
         self.armed = false
+        self.tracing = false
+        self.trace = []
         self.noise = sensors.rng(seed)
         self.imu_out = [0.0] * 6
         self.mag_clock = sensors.Schedule(sensors.MAG_PERIOD_MS)
@@ -76,6 +80,24 @@ pub class Sim {
         physics.step(self.state, self.params, self.cmd)
         self.time_us += 4000
         self.steps += 1
+        if self.tracing {
+            let st = self.state
+            self.trace.push(self.time_us / 1e6)
+            for k in 0..physics.S_ROTOR + 4 { self.trace.push(st[k]) }
+        }
+    }
+
+    #: The recorded trace as CSV: time (s), position (m), velocity, attitude quaternion (w x y z), body rates
+    #: and the four filtered rotor speeds (rad/s), one row per step since `tracing` was set.
+    pub fn trace_csv(self) -> str {
+        let width = physics.S_ROTOR + 5
+        var lines = ["t,x,y,z,vx,vy,vz,qw,qx,qy,qz,wx,wy,wz,r0,r1,r2,r3"]
+        var i = 0
+        while i + width <= self.trace.len() {
+            lines.push(",".join([f"{x}" for x in self.trace[i:i + width]]))
+            i += width
+        }
+        return "\n".join(lines) + "\n"
     }
 
     fn _frame(self, msgid: int, values: list[any]) -> bytes {

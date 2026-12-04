@@ -10,6 +10,7 @@ from .multibody import JNT_FREE, JNT_BALL, JNT_SLIDE, JNT_HINGE
 from .multibody import GEOM_PLANE, GEOM_SPHERE, GEOM_CAPSULE, GEOM_ELLIPSOID, GEOM_CYLINDER, GEOM_BOX, GEOM_MESH
 from .multibody import GEOM_HFIELD
 from .multibody import CONE_PYRAMIDAL, CONE_ELLIPTIC
+from .appearance import MaterialSpec, TextureSpec
 
 let _ORIENT = ["quat", "axisangle", "euler", "xyaxes", "zaxis"]
 let _ACTUATORS = [
@@ -295,6 +296,7 @@ pub class MjcfLoader {
     var autolimits: bool
     var eulerseq: str
     var meshdir: str
+    var texturedir: str
     var inertiafromgeom: str
     var classes: dict[str, _Class]
     var materials: dict[str, list[float]]
@@ -311,6 +313,7 @@ pub class MjcfLoader {
         self.autolimits = true
         self.eulerseq = "xyz"
         self.meshdir = ""
+        self.texturedir = ""
         self.inertiafromgeom = "auto"
         self.classes = {}
         self.materials = {}
@@ -435,6 +438,8 @@ pub class MjcfLoader {
         if a.has("eulerseq") { self.eulerseq = a.get("eulerseq") ?? "xyz" }
         if a.has("assetdir") and self.meshdir == "" { self.meshdir = a.get("assetdir") ?? "" }
         if a.has("meshdir") { self.meshdir = a.get("meshdir") ?? "" }
+        if a.has("assetdir") and self.texturedir == "" { self.texturedir = a.get("assetdir") ?? "" }
+        if a.has("texturedir") { self.texturedir = a.get("texturedir") ?? "" }
         if a.has("inertiafromgeom") { self.inertiafromgeom = a.get("inertiafromgeom") ?? "auto" }
         for k in ["boundmass", "boundinertia", "balanceinertia", "fusestatic", "discardvisual", "alignfree"] {
             if a.has(k) { self._issue(f"compiler {k} is ignored") }
@@ -560,14 +565,55 @@ pub class MjcfLoader {
             if c.name == "material" {
                 let a = self._attrs(c, "main")
                 self.materials[a.get("name") ?? ""] = _vec(a, "rgba", [1.0, 1.0, 1.0, 1.0])
+                self._material(a)
             } elif c.name == "mesh" {
                 self._mesh(self._attrs(c, "main"))
             } elif c.name == "hfield" {
                 self._hfield(c.attrs)
-            } elif c.name not in ["texture"] {
+            } elif c.name == "texture" {
+                self._texture(self._attrs(c, "main"))
+            } else {
                 self._issue(f"asset <{c.name}> is not supported")
             }
         }
+    }
+
+    fn _material(self, a: dict[str, str]) -> void {
+        let name = a.get("name") ?? ""
+        let m = MaterialSpec(name, _vec(a, "rgba", [1.0, 1.0, 1.0, 1.0]))
+        m.texture = a.get("texture") ?? ""
+        m.texrepeat = _vec(a, "texrepeat", [1.0, 1.0])
+        m.texuniform = _bool(a, "texuniform", false)
+        m.specular = _num(a, "specular", 0.5)
+        m.shininess = _num(a, "shininess", 0.5)
+        m.reflectance = _num(a, "reflectance", 0.0)
+        m.emission = _num(a, "emission", 0.0)
+        m.metallic = _num(a, "metallic", -1.0)
+        m.roughness = _num(a, "roughness", -1.0)
+        self.b.materials[name] = m
+    }
+
+    fn _texture(self, a: dict[str, str]) -> void {
+        let kind = a.get("type") ?? "cube"
+        let file = a.get("file") ?? ""
+        let name = a.get("name") ?? (if kind == "skybox" { "skybox" } else { Path(file).stem() })
+        let t = TextureSpec(name, kind)
+        t.builtin = a.get("builtin") ?? "none"
+        if file != "" { t.file = self._asset_path(file, self.texturedir) }
+        t.rgb1 = _vec(a, "rgb1", [0.8, 0.8, 0.8])
+        t.rgb2 = _vec(a, "rgb2", [0.5, 0.5, 0.5])
+        t.mark = a.get("mark") ?? "none"
+        t.markrgb = _vec(a, "markrgb", [0.0, 0.0, 0.0])
+        t.width = _int(a, "width", 0)
+        t.height = _int(a, "height", 0)
+        self.b.textures[name] = t
+    }
+
+    fn _asset_path(self, file: str, dir: str) -> str {
+        if Path(file).is_absolute() { return file }
+        var base = Path(self.dir)
+        if dir != "" { base = if Path(dir).is_absolute() { Path(dir) } else { base.join(dir) } }
+        return base.join(file).to_str()
     }
 
     fn _mesh_path(self, file: str) -> str {
@@ -607,7 +653,7 @@ pub class MjcfLoader {
         if a.has("refpos") or a.has("refquat") {
             self._issue(f"mesh {name}: refpos/refquat are ignored")
         }
-        self.mesh_ids[name] = self.b.add_mesh(name, vert, face, path)
+        self.mesh_ids[name] = self.b.add_mesh(name, vert, face, path, scale)
     }
 
     fn _hfield(self, a: dict[str, str]) -> void {

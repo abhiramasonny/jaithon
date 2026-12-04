@@ -5,12 +5,13 @@ from jairos import Context, Node, QoS, Durability, SingleThreadedExecutor, QoSIn
 from jairos.msg.std_msgs import String, Int32, Empty
 from jairos.msg.geometry_msgs import Twist
 from std.io import Path, read_file
+from jairos.testing import claim_test_domain, release_test_domain
 from std.os import exe_path, pid, spawn, temp_dir, Process
 from std.shm import SharedMemory
 from std.time import monotonic_ns
 from std.test import assert_eq, assert_true, assert_false
 
-const DOMAIN: int = 77
+let DOMAIN: int = claim_test_domain()
 var _serial = 0
 
 fn peer_script() -> str {
@@ -135,6 +136,10 @@ fn test_talker_to_listener_process_with_fast_discovery() -> void {
     assert_eq(links[0].kind, "shared-memory")
     assert_eq(links[0].sent, 20)
     assert_eq(links[0].dropped, 0)
+    assert_eq(links[0].taken, 20)
+    assert_true(links[0].age_ms >= 0.0 and links[0].age_max_ms >= links[0].age_ms, links[0].counters())
+    assert_true(links[0].rate_hz > 0.0, links[0].counters())
+    assert_true(links[0].counters().contains("taken 20, age "), links[0].counters())
     let text = ros.describe_topic(node, pre + "/chatter")
     assert_true(text.contains("Subscription count: 1"), text)
     assert_true(text.contains("shared-memory, sent=20"), text)
@@ -351,4 +356,15 @@ fn test_loaned_messages_reach_another_process_without_a_copy() -> void {
     assert_eq(stats[1], 3)
     assert_eq(child.finish(), 0)
     ctx.shutdown()
+}
+
+fn test_test_domains_are_claimed_exclusively() -> void {
+    let a = claim_test_domain()
+    let b = claim_test_domain()
+    assert_true(a != b and a != DOMAIN and b != DOMAIN)
+    release_test_domain(a)
+    let c = claim_test_domain()
+    assert_true(c != b and c != DOMAIN)
+    release_test_domain(b)
+    release_test_domain(c)
 }

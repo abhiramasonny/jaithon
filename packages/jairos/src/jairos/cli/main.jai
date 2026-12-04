@@ -34,6 +34,16 @@ let VERBS: dict[str, (str, str, str)] = {
         "main_component",
         "Various component related sub-commands"
     ),
+    "control": (
+        "jairos.cli.control_cmd",
+        "main_control",
+        "Various control related sub-commands"
+    ),
+    "diagnostics": (
+        "jairos.cli.diagnostics_cmd",
+        "main_diagnostics",
+        "Show the robot's diagnostics"
+    ),
     "daemon": (
         "jairos.cli.misc_cmd",
         "main_daemon",

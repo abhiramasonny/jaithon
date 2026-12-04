@@ -134,6 +134,9 @@ fn _qos(c: _Check, g: GraphView, compat: list[(str, str, str, str)]) -> void {
             if status != "OK" {
                 c.errors.push(f"{topic}: {l.publisher} -> {l.subscription} is {l.kind}")
             }
+            if l.dropped > 0 or l.rejected > 0 {
+                c.warnings.push(f"{topic}: {l.publisher} -> {l.subscription} ({l.kind}): {l.counters()}")
+            }
         }
     }
     let policies = [

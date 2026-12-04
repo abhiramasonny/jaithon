@@ -491,6 +491,7 @@ void jaiRegisterStringPrimitives(void) {
 
     jaiBytesRegisterPrimitives(ns);
     jaiWireRegisterPrimitives(ns);
+    jaiCryptoRegisterPrimitives(ns);
     jaiRasterRegisterPrimitives(ns);
     jaiContoursRegisterPrimitives(ns);
     jaiShapeRegisterPrimitives(ns);
