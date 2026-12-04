@@ -595,7 +595,8 @@ static std::vector<std::string> random_scenario(const std::vector<std::string> &
 		if (chance(0.01f)) {
 			snprintf(buf, sizeof(buf), "B %" PRIu64 " %" PRIu64 " %d %d %.9g %.9g %.9g %.9g %.9g %.9g %d %d", t, t > 100000 ? t - 100000 : 0,
 				 chance(0.9f) ? 1310988 : 1310996, 1310988, (double)(0.01f * u(rng)), (double)(0.01f * u(rng)),
-				 (double)(0.01f * u(rng)), (double)(0.1f * u(rng)), (double)(0.1f * u(rng)), 				 chance(0.8f), chance(0.8f));
+				 (double)(0.01f * u(rng)), (double)(0.1f * u(rng)), (double)(0.1f * u(rng)), (double)(0.1f * u(rng)),
+				 chance(0.8f), chance(0.8f));
 			l.push_back(buf);
 		}
 
