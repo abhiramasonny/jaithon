@@ -1,0 +1,26 @@
+{
+ "scenario": "composition_launch",
+ "procs": {
+  "launch": {
+   "stdout": [
+    "[INFO] [launch]: All log files can be found below <LOGDIR>",
+    "[INFO] [launch]: Default logging verbosity is set to INFO",
+    "[INFO] [component_container-1]: process started with pid [PID]",
+    "[component_container-1] [INFO] [T] [my_container]: Load Library: <LIB>",
+    "[component_container-1] [INFO] [T] [my_container]: Found class: rclcpp_components::NodeFactoryTemplate<composition::Talker>",
+    "[component_container-1] [INFO] [T] [my_container]: Instantiate class: rclcpp_components::NodeFactoryTemplate<composition::Talker>",
+    "[INFO] [launch_ros.actions.load_composable_nodes]: Loaded node '/talker' in container '/my_container'",
+    "[component_container-1] [INFO] [T] [my_container]: Load Library: <LIB>",
+    "[component_container-1] [INFO] [T] [my_container]: Found class: rclcpp_components::NodeFactoryTemplate<composition::Listener>",
+    "[component_container-1] [INFO] [T] [my_container]: Instantiate class: rclcpp_components::NodeFactoryTemplate<composition::Listener>",
+    "[INFO] [launch_ros.actions.load_composable_nodes]: Loaded node '/listener' in container '/my_container'",
+    "[component_container-1] [INFO] [T] [talker]: Publishing: 'Hello World: 1'",
+    "[component_container-1] [INFO] [T] [listener]: I heard: [Hello World: 1]",
+    "[component_container-1] [INFO] [T] [talker]: Publishing: 'Hello World: 2'",
+    "[component_container-1] [INFO] [T] [listener]: I heard: [Hello World: 2]"
+   ],
+   "stderr": [],
+   "exit": null
+  }
+ }
+}

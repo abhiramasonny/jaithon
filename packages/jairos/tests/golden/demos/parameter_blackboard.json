@@ -1,0 +1,42 @@
+{
+ "scenario": "parameter_blackboard",
+ "procs": {
+  "node": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [parameter_blackboard]: Parameter blackboard node named '/parameter_blackboard' ready, and serving '8' parameters already!",
+    "[INFO] [T] [rclcpp]: signal_handler(SIGINT/SIGTERM)"
+   ],
+   "exit": null
+  },
+  "set": {
+   "stdout": [
+    "Set parameter successful"
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "list": {
+   "stdout": [
+    "  bar",
+    "  baz",
+    "  foo",
+    "  qos_overrides./parameter_events.publisher.depth",
+    "  qos_overrides./parameter_events.publisher.durability",
+    "  qos_overrides./parameter_events.publisher.history",
+    "  qos_overrides./parameter_events.publisher.reliability",
+    "  start_type_description_service",
+    "  use_sim_time"
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "get": {
+   "stdout": [
+    "Double value is: 2.5"
+   ],
+   "stderr": [],
+   "exit": 0
+  }
+ }
+}

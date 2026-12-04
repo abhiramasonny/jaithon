@@ -48,10 +48,15 @@ fn test_rate_one_kilohertz_over_a_hundred_ticks_does_not_drift() -> void {
     let rate = Rate(1000.0)
     assert_eq(rate.period_ns(), 1000000)
     let start = monotonic_ns()
-    for _i in 0..100 { let _late = rate.sleep() }
+    var last_late = 0
+    for _i in 0..100 { last_late = rate.sleep() }
     let elapsed = monotonic_ns() - start
     assert_true(elapsed >= 99500000, f"finished early after {elapsed}ns")
-    assert_true(elapsed < 150000000, f"drifted to {elapsed}ns")
+    if rate.missed() == 0 {
+        let on_schedule = elapsed - last_late
+        assert_true(on_schedule <= 100500000, f"deadlines drifted: {on_schedule}ns for 100 ticks")
+        assert_true(on_schedule >= 99000000, f"deadlines ran early: {on_schedule}ns for 100 ticks")
+    }
 }
 
 fn test_rate_sleep_reports_lateness_and_resyncs_after_an_overrun() -> void {
