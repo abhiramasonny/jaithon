@@ -2,7 +2,7 @@
 #: completed logic of the current mission item, and mission items to position setpoints. `nav` is the Navigator.
 import std.math as math
 import .ieee as ie
-import .geo as geo
+import .navgeo as geo
 from .nav_items import NavItem, item_contains_position, ORIGIN_ONBOARD
 from .nav_items import NAV_CMD_IDLE, NAV_CMD_WAYPOINT, NAV_CMD_LOITER_UNLIMITED, NAV_CMD_LOITER_TIME_LIMIT, NAV_CMD_RETURN_TO_LAUNCH
 from .nav_items import NAV_CMD_LAND, NAV_CMD_TAKEOFF, NAV_CMD_LOITER_TO_ALT, NAV_CMD_VTOL_TAKEOFF, NAV_CMD_VTOL_LAND, NAV_CMD_DELAY

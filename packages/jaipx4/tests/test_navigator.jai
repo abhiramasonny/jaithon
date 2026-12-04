@@ -2,7 +2,7 @@
 #: DO_REPOSITION. Expected values follow the PX4 sources each test names (src/modules/navigator at the fork's HEAD).
 from std.test import assert_eq, assert_true, assert_false, assert_near
 import std.math as math
-import jaipx4.geo as geo
+import jaipx4.navgeo as geo
 from jaipx4.paramstore import ParamStore
 from jaipx4.navigator import Navigator
 from jaipx4.nav_items import MAV_MISSION_ACCEPTED, MAV_MISSION_UNSUPPORTED, MAV_MISSION_ERROR

@@ -2,7 +2,7 @@
 #: Home, inclusion and exclusion polygons and circles from fence storage, and the mission path checks.
 import std.math as math
 import .ieee as ie
-import .geo as geo
+import .navgeo as geo
 from .nav_items import NAV_CMD_FENCE_RETURN_POINT, NAV_CMD_FENCE_POLYGON_VERTEX_INCLUSION, NAV_CMD_FENCE_POLYGON_VERTEX_EXCLUSION
 from .nav_items import NAV_CMD_FENCE_CIRCLE_INCLUSION, NAV_CMD_FENCE_CIRCLE_EXCLUSION, NAV_FRAME_GLOBAL, NAV_FRAME_GLOBAL_INT
 from .nav_items import NAV_FRAME_GLOBAL_RELATIVE_ALT, NAV_FRAME_GLOBAL_RELATIVE_ALT_INT

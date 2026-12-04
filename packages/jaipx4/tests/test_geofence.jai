@@ -2,7 +2,7 @@
 #: polygon breach in flight. Expected values come from PX4's GeofenceTest and GeofenceUtilsTest where named.
 from std.test import assert_eq, assert_true, assert_false, assert_near
 import std.math as math
-import jaipx4.geo as geo
+import jaipx4.navgeo as geo
 from jaipx4.paramstore import ParamStore
 from jaipx4.navigator import Navigator
 from jaipx4.geofence import FencePoint, segments_intersect_inclusive, point_to_segment_distance_squared

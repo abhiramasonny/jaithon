@@ -9,6 +9,7 @@ from .topics import VehicleLocalPosition, VehicleAttitude, TrajectorySetpoint, V
 import .outer as outer
 import .inner as inner
 import .ieee as ie
+from .takeoff import Takeoff
 
 let NAN: float = math.NAN
 const ONE_G: float = 9.80665
@@ -29,83 +30,6 @@ fn _wrap_pi(x: float) -> float {
     while v >= math.PI { v -= 2.0 * math.PI }
     while v < -math.PI { v += 2.0 * math.PI }
     return v
-}
-
-#: PX4 `TakeoffHandling` (src/modules/mc_pos_control/Takeoff).
-pub class Takeoff {
-    pub var state: int
-    pub var ramp_time: float
-    pub var ramp_vz_init: float
-    pub var progress: float
-    pub var spoolup_s: float
-    var armed_since: int
-    var spooled: bool
-
-    pub fn init(self, spoolup_s: float, ramp_time: float, z_vel_p: float) {
-        self.state = TAKEOFF_DISARMED
-        self.ramp_time = ramp_time
-        self.ramp_vz_init = _r(-_r(ONE_G) / max(z_vel_p, 0.01))
-        self.progress = 0.0
-        self.spoolup_s = spoolup_s
-        self.armed_since = -1
-        self.spooled = false
-    }
-
-    fn _hysteresis(self, armed: bool, now: int) -> bool {
-        if not armed {
-            self.armed_since = -1
-            self.spooled = false
-        } elif self.armed_since < 0 {
-            self.armed_since = now
-        }
-        if armed and not self.spooled and now - self.armed_since >= int(self.spoolup_s * 1e6) {
-            self.spooled = true
-        }
-        return self.spooled
-    }
-
-    #: `updateTakeoffState`.
-    pub fn update_state(
-        self,
-        armed: bool,
-        landed: bool,
-        want_takeoff: bool,
-        skip_takeoff: bool,
-        now: int
-    ) -> void {
-        let spooled = self._hysteresis(armed, now)
-        var s = self.state
-        if s == TAKEOFF_DISARMED and armed { s = TAKEOFF_SPOOLUP }
-        if s == TAKEOFF_SPOOLUP and spooled { s = TAKEOFF_READY }
-        if s == TAKEOFF_READY and want_takeoff {
-            s = TAKEOFF_RAMPUP
-            self.progress = 0.0
-        }
-        if s == TAKEOFF_RAMPUP and self.progress >= 1.0 { s = TAKEOFF_FLIGHT }
-        if s == TAKEOFF_FLIGHT and landed and self.state == TAKEOFF_FLIGHT { s = TAKEOFF_READY }
-        if armed and skip_takeoff { s = TAKEOFF_FLIGHT }
-        if not armed { s = TAKEOFF_DISARMED }
-        self.state = s
-    }
-
-    #: `updateRamp`: the upward velocity limit during spool-up and ramp-up.
-    pub fn update_ramp(self, dt: float, desired_vz: float) -> float {
-        var limit = desired_vz
-        if self.state < TAKEOFF_RAMPUP { limit = self.ramp_vz_init }
-        if self.state == TAKEOFF_RAMPUP {
-            if self.ramp_time > dt {
-                self.progress = _r(self.progress + _r(dt / self.ramp_time))
-            } else {
-                self.progress = 1.0
-            }
-            if self.progress < 1.0 {
-                limit = _r(
-                    self.ramp_vz_init + _r(self.progress * _r(desired_vz - self.ramp_vz_init))
-                )
-            }
-        }
-        return limit
-    }
 }
 
 #: PX4 `AlphaFilter` on a scalar.
@@ -217,8 +141,6 @@ pub class PositionControlModule {
             self.pc[outer.PC_VEL_INT + k] = integ[k]
             self.pc[outer.PC_THR_SP + k] = thr[k]
         }
-        self.takeoff.ramp_time = self.p.get("MPC_TKO_RAMP_T")
-        self.takeoff.spoolup_s = self.p.get("COM_SPOOLUP_TIME")
         self.filters_set = false
     }
 
@@ -393,8 +315,8 @@ pub class PositionControlModule {
                 speed_down = dn_max
             }
             let skip = self.p.get_bool("COM_THROW_EN")
-            self.takeoff.update_state(mode.flag_armed, land.landed, want_takeoff, skip, now)
-            let ts = self.takeoff.state
+            self.takeoff.update_state(mode.flag_armed, land.landed, want_takeoff, speed_up, skip, now)
+            let ts = self.takeoff.state()
             let not_taken_off = ts < TAKEOFF_RAMPUP
             let flying = ts >= TAKEOFF_FLIGHT
             let ground_contact = flying and land.ground_contact
@@ -486,7 +408,7 @@ pub class PositionControlModule {
             }
             self.published = true
         } else {
-            self.takeoff.update_state(mode.flag_armed, land.landed, false, true, now)
+            self.takeoff.update_state(mode.flag_armed, land.landed, false, 10.0, true, now)
             for k in 0..3 { self.pc[outer.PC_VEL_INT + k] = 0.0 }
         }
     }

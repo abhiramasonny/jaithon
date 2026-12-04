@@ -2,7 +2,7 @@
 #: mission manager's MISSION_ITEM_INT parsing and CRC-32 mission ids (mavlink_mission.cpp).
 import std.math as math
 import .ieee as ie
-from .geo import radians, wrap_2pi
+from .navgeo import radians, wrap_2pi
 from .paramstore import crc32part
 from .topics import MissionItem
 

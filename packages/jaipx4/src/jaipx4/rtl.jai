@@ -2,7 +2,7 @@
 #: RTL_CONE_ANG return altitude, and the climb, return, descend, hold and land state machine.
 import std.math as math
 import .ieee as ie
-import .geo as geo
+import .navgeo as geo
 from .mission_block import NavigatorMode, MissionBlock, FLT_EPSILON, FLT_MAX, VTOL_STATE_MC
 from .nav_items import NavItem, item_contains_position, NAV_CMD_RALLY_POINT, NAV_FRAME_GLOBAL, NAV_FRAME_GLOBAL_INT
 from .nav_items import NAV_FRAME_GLOBAL_RELATIVE_ALT, NAV_FRAME_GLOBAL_RELATIVE_ALT_INT

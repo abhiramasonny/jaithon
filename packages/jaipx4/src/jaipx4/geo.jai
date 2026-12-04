@@ -1,219 +1,177 @@
-#: PX4's src/lib/geo in float64: great-circle distance and bearing, waypoint projection and the azimuthal
-#: equidistant map projection, with C's NaN propagation.
-import std.math as math
-import .ieee as ie
+#: JaiPX4 geo: PX4's `lib/geo` azimuthal equidistant `MapProjection` and the great-circle helpers,
+#: in float64 where PX4 computes in double and rounded to float32 where PX4 returns float.
+from std.linalg import f32
+from std.math import fabs, floor, sqrt, sin, cos, asin, acos, atan2
+from jaipx4.outer import atan2f, wrap_pi
 
-#: CONSTANTS_RADIUS_OF_EARTH (m).
-pub const RADIUS_OF_EARTH: float = 6371000.0
-const DEG_TO_RAD: float = 0.017453292519943295
-const RAD_TO_DEG: float = 57.29577951308232
-const PI: float = 3.141592653589793
+const DEG2RAD: float = 0.017453292519943295
+const RAD2DEG: float = 57.29577951308232
+const EARTH_RADIUS: float = 6371000.0
 
-#: Degrees to radians.
-pub fn radians(deg: float) -> float { return deg * DEG_TO_RAD }
+#: MapProjection slots in a `list[float]`: reference latitude and longitude (radians), their sine
+#: and cosine.
+pub const MP_LAT: int = 0
+pub const MP_LON: int = 1
+pub const MP_SIN_LAT: int = 2
+pub const MP_COS_LAT: int = 3
+pub const MP_SIZE: int = 4
 
-#: Radians to degrees.
-pub fn degrees(rad: float) -> float { return rad * RAD_TO_DEG }
-
-#: matrix::wrap: `x` wrapped into [low, high), NaN stays NaN.
-pub fn wrap(x: float, low: float, high: float) -> float {
-    if ie.le(low, x) and ie.lt(x, high) { return x }
-    let range = high - low
-    return x - range * math.floor((x - low) * (1.0 / range))
+@ieee
+fn _dnan() -> float {
+    let inf: float = 1e308 * 10.0
+    return inf - inf
 }
 
-#: matrix::wrap_pi: [-pi, pi).
-pub fn wrap_pi(x: float) -> float { return wrap(x, -PI, PI) }
-
-#: matrix::wrap_2pi: [0, 2 pi).
-pub fn wrap_2pi(x: float) -> float { return wrap(x, 0.0, 2.0 * PI) }
-
-#: Haversine distance (m) between two positions in degrees.
-pub fn get_distance_to_next_waypoint(
-    lat_now: float,
-    lon_now: float,
-    lat_next: float,
-    lon_next: float
-) -> float {
-    let lat_now_rad = radians(lat_now)
-    let lat_next_rad = radians(lat_next)
-    let d_lat = lat_next_rad - lat_now_rad
-    let d_lon = radians(lon_next) - radians(lon_now)
-    let s_lat = math.sin(d_lat / 2.0)
-    let s_lon = math.sin(d_lon / 2.0)
-    let a = s_lat * s_lat + s_lon * s_lon * math.cos(lat_now_rad) * math.cos(lat_next_rad)
-    let c = math.atan2(ie.sqrt(a), ie.sqrt(1.0 - a))
-    return RADIUS_OF_EARTH * 2.0 * c
+@ieee
+fn _dasin(x: float) -> float {
+    if x != x or x > 1.0 or x < -1.0 { return _dnan() }
+    return asin(x)
 }
 
-#: Initial great-circle bearing (rad, wrapped to [-pi, pi)) from now to next.
-pub fn get_bearing_to_next_waypoint(
-    lat_now: float,
-    lon_now: float,
-    lat_next: float,
-    lon_next: float
-) -> float {
-    let lat_now_rad = radians(lat_now)
-    let lat_next_rad = radians(lat_next)
-    let cos_lat_next = math.cos(lat_next_rad)
-    let d_lon = radians(lon_next - lon_now)
-    let y = math.sin(d_lon) * cos_lat_next
-    let x = math.cos(lat_now_rad) * math.sin(lat_next_rad) -
-        math.sin(lat_now_rad) * cos_lat_next * math.cos(d_lon)
-    return wrap_pi(math.atan2(y, x))
+@ieee
+fn _dacos(x: float) -> float {
+    if x != x or x > 1.0 or x < -1.0 { return _dnan() }
+    return acos(x)
 }
 
-#: The position `dist` metres from the start along `bearing` (rad), as `(lat, lon)` in degrees.
+#: `MapProjection::initReference` at `lat_0`, `lon_0` (degrees) into slots `o` of `d`.
+@ieee
+pub fn map_init(d: list[float], o: int, lat_0: float, lon_0: float) -> void {
+    let lat: float = lat_0 * DEG2RAD
+    let lon: float = lon_0 * DEG2RAD
+    d[o + MP_LAT] = lat
+    d[o + MP_LON] = lon
+    d[o + MP_SIN_LAT] = sin(lat)
+    d[o + MP_COS_LAT] = cos(lat)
+}
+
+#: `MapProjection::project`: north and east metres of `lat`, `lon` into `out[at]`, `out[at + 1]`.
+@ieee
+pub fn map_project(
+    d: list[float],
+    o: int,
+    lat: float,
+    lon: float,
+    out: list[f32],
+    at: int
+) -> void {
+    let rlon: float = d[o + MP_LON]
+    let rs: float = d[o + MP_SIN_LAT]
+    let rc: float = d[o + MP_COS_LAT]
+    let lat_rad: float = lat * DEG2RAD
+    let lon_rad: float = lon * DEG2RAD
+    let sin_lat: float = sin(lat_rad)
+    let cos_lat: float = cos(lat_rad)
+    let cos_d_lon: float = cos(lon_rad - rlon)
+    var arg: float = rs * sin_lat + rc * cos_lat * cos_d_lon
+    if arg < -1.0 {
+        arg = -1.0
+    } elif arg > 1.0 {
+        arg = 1.0
+    }
+    let c: float = _dacos(arg)
+    var k: float = 1.0
+    if fabs(c) > 0.0 { k = c / sin(c) }
+    let x: f32 = k * (rc * sin_lat - rs * cos_lat * cos_d_lon) * EARTH_RADIUS
+    let y: f32 = k * cos_lat * sin(lon_rad - rlon) * EARTH_RADIUS
+    out[at] = x
+    out[at + 1] = y
+}
+
+#: `MapProjection::reproject`: latitude and longitude (degrees) of local `x`, `y` into `out[at]`,
+#: `out[at + 1]`.
+@ieee
+pub fn map_reproject(d: list[float], o: int, x: f32, y: f32, out: list[float], at: int) -> void {
+    let rlat: float = d[o + MP_LAT]
+    let rlon: float = d[o + MP_LON]
+    let rs: float = d[o + MP_SIN_LAT]
+    let rc: float = d[o + MP_COS_LAT]
+    let xd: float = x
+    let yd: float = y
+    let x_rad: float = xd / EARTH_RADIUS
+    let y_rad: float = yd / EARTH_RADIUS
+    let c: float = sqrt(x_rad * x_rad + y_rad * y_rad)
+    if fabs(c) > 0.0 {
+        let sin_c: float = sin(c)
+        let cos_c: float = cos(c)
+        let lat_rad: float = _dasin(cos_c * rs + x_rad * sin_c * rc / c)
+        let lon_rad: float = rlon + atan2(y_rad * sin_c, c * rc * cos_c - x_rad * rs * sin_c)
+        out[at] = lat_rad * RAD2DEG
+        out[at + 1] = lon_rad * RAD2DEG
+    } else {
+        out[at] = rlat * RAD2DEG
+        out[at + 1] = rlon * RAD2DEG
+    }
+}
+
+@ieee
+fn _wrap_2pi(x: f32) -> f32 {
+    let high: f32 = 6.283185307179586
+    let low: f32 = 0.0
+    if low <= x and x < high { return x }
+    let range: f32 = high - low
+    let inv: f32 = 1.0 / range
+    let turns: f32 = floor((x - low) * inv)
+    return x - range * turns
+}
+
+#: PX4 `waypoint_from_heading_and_distance`: the point `dist` metres from `lat_start`, `lon_start`
+#: along `bearing` (radians), into `out[at]`, `out[at + 1]` (degrees).
+@ieee
 pub fn waypoint_from_heading_and_distance(
     lat_start: float,
     lon_start: float,
-    bearing: float,
-    dist: float
-) -> tuple[float, float] {
-    let b = wrap_2pi(bearing)
-    let ratio = dist / RADIUS_OF_EARTH
-    let lat_start_rad = radians(lat_start)
-    let lon_start_rad = radians(lon_start)
-    let lat_t = math.asin(
-        math.sin(lat_start_rad) * math.cos(ratio) +
-            math.cos(lat_start_rad) * math.sin(ratio) * math.cos(b)
-    )
-    let lon_t = lon_start_rad +
-        math.atan2(math.sin(b) * math.sin(ratio) * math.cos(lat_start_rad), math.cos(ratio) - math.sin(lat_start_rad) * math.sin(lat_t))
-    return (degrees(lat_t), degrees(lon_t))
+    bearing_in: f32,
+    dist: f32,
+    out: list[float],
+    at: int
+) -> void {
+    let bearing = _wrap_2pi(bearing_in)
+    let b: float = bearing
+    let distd: float = dist
+    let ratio: float = distd / EARTH_RADIUS
+    let lat_rad: float = lat_start * DEG2RAD
+    let lon_rad: float = lon_start * DEG2RAD
+    let lat_t: float = _dasin(sin(lat_rad) * cos(ratio) + cos(lat_rad) * sin(ratio) * cos(b))
+    let lon_t: float = lon_rad +
+        atan2(sin(b) * sin(ratio) * cos(lat_rad), cos(ratio) - sin(lat_rad) * sin(lat_t))
+    out[at] = lat_t * RAD2DEG
+    out[at + 1] = lon_t * RAD2DEG
 }
 
-#: North and east components (m) of the great-circle vector from now to next.
-pub fn get_vector_to_next_waypoint(
+#: PX4 `get_bearing_to_next_waypoint` (radians, wrapped to [-pi, pi)).
+@ieee
+pub fn bearing_to_next_waypoint(
     lat_now: float,
     lon_now: float,
     lat_next: float,
     lon_next: float
-) -> tuple[float, float] {
-    let lat_now_rad = radians(lat_now)
-    let lat_next_rad = radians(lat_next)
-    let d_lon = radians(lon_next) - radians(lon_now)
-    let v_n = RADIUS_OF_EARTH *
-        (math.cos(lat_now_rad) * math.sin(lat_next_rad) - math.sin(lat_now_rad) * math.cos(lat_next_rad) * math.cos(d_lon))
-    let v_e = RADIUS_OF_EARTH * math.sin(d_lon) * math.cos(lat_next_rad)
-    return (v_n, v_e)
+) -> f32 {
+    let lat_now_rad: float = lat_now * DEG2RAD
+    let lat_next_rad: float = lat_next * DEG2RAD
+    let cos_lat_next: float = cos(lat_next_rad)
+    let d_lon: float = (lon_next - lon_now) * DEG2RAD
+    let y: f32 = sin(d_lon) * cos_lat_next
+    let x: f32 = cos(lat_now_rad) * sin(lat_next_rad) - sin(lat_now_rad) * cos_lat_next * cos(d_lon)
+    return wrap_pi(atan2f(y, x))
 }
 
-#: Flat-earth north and east components (m) from now to next.
-pub fn get_vector_to_next_waypoint_fast(
+#: PX4 `get_distance_to_next_waypoint` (metres, haversine).
+@ieee
+pub fn distance_to_next_waypoint(
     lat_now: float,
     lon_now: float,
     lat_next: float,
     lon_next: float
-) -> tuple[float, float] {
-    let lat_now_rad = radians(lat_now)
-    let d_lat = radians(lat_next) - lat_now_rad
-    let d_lon = radians(lon_next) - radians(lon_now)
-    return (RADIUS_OF_EARTH * d_lat, RADIUS_OF_EARTH * d_lon * math.cos(lat_now_rad))
-}
-
-#: The position `(v_n, v_e)` metres from now on a flat earth, as `(lat, lon)` in degrees.
-pub fn add_vector_to_global_position(
-    lat_now: float,
-    lon_now: float,
-    v_n: float,
-    v_e: float
-) -> tuple[float, float] {
-    let lat_now_rad = radians(lat_now)
-    let lon_now_rad = radians(lon_now)
-    return (
-        degrees(lat_now_rad + v_n / RADIUS_OF_EARTH),
-        degrees(lon_now_rad + v_e / (RADIUS_OF_EARTH * math.cos(lat_now_rad)))
-    )
-}
-
-#: 3D distance between two global positions as `(dist, dist_xy, dist_z)` (PX4's out-parameters are absolute).
-pub fn get_distance_to_point_global_wgs84(
-    lat_now: float,
-    lon_now: float,
-    alt_now: float,
-    lat_next: float,
-    lon_next: float,
-    alt_next: float
-) -> tuple[float, float, float] {
-    let cur_x = radians(lat_next)
-    let cur_y = radians(lon_next)
-    let x_rad = radians(lat_now)
-    let y_rad = radians(lon_now)
-    let d_lat = x_rad - cur_x
-    let d_lon = y_rad - cur_y
-    let s_lat = math.sin(d_lat / 2.0)
-    let s_lon = math.sin(d_lon / 2.0)
-    let a = s_lat * s_lat + s_lon * s_lon * math.cos(cur_x) * math.cos(x_rad)
-    let c = 2.0 * math.atan2(ie.sqrt(a), ie.sqrt(1.0 - a))
-    let dxy = RADIUS_OF_EARTH * c
-    let dz = alt_now - alt_next
-    return (ie.sqrt(dxy * dxy + dz * dz), math.fabs(dxy), math.fabs(dz))
-}
-
-#: MapProjection: azimuthal equidistant projection about a reference (north `x`, east `y`, metres).
-pub class MapProjection {
-    pub var ref_timestamp: int
-    pub var ref_lat: float
-    pub var ref_lon: float
-    pub var ref_sin_lat: float
-    pub var ref_cos_lat: float
-    pub var initialized: bool
-
-    pub fn init(self) {
-        self.ref_timestamp = 0
-        self.ref_lat = 0.0
-        self.ref_lon = 0.0
-        self.ref_sin_lat = 0.0
-        self.ref_cos_lat = 0.0
-        self.initialized = false
-    }
-
-    #: Set the reference to `(lat_0, lon_0)` degrees.
-    pub fn init_reference(self, lat_0: float, lon_0: float, timestamp: int = 0) -> void {
-        self.ref_timestamp = timestamp
-        self.ref_lat = radians(lat_0)
-        self.ref_lon = radians(lon_0)
-        self.ref_sin_lat = math.sin(self.ref_lat)
-        self.ref_cos_lat = math.cos(self.ref_lat)
-        self.initialized = true
-    }
-
-    #: `(x, y)` of `(lat, lon)` degrees.
-    pub fn project(self, lat: float, lon: float) -> tuple[float, float] {
-        let lat_rad = radians(lat)
-        let lon_rad = radians(lon)
-        let sin_lat = math.sin(lat_rad)
-        let cos_lat = math.cos(lat_rad)
-        let cos_d_lon = math.cos(lon_rad - self.ref_lon)
-        let arg = ie.constrain(
-            self.ref_sin_lat * sin_lat + self.ref_cos_lat * cos_lat * cos_d_lon,
-            -1.0,
-            1.0
-        )
-        let c = math.acos(arg)
-        var k = 1.0
-        if ie.gt(math.fabs(c), 0.0) { k = c / math.sin(c) }
-        let x = k *
-            (self.ref_cos_lat * sin_lat - self.ref_sin_lat * cos_lat * cos_d_lon) *
-            RADIUS_OF_EARTH
-        let y = k * cos_lat * math.sin(lon_rad - self.ref_lon) * RADIUS_OF_EARTH
-        return (x, y)
-    }
-
-    #: `(lat, lon)` degrees of `(x, y)`.
-    pub fn reproject(self, x: float, y: float) -> tuple[float, float] {
-        let x_rad = x / RADIUS_OF_EARTH
-        let y_rad = y / RADIUS_OF_EARTH
-        let c = ie.sqrt(x_rad * x_rad + y_rad * y_rad)
-        if ie.gt(math.fabs(c), 0.0) {
-            let sin_c = math.sin(c)
-            let cos_c = math.cos(c)
-            let lat_rad = math.asin(cos_c * self.ref_sin_lat + x_rad * sin_c * self.ref_cos_lat / c)
-            let lon_rad = self.ref_lon +
-                math.atan2(y_rad * sin_c, c * self.ref_cos_lat * cos_c - x_rad * self.ref_sin_lat * sin_c)
-            return (degrees(lat_rad), degrees(lon_rad))
-        }
-        return (degrees(self.ref_lat), degrees(self.ref_lon))
-    }
+) -> f32 {
+    let lat_now_rad: float = lat_now * DEG2RAD
+    let lat_next_rad: float = lat_next * DEG2RAD
+    let d_lat: float = lat_next_rad - lat_now_rad
+    let d_lon: float = lon_next * DEG2RAD - lon_now * DEG2RAD
+    let s_lat: float = sin(d_lat / 2.0)
+    let s_lon: float = sin(d_lon / 2.0)
+    let a: float = s_lat * s_lat + s_lon * s_lon * cos(lat_now_rad) * cos(lat_next_rad)
+    let c: float = atan2(sqrt(a), sqrt(1.0 - a))
+    let r: f32 = EARTH_RADIUS * 2.0 * c
+    return r
 }

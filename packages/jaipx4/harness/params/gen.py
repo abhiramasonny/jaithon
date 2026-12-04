@@ -7,12 +7,16 @@ import sys
 
 from pyulog import ULog
 
+# Values the jaiZebo scenario environment overrode in the reference log, restored to the 4001_gz_x500 airframe
+# (a number) or the firmware default (None).
 SIMULATOR_ONLY = {
     "MIS_TAKEOFF_ALT": None,
     "PWM_MAIN_FUNC1": None,
     "PWM_MAIN_FUNC2": None,
     "PWM_MAIN_FUNC3": None,
     "PWM_MAIN_FUNC4": None,
+    "NAV_DLL_ACT": 2,
+    "SIM_GZ_EN": 1,
 }
 
 
@@ -30,7 +34,7 @@ def main():
         default = p["default"]
         value = ulog.initial_parameters[name]
         if name in SIMULATOR_ONLY:
-            value = default
+            value = default if SIMULATOR_ONLY[name] is None else SIMULATOR_ONLY[name]
         vol = "true" if p.get("volatile") else "false"
         if is_int:
             rows.append(

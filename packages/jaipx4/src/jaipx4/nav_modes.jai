@@ -1,7 +1,7 @@
 #: PX4's Takeoff, Loiter and Land navigator modes (takeoff.cpp, loiter.cpp, land.cpp), multicopter paths.
 import std.math as math
 import .ieee as ie
-import .geo as geo
+import .navgeo as geo
 from .mission_block import MissionBlock, zero_setpoint, assign_setpoint, FLT_EPSILON
 from .nav_items import NAV_CMD_IDLE
 from .topics import PositionSetpointTriplet, NAV_AUTO_TAKEOFF, NAV_AUTO_LOITER, NAV_AUTO_LAND, VEHICLE_TYPE_ROTARY_WING

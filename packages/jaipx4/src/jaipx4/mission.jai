@@ -2,7 +2,7 @@
 #: item and its takeoff, climb and landing work items, DO_JUMP traversal, mission_result, end of mission behaviour.
 import std.math as math
 import .ieee as ie
-import .geo as geo
+import .navgeo as geo
 from .mission_block import MissionBlock, zero_setpoint, assign_setpoint, absolute_altitude_for_item, loiter_radius_abs
 from .mission_block import FLT_EPSILON, DBL_EPSILON, FLT_MAX, VTOL_STATE_MC, VTOL_STATE_FW
 from .nav_items import NavItem, item_contains_position

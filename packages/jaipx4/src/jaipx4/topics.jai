@@ -35,6 +35,12 @@ pub class VehicleLocalPosition {
     pub var delta_heading: float
     pub var heading_reset_counter: int
     pub var heading_good_for_control: bool
+    pub var unaided_heading: float
+    pub var tilt_var: float
+    pub var dist_bottom_var: float
+    pub var delta_dist_bottom: float
+    pub var dist_bottom_reset_counter: int
+    pub var dist_bottom_sensor_bitfield: int
     pub var xy_global: bool
     pub var z_global: bool
     pub var ref_timestamp: int
@@ -84,6 +90,12 @@ pub class VehicleLocalPosition {
         self.delta_heading = 0.0
         self.heading_reset_counter = 0
         self.heading_good_for_control = false
+        self.unaided_heading = NAN
+        self.tilt_var = 0.0
+        self.dist_bottom_var = 0.0
+        self.delta_dist_bottom = 0.0
+        self.dist_bottom_reset_counter = 0
+        self.dist_bottom_sensor_bitfield = 0
         self.xy_global = false
         self.z_global = false
         self.ref_timestamp = 0

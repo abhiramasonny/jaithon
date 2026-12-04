@@ -2,7 +2,7 @@
 #: commands, checks the geofence, and publishes the position setpoint triplet and mission_result.
 import std.math as math
 import .ieee as ie
-import .geo as geo
+import .navgeo as geo
 from .paramstore import ParamStore
 from .mission_block import zero_command, zero_setpoint, FLT_EPSILON, DBL_EPSILON, VTOL_STATE_MC
 from .nav_items import NavItem, parse_mission_item, crc32_for_mission_item, MAV_MISSION_ACCEPTED, MAV_MISSION_ERROR
