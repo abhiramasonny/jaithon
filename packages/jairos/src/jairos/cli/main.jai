@@ -79,6 +79,11 @@ let VERBS: dict[str, (str, str, str)] = {
         "main_param",
         "Various param related sub-commands"
     ),
+    "rqt": (
+        "jairos.cli.rqt_cmd",
+        "main_rqt",
+        "rqt tools rendered headless to PNG"
+    ),
     "security": (
         "jairos.cli.misc_cmd",
         "main_security",

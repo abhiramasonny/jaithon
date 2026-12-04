@@ -6,7 +6,7 @@ from .runtime import Context
 from .time import ClockType
 from .endpoint import Publisher
 from .entities import Future
-from .log import Logger
+from .log import Logger, get_logger
 import jairos.msg.lifecycle_msgs as lm
 
 #: What a transition callback returns.
@@ -124,8 +124,8 @@ pub class LifecyclePublisher {
         if not self.activated {
             if not self.warned {
                 self.warned = true
-                self.logger.warn(
-                    f"trying to publish on {self.publisher.topic}, but the publisher is not activated; the message is dropped"
+                get_logger("LifecyclePublisher").warn(
+                    f"Trying to publish message on the topic '{self.publisher.topic}', but the publisher is not activated"
                 )
             }
             return

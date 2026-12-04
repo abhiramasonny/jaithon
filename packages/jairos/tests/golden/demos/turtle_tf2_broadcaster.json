@@ -1,0 +1,46 @@
+{
+ "scenario": "turtle_tf2_broadcaster",
+ "procs": {
+  "turtlesim": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [turtlesim]: Starting turtlesim with node name /turtlesim",
+    "[INFO] [T] [turtlesim]: Spawning turtle [turtle1] at x=[5.544445], y=[5.544445], theta=[0.000000]",
+    "[INFO] [T] [rclcpp]: signal_handler(SIGINT/SIGTERM)"
+   ],
+   "exit": null
+  },
+  "broadcaster": {
+   "stdout": [],
+   "stderr": [],
+   "exit": null
+  },
+  "teleport": {
+   "stdout": [
+    "requester: making request: turtlesim.srv.TeleportAbsolute_Request(x=4.0, y=2.0, theta=1.0)",
+    "",
+    "response:",
+    "turtlesim.srv.TeleportAbsolute_Response()",
+    ""
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "echo": {
+   "stdout": [
+    "At time <T>",
+    "- Translation: [4.000, 2.000, 0.000]",
+    "- Rotation: in Quaternion (xyzw) [0.000, 0.000, 0.479, 0.878]",
+    "- Rotation: in RPY (radian) [0.000, -0.000, 1.000]",
+    "- Rotation: in RPY (degree) [0.000, -0.000, 57.296]",
+    "- Matrix:",
+    "  0.540 -0.841  0.000  4.000",
+    "  0.841  0.540  0.000  2.000",
+    "  0.000  0.000  1.000  0.000",
+    "  0.000  0.000  0.000  1.000"
+   ],
+   "stderr": [],
+   "exit": null
+  }
+ }
+}

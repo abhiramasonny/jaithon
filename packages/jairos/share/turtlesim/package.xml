@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>turtlesim</name>
+  <version>1.8.3</version>
+  <description>jaiROS turtlesim: a headless turtlesim_node with ROS 2 turtlesim's topics, services, action and parameters, plus the mimic and draw_square tutorials; behaviour follows ros/ros_tutorials jazzy (BSD, see LICENSE).</description>
+  <maintainer email="noreply@jaithon.dev">jaiROS</maintainer>
+  <license>BSD</license>
+  <export>
+    <jairos>
+      <module name="jairos.demos.turtlesim"/>
+      <executable name="turtlesim_node" component="jairos.demos.turtlesim" plugin="turtlesim::Turtlesim"/>
+      <executable name="mimic" component="jairos.demos.turtlesim" plugin="turtlesim::Mimic"/>
+      <executable name="draw_square" component="jairos.demos.turtlesim" plugin="turtlesim::DrawSquare"/>
+    </jairos>
+  </export>
+</package>

@@ -1,0 +1,785 @@
+{
+ "features": {
+  "gzs1": {
+   "roll10.rise_s": 0.45999999999999996,
+   "roll10.overshoot_deg": 0.0,
+   "roll10.peak_rate_dps": 32.57232179323914,
+   "roll30.rise_s": 0.44999999999999996,
+   "roll30.overshoot_deg": 0.0,
+   "roll30.peak_rate_dps": 97.40318990434163,
+   "pitch20.rise_s": 0.45999999999999996,
+   "pitch20.overshoot_deg": 0.0,
+   "pitch20.peak_rate_dps": 64.91316847550655,
+   "yaw30.yaw_rise_s": 0.45999999999999996,
+   "yaw30.yaw_overshoot_deg": 7.229263870999787,
+   "yaw30.peak_rate_dps": 59.202942499173716,
+   "yaw120.yaw_rise_s": 0.5800000000000001,
+   "yaw120.yaw_overshoot_deg": 13.977146002475259,
+   "yaw120.peak_rate_dps": 147.94271704517658,
+   "yaw0.yaw_rise_s": 0.6499999999999999,
+   "yaw0.yaw_overshoot_deg": 17.812148178920587,
+   "yaw0.peak_rate_dps": 172.67085685969582,
+   "vel5.settle_s": 1.31,
+   "vel5.peak_tilt_deg": 33.106973871494695,
+   "vel0.settle_s": 1.36,
+   "vel0.peak_tilt_deg": 30.537149004337248,
+   "climb.climb_m": 37.56537812729902
+  },
+  "gzs2": {
+   "roll10.rise_s": 0.47,
+   "roll10.overshoot_deg": 0.0,
+   "roll10.peak_rate_dps": 32.102973391590666,
+   "roll30.rise_s": 0.41000000000000003,
+   "roll30.overshoot_deg": 0.0,
+   "roll30.peak_rate_dps": 102.30830391716462,
+   "pitch20.rise_s": 0.42000000000000004,
+   "pitch20.overshoot_deg": 0.0,
+   "pitch20.peak_rate_dps": 67.40427506959361,
+   "yaw30.yaw_rise_s": 0.45999999999999996,
+   "yaw30.yaw_overshoot_deg": 7.202455743880581,
+   "yaw30.peak_rate_dps": 59.22809808588688,
+   "yaw120.yaw_rise_s": 0.5700000000000001,
+   "yaw120.yaw_overshoot_deg": 14.131012004040539,
+   "yaw120.peak_rate_dps": 148.3175988079619,
+   "yaw0.yaw_rise_s": 0.6499999999999999,
+   "yaw0.yaw_overshoot_deg": 17.94845283643648,
+   "yaw0.peak_rate_dps": 172.91414819793167,
+   "vel5.settle_s": 1.31,
+   "vel5.peak_tilt_deg": 33.13991300494119,
+   "vel0.settle_s": 1.36,
+   "vel0.peak_tilt_deg": 30.5249610435446,
+   "climb.climb_m": 37.47133511236042
+  },
+  "gzs3": {
+   "roll10.rise_s": 0.47,
+   "roll10.overshoot_deg": 0.0,
+   "roll10.peak_rate_dps": 31.944951842500547,
+   "roll30.rise_s": 0.44999999999999996,
+   "roll30.overshoot_deg": 0.0,
+   "roll30.peak_rate_dps": 96.11907335924421,
+   "pitch20.rise_s": 0.45999999999999996,
+   "pitch20.overshoot_deg": 0.0,
+   "pitch20.peak_rate_dps": 63.94406025493012,
+   "yaw30.yaw_rise_s": 0.45999999999999996,
+   "yaw30.yaw_overshoot_deg": 7.2129970034243645,
+   "yaw30.peak_rate_dps": 59.241816520834846,
+   "yaw120.yaw_rise_s": 0.5700000000000001,
+   "yaw120.yaw_overshoot_deg": 13.98010817792564,
+   "yaw120.peak_rate_dps": 148.18137751515516,
+   "yaw0.yaw_rise_s": 0.6499999999999999,
+   "yaw0.yaw_overshoot_deg": 18.65083916876665,
+   "yaw0.peak_rate_dps": 173.54049020520017,
+   "vel5.settle_s": 1.3,
+   "vel5.peak_tilt_deg": 33.40101518428124,
+   "vel0.settle_s": 1.37,
+   "vel0.peak_tilt_deg": 30.75122473448975,
+   "climb.climb_m": 37.65093899309244
+  },
+  "gzs4": {
+   "roll10.rise_s": 0.45999999999999996,
+   "roll10.overshoot_deg": 0.0,
+   "roll10.peak_rate_dps": 32.70534997260889,
+   "roll30.rise_s": 0.44999999999999996,
+   "roll30.overshoot_deg": 0.0,
+   "roll30.peak_rate_dps": 97.92795333827371,
+   "pitch20.rise_s": 0.44999999999999996,
+   "pitch20.overshoot_deg": 0.0,
+   "pitch20.peak_rate_dps": 65.30308348465508,
+   "yaw30.yaw_rise_s": 0.45999999999999996,
+   "yaw30.yaw_overshoot_deg": 7.22512596387229,
+   "yaw30.peak_rate_dps": 59.2235594251834,
+   "yaw120.yaw_rise_s": 0.5700000000000001,
+   "yaw120.yaw_overshoot_deg": 14.09463818441099,
+   "yaw120.peak_rate_dps": 148.32895058236247,
+   "yaw0.yaw_rise_s": 0.6599999999999999,
+   "yaw0.yaw_overshoot_deg": 17.81766925479405,
+   "yaw0.peak_rate_dps": 172.81172268113815,
+   "vel5.settle_s": 1.3,
+   "vel5.peak_tilt_deg": 33.08949102500447,
+   "vel0.settle_s": 1.37,
+   "vel0.peak_tilt_deg": 30.4243912509485,
+   "climb.climb_m": 39.043853043105116
+  },
+  "gzs5": {
+   "roll10.rise_s": 0.45999999999999996,
+   "roll10.overshoot_deg": 0.0,
+   "roll10.peak_rate_dps": 32.50005497672582,
+   "roll30.rise_s": 0.45999999999999996,
+   "roll30.overshoot_deg": 0.0,
+   "roll30.peak_rate_dps": 96.75129274429352,
+   "pitch20.rise_s": 0.47,
+   "pitch20.overshoot_deg": 0.0,
+   "pitch20.peak_rate_dps": 64.50289608753681,
+   "yaw30.yaw_rise_s": 0.44999999999999996,
+   "yaw30.yaw_overshoot_deg": 7.250589748816809,
+   "yaw30.peak_rate_dps": 59.67585455202165,
+   "yaw120.yaw_rise_s": 0.5700000000000001,
+   "yaw120.yaw_overshoot_deg": 14.041260432969066,
+   "yaw120.peak_rate_dps": 147.9953709734882,
+   "yaw0.yaw_rise_s": 0.6499999999999999,
+   "yaw0.yaw_overshoot_deg": 17.861630808362914,
+   "yaw0.peak_rate_dps": 172.77966177317413,
+   "vel5.settle_s": 1.31,
+   "vel5.peak_tilt_deg": 33.12720243621391,
+   "vel0.settle_s": 1.36,
+   "vel0.peak_tilt_deg": 30.533574335515894,
+   "climb.climb_m": 37.65556239530522
+  },
+  "jzs1": {
+   "roll10.rise_s": 0.44999999999999996,
+   "roll10.overshoot_deg": 0.0,
+   "roll10.peak_rate_dps": 32.864336285919286,
+   "roll30.rise_s": 0.48,
+   "roll30.overshoot_deg": 0.0,
+   "roll30.peak_rate_dps": 96.5640260327247,
+   "pitch20.rise_s": 0.44000000000000006,
+   "pitch20.overshoot_deg": 0.0,
+   "pitch20.peak_rate_dps": 65.29969229573216,
+   "yaw30.yaw_rise_s": 0.44999999999999996,
+   "yaw30.yaw_overshoot_deg": 7.330172768403955,
+   "yaw30.peak_rate_dps": 59.37621756822777,
+   "yaw120.yaw_rise_s": 0.5700000000000001,
+   "yaw120.yaw_overshoot_deg": 14.375618929534514,
+   "yaw120.peak_rate_dps": 148.45171640250427,
+   "yaw0.yaw_rise_s": 0.6499999999999999,
+   "yaw0.yaw_overshoot_deg": 18.180608845966123,
+   "yaw0.peak_rate_dps": 172.95510201219506,
+   "vel5.settle_s": 1.29,
+   "vel5.peak_tilt_deg": 33.28181070864421,
+   "vel0.settle_s": 1.36,
+   "vel0.peak_tilt_deg": 30.62311521382573,
+   "climb.climb_m": 37.66697387695313
+  },
+  "jzs2": {
+   "roll10.rise_s": 0.48,
+   "roll10.overshoot_deg": 0.0,
+   "roll10.peak_rate_dps": 32.29088897113064,
+   "roll30.rise_s": 0.45999999999999996,
+   "roll30.overshoot_deg": 0.0,
+   "roll30.peak_rate_dps": 97.6336985435458,
+   "pitch20.rise_s": 0.43999999999999995,
+   "pitch20.overshoot_deg": 0.0,
+   "pitch20.peak_rate_dps": 65.1605852480011,
+   "yaw30.yaw_rise_s": 0.45999999999999996,
+   "yaw30.yaw_overshoot_deg": 7.31993841998735,
+   "yaw30.peak_rate_dps": 59.32825939497053,
+   "yaw120.yaw_rise_s": 0.5700000000000001,
+   "yaw120.yaw_overshoot_deg": 14.26855855647685,
+   "yaw120.peak_rate_dps": 148.37719903865943,
+   "yaw0.yaw_rise_s": 0.6499999999999999,
+   "yaw0.yaw_overshoot_deg": 18.10233169956109,
+   "yaw0.peak_rate_dps": 172.910746763725,
+   "vel5.settle_s": 1.29,
+   "vel5.peak_tilt_deg": 33.21668061629778,
+   "vel0.settle_s": 1.36,
+   "vel0.peak_tilt_deg": 30.59470200982087,
+   "climb.climb_m": 37.974804687500004
+  },
+  "jzs3": {
+   "roll10.rise_s": 0.42000000000000004,
+   "roll10.overshoot_deg": 0.0,
+   "roll10.peak_rate_dps": 32.99847778612375,
+   "roll30.rise_s": 0.43000000000000005,
+   "roll30.overshoot_deg": 0.0,
+   "roll30.peak_rate_dps": 98.42001382645977,
+   "pitch20.rise_s": 0.44000000000000006,
+   "pitch20.overshoot_deg": 0.0,
+   "pitch20.peak_rate_dps": 65.26680493487855,
+   "yaw30.yaw_rise_s": 0.45999999999999996,
+   "yaw30.yaw_overshoot_deg": 7.304102314651533,
+   "yaw30.peak_rate_dps": 59.295710128480835,
+   "yaw120.yaw_rise_s": 0.5700000000000001,
+   "yaw120.yaw_overshoot_deg": 14.271919785136188,
+   "yaw120.peak_rate_dps": 148.33018001641307,
+   "yaw0.yaw_rise_s": 0.6599999999999999,
+   "yaw0.yaw_overshoot_deg": 18.110697797519112,
+   "yaw0.peak_rate_dps": 172.99106978836434,
+   "vel5.settle_s": 1.28,
+   "vel5.peak_tilt_deg": 33.24056849272673,
+   "vel0.settle_s": 1.35,
+   "vel0.peak_tilt_deg": 30.626637891116175,
+   "climb.climb_m": 39.02760009765625
+  }
+ },
+ "vs_ref": {
+  "gzs2": {
+   "roll10": {
+    "pos_rms_m": 0.04096944709722634,
+    "roll_pitch_rms_deg": 0.12403423198335706,
+    "yaw_rms_deg": 0.4726518043455641,
+    "rate_rms_dps": 1.0776977970312243
+   },
+   "roll30": {
+    "pos_rms_m": 0.0542706981102124,
+    "roll_pitch_rms_deg": 0.37484604813355493,
+    "yaw_rms_deg": 0.043417373114655794,
+    "rate_rms_dps": 2.5702903226496807
+   },
+   "pitch20": {
+    "pos_rms_m": 0.057885802583694836,
+    "roll_pitch_rms_deg": 0.34730352339914405,
+    "yaw_rms_deg": 0.02202261659198907,
+    "rate_rms_dps": 1.3974946242772328
+   },
+   "yaw30": {
+    "pos_rms_m": 0.01555743431732063,
+    "roll_pitch_rms_deg": 0.14070212380733307,
+    "yaw_rms_deg": 0.08176594297756429,
+    "rate_rms_dps": 0.30351137166843495
+   },
+   "yaw120": {
+    "pos_rms_m": 0.022631143602264578,
+    "roll_pitch_rms_deg": 0.16365311552732506,
+    "yaw_rms_deg": 0.17006729578504037,
+    "rate_rms_dps": 0.43552700318255816
+   },
+   "yaw0": {
+    "pos_rms_m": 0.03918914459922633,
+    "roll_pitch_rms_deg": 0.15531013770026403,
+    "yaw_rms_deg": 0.21467813574677672,
+    "rate_rms_dps": 0.4782149331293453
+   },
+   "vel5": {
+    "pos_rms_m": 0.02173524943902923,
+    "roll_pitch_rms_deg": 0.0896121735363646,
+    "yaw_rms_deg": 0.08088281227566059,
+    "rate_rms_dps": 0.5612313374268084
+   },
+   "vel0": {
+    "pos_rms_m": 0.016004439789450937,
+    "roll_pitch_rms_deg": 0.09954848495773004,
+    "yaw_rms_deg": 0.02352236113040034,
+    "rate_rms_dps": 0.6061610516641325
+   },
+   "climb": {
+    "pos_rms_m": 0.07333747546319863,
+    "roll_pitch_rms_deg": 0.018571067592733248,
+    "yaw_rms_deg": 0.00878053151516221,
+    "rate_rms_dps": 0.07789538728590653,
+    "z_rms_pct_of_excursion": 0.18105223671005635
+   }
+  },
+  "gzs3": {
+   "roll10": {
+    "pos_rms_m": 0.04007447852703965,
+    "roll_pitch_rms_deg": 0.09758140578378954,
+    "yaw_rms_deg": 0.42645580819440326,
+    "rate_rms_dps": 0.9710396412509176
+   },
+   "roll30": {
+    "pos_rms_m": 0.05128009823002065,
+    "roll_pitch_rms_deg": 0.5943232799621879,
+    "yaw_rms_deg": 0.030528005320922837,
+    "rate_rms_dps": 4.377921490745855
+   },
+   "pitch20": {
+    "pos_rms_m": 0.05491489593419015,
+    "roll_pitch_rms_deg": 0.2248773274251605,
+    "yaw_rms_deg": 0.019787539175018697,
+    "rate_rms_dps": 1.6037798671499746
+   },
+   "yaw30": {
+    "pos_rms_m": 0.020550979523520505,
+    "roll_pitch_rms_deg": 0.18205172885470192,
+    "yaw_rms_deg": 0.07751782386207702,
+    "rate_rms_dps": 0.3569450730064616
+   },
+   "yaw120": {
+    "pos_rms_m": 0.023960096633153113,
+    "roll_pitch_rms_deg": 0.21559835402121091,
+    "yaw_rms_deg": 0.16072815808098878,
+    "rate_rms_dps": 0.47806266775121053
+   },
+   "yaw0": {
+    "pos_rms_m": 0.045115159951557265,
+    "roll_pitch_rms_deg": 0.2324964379445717,
+    "yaw_rms_deg": 0.3970095143645267,
+    "rate_rms_dps": 0.5879036526277701
+   },
+   "vel5": {
+    "pos_rms_m": 0.03125961552421172,
+    "roll_pitch_rms_deg": 0.12660102150585492,
+    "yaw_rms_deg": 0.08786306540037196,
+    "rate_rms_dps": 0.38681829391354766
+   },
+   "vel0": {
+    "pos_rms_m": 0.010280115148219726,
+    "roll_pitch_rms_deg": 0.10709034489154662,
+    "yaw_rms_deg": 0.028746359026101904,
+    "rate_rms_dps": 0.36040270631012766
+   },
+   "climb": {
+    "pos_rms_m": 0.08805969308437213,
+    "roll_pitch_rms_deg": 0.045231451081546935,
+    "yaw_rms_deg": 0.006643908982019117,
+    "rate_rms_dps": 0.11704385914871032,
+    "z_rms_pct_of_excursion": 0.141917217846965
+   }
+  },
+  "gzs4": {
+   "roll10": {
+    "pos_rms_m": 0.03725319408280764,
+    "roll_pitch_rms_deg": 0.04711488968205064,
+    "yaw_rms_deg": 0.45749493983218403,
+    "rate_rms_dps": 0.7170351274351842
+   },
+   "roll30": {
+    "pos_rms_m": 0.021954024121075492,
+    "roll_pitch_rms_deg": 0.3811242567125257,
+    "yaw_rms_deg": 0.050155248642392236,
+    "rate_rms_dps": 2.5735459490507187
+   },
+   "pitch20": {
+    "pos_rms_m": 0.04642100966400607,
+    "roll_pitch_rms_deg": 0.04722951588948188,
+    "yaw_rms_deg": 0.02590884719043591,
+    "rate_rms_dps": 0.4425106516919268
+   },
+   "yaw30": {
+    "pos_rms_m": 0.020198066957301572,
+    "roll_pitch_rms_deg": 0.17678067805277656,
+    "yaw_rms_deg": 0.019259734308159644,
+    "rate_rms_dps": 0.340224472427155
+   },
+   "yaw120": {
+    "pos_rms_m": 0.022606813427031313,
+    "roll_pitch_rms_deg": 0.20818243430686,
+    "yaw_rms_deg": 0.07226140784160345,
+    "rate_rms_dps": 0.40807845154601674
+   },
+   "yaw0": {
+    "pos_rms_m": 0.04284101484015822,
+    "roll_pitch_rms_deg": 0.22407014735703656,
+    "yaw_rms_deg": 0.045922357500618585,
+    "rate_rms_dps": 0.36991708515764454
+   },
+   "vel5": {
+    "pos_rms_m": 0.0378640906873436,
+    "roll_pitch_rms_deg": 0.1115511936413702,
+    "yaw_rms_deg": 0.07232712035460079,
+    "rate_rms_dps": 0.23770036681796497
+   },
+   "vel0": {
+    "pos_rms_m": 0.01743813184648978,
+    "roll_pitch_rms_deg": 0.13391472592422288,
+    "yaw_rms_deg": 0.023924658225525013,
+    "rate_rms_dps": 0.7996169386136681
+   },
+   "climb": {
+    "pos_rms_m": 0.8097083317735686,
+    "roll_pitch_rms_deg": 0.040046500578876376,
+    "yaw_rms_deg": 0.012524071905100966,
+    "rate_rms_dps": 0.10934197203364494,
+    "z_rms_pct_of_excursion": 2.148307912086135
+   }
+  },
+  "gzs5": {
+   "roll10": {
+    "pos_rms_m": 0.014219434773398317,
+    "roll_pitch_rms_deg": 0.07763874661850612,
+    "yaw_rms_deg": 0.09861554866969019,
+    "rate_rms_dps": 0.5766491533595497
+   },
+   "roll30": {
+    "pos_rms_m": 0.03392076342572721,
+    "roll_pitch_rms_deg": 0.4600626968497309,
+    "yaw_rms_deg": 0.023615195557060226,
+    "rate_rms_dps": 3.4936132612282647
+   },
+   "pitch20": {
+    "pos_rms_m": 0.015096920685005278,
+    "roll_pitch_rms_deg": 0.1899032204728639,
+    "yaw_rms_deg": 0.009990715921072785,
+    "rate_rms_dps": 1.3676209165089577
+   },
+   "yaw30": {
+    "pos_rms_m": 0.007513718064748831,
+    "roll_pitch_rms_deg": 0.01768776422628382,
+    "yaw_rms_deg": 0.051968496745817154,
+    "rate_rms_dps": 0.22683488531461654
+   },
+   "yaw120": {
+    "pos_rms_m": 0.007203045748772593,
+    "roll_pitch_rms_deg": 0.018029502502784737,
+    "yaw_rms_deg": 0.19797226098209209,
+    "rate_rms_dps": 0.28846294628720637
+   },
+   "yaw0": {
+    "pos_rms_m": 0.005481205210778482,
+    "roll_pitch_rms_deg": 0.013352957267833513,
+    "yaw_rms_deg": 0.23044748835387413,
+    "rate_rms_dps": 0.33885971823274014
+   },
+   "vel5": {
+    "pos_rms_m": 0.021206609759201082,
+    "roll_pitch_rms_deg": 0.08339689664524327,
+    "yaw_rms_deg": 0.03639822989620045,
+    "rate_rms_dps": 0.5595417630486609
+   },
+   "vel0": {
+    "pos_rms_m": 0.024690424149338256,
+    "roll_pitch_rms_deg": 0.0855668361535129,
+    "yaw_rms_deg": 0.0286247429728844,
+    "rate_rms_dps": 0.5933196917694654
+   },
+   "climb": {
+    "pos_rms_m": 0.05302815263464701,
+    "roll_pitch_rms_deg": 0.009062461653599033,
+    "yaw_rms_deg": 0.00858962365270044,
+    "rate_rms_dps": 0.05106649402173229,
+    "z_rms_pct_of_excursion": 0.1368841235851835
+   }
+  },
+  "jzs1": {
+   "roll10": {
+    "pos_rms_m": 0.040330118073362536,
+    "roll_pitch_rms_deg": 0.134101282366893,
+    "yaw_rms_deg": 0.7831896980611375,
+    "rate_rms_dps": 1.2636388747701002
+   },
+   "roll30": {
+    "pos_rms_m": 0.06212542689150681,
+    "roll_pitch_rms_deg": 0.5025894310134391,
+    "yaw_rms_deg": 0.03266488856689849,
+    "rate_rms_dps": 3.805175678005503
+   },
+   "pitch20": {
+    "pos_rms_m": 0.0668383751184308,
+    "roll_pitch_rms_deg": 0.275932409296273,
+    "yaw_rms_deg": 0.0489437427390145,
+    "rate_rms_dps": 1.5376462952705157
+   },
+   "yaw30": {
+    "pos_rms_m": 0.02943106529675149,
+    "roll_pitch_rms_deg": 0.15478382999322976,
+    "yaw_rms_deg": 0.08713752709479558,
+    "rate_rms_dps": 0.36314189224618665
+   },
+   "yaw120": {
+    "pos_rms_m": 0.038533927305258175,
+    "roll_pitch_rms_deg": 0.2668106362696952,
+    "yaw_rms_deg": 0.20359187224889894,
+    "rate_rms_dps": 0.6013065140493478
+   },
+   "yaw0": {
+    "pos_rms_m": 0.06805607779640974,
+    "roll_pitch_rms_deg": 0.16982359770205058,
+    "yaw_rms_deg": 0.2860322260792506,
+    "rate_rms_dps": 0.5945862108297683
+   },
+   "vel5": {
+    "pos_rms_m": 0.02995660918984365,
+    "roll_pitch_rms_deg": 0.14765948865005107,
+    "yaw_rms_deg": 0.04593260116943259,
+    "rate_rms_dps": 0.638413918689487
+   },
+   "vel0": {
+    "pos_rms_m": 0.09893778216737038,
+    "roll_pitch_rms_deg": 0.18776639054941477,
+    "yaw_rms_deg": 0.07535965585727462,
+    "rate_rms_dps": 0.6964154590810793
+   },
+   "climb": {
+    "pos_rms_m": 0.1011795016660149,
+    "roll_pitch_rms_deg": 0.04145068164949262,
+    "yaw_rms_deg": 0.04991066024787917,
+    "rate_rms_dps": 0.1345520025416684,
+    "z_rms_pct_of_excursion": 0.11887931943266511
+   }
+  },
+  "jzs2": {
+   "roll10": {
+    "pos_rms_m": 0.07053262614863355,
+    "roll_pitch_rms_deg": 0.1560389736179386,
+    "yaw_rms_deg": 0.8907019587408733,
+    "rate_rms_dps": 1.169904503061387
+   },
+   "roll30": {
+    "pos_rms_m": 0.015477327306276772,
+    "roll_pitch_rms_deg": 0.3306720058001668,
+    "yaw_rms_deg": 0.08508322036905135,
+    "rate_rms_dps": 2.239691948489458
+   },
+   "pitch20": {
+    "pos_rms_m": 0.08379343960811782,
+    "roll_pitch_rms_deg": 0.4229061373440525,
+    "yaw_rms_deg": 0.032777965401118214,
+    "rate_rms_dps": 2.595014363661885
+   },
+   "yaw30": {
+    "pos_rms_m": 0.056295643254557895,
+    "roll_pitch_rms_deg": 0.19086562931940984,
+    "yaw_rms_deg": 0.045837244553687755,
+    "rate_rms_dps": 0.3742307256481724
+   },
+   "yaw120": {
+    "pos_rms_m": 0.08327999247175032,
+    "roll_pitch_rms_deg": 0.2607007845695309,
+    "yaw_rms_deg": 0.12839728425990468,
+    "rate_rms_dps": 0.47241403887430405
+   },
+   "yaw0": {
+    "pos_rms_m": 0.05920801735469271,
+    "roll_pitch_rms_deg": 0.22049568853578788,
+    "yaw_rms_deg": 0.13307334023054462,
+    "rate_rms_dps": 0.4999265146188829
+   },
+   "vel5": {
+    "pos_rms_m": 0.03785534956312939,
+    "roll_pitch_rms_deg": 0.17448879074790674,
+    "yaw_rms_deg": 0.08039895965273151,
+    "rate_rms_dps": 0.3916904748235199
+   },
+   "vel0": {
+    "pos_rms_m": 0.13164713007577772,
+    "roll_pitch_rms_deg": 0.21582015185464223,
+    "yaw_rms_deg": 0.06612341387927745,
+    "rate_rms_dps": 0.42129309208161
+   },
+   "climb": {
+    "pos_rms_m": 0.05919970047587343,
+    "roll_pitch_rms_deg": 0.05576875679533927,
+    "yaw_rms_deg": 0.02676999218172495,
+    "rate_rms_dps": 0.17049435820292233,
+    "z_rms_pct_of_excursion": 0.11814860226957767
+   }
+  },
+  "jzs3": {
+   "roll10": {
+    "pos_rms_m": 0.09092275062393446,
+    "roll_pitch_rms_deg": 0.0949293235078484,
+    "yaw_rms_deg": 0.815307118846817,
+    "rate_rms_dps": 0.8986781409997525
+   },
+   "roll30": {
+    "pos_rms_m": 0.008485060963517015,
+    "roll_pitch_rms_deg": 0.12387678480107932,
+    "yaw_rms_deg": 0.022214679771631083,
+    "rate_rms_dps": 1.1882149105802202
+   },
+   "pitch20": {
+    "pos_rms_m": 0.038680627454302764,
+    "roll_pitch_rms_deg": 0.08992442705667585,
+    "yaw_rms_deg": 0.02382813649597295,
+    "rate_rms_dps": 0.48841710549780293
+   },
+   "yaw30": {
+    "pos_rms_m": 0.04234620280580374,
+    "roll_pitch_rms_deg": 0.14372462235897188,
+    "yaw_rms_deg": 0.03931169235153246,
+    "rate_rms_dps": 0.34989629939550315
+   },
+   "yaw120": {
+    "pos_rms_m": 0.06597119276527413,
+    "roll_pitch_rms_deg": 0.20709873367254733,
+    "yaw_rms_deg": 0.12097748380614032,
+    "rate_rms_dps": 0.3221785599056615
+   },
+   "yaw0": {
+    "pos_rms_m": 0.06167640006017857,
+    "roll_pitch_rms_deg": 0.15895020809801605,
+    "yaw_rms_deg": 0.14218221300888673,
+    "rate_rms_dps": 0.3554201965394662
+   },
+   "vel5": {
+    "pos_rms_m": 0.06880301526136753,
+    "roll_pitch_rms_deg": 0.2072731910062217,
+    "yaw_rms_deg": 0.10836208224712755,
+    "rate_rms_dps": 0.41911413180606705
+   },
+   "vel0": {
+    "pos_rms_m": 0.11518966716489508,
+    "roll_pitch_rms_deg": 0.21978729012456413,
+    "yaw_rms_deg": 0.06561891711128677,
+    "rate_rms_dps": 0.4411576450978058
+   },
+   "climb": {
+    "pos_rms_m": 0.7377705618974836,
+    "roll_pitch_rms_deg": 0.03230480418470836,
+    "yaw_rms_deg": 0.01150649246369616,
+    "rate_rms_dps": 0.09098475447697414,
+    "z_rms_pct_of_excursion": 1.9544904606842457
+   }
+  }
+ },
+ "bands": {
+  "roll10.rise_s": {
+   "gz_min": 0.45999999999999996,
+   "gz_max": 0.47,
+   "gz_mean": 0.46399999999999997,
+   "lo": 0.41359999999999997,
+   "hi": 0.5164
+  },
+  "roll10.overshoot_deg": {
+   "gz_min": 0.0,
+   "gz_max": 0.0,
+   "gz_mean": 0.0,
+   "lo": -3.0,
+   "hi": 3.0
+  },
+  "roll10.peak_rate_dps": {
+   "gz_min": 31.944951842500547,
+   "gz_max": 32.70534997260889,
+   "gz_mean": 32.36513039533302,
+   "lo": 28.708438802967244,
+   "hi": 35.94186301214219
+  },
+  "roll30.rise_s": {
+   "gz_min": 0.41000000000000003,
+   "gz_max": 0.45999999999999996,
+   "gz_mean": 0.44399999999999995,
+   "lo": 0.36560000000000004,
+   "hi": 0.5044
+  },
+  "roll30.overshoot_deg": {
+   "gz_min": 0.0,
+   "gz_max": 0.0,
+   "gz_mean": 0.0,
+   "lo": -3.0,
+   "hi": 3.0
+  },
+  "roll30.peak_rate_dps": {
+   "gz_min": 96.11907335924421,
+   "gz_max": 102.30830391716462,
+   "gz_mean": 98.10196265266354,
+   "lo": 86.30887709397786,
+   "hi": 112.11850018243098
+  },
+  "pitch20.rise_s": {
+   "gz_min": 0.42000000000000004,
+   "gz_max": 0.47,
+   "gz_mean": 0.45199999999999996,
+   "lo": 0.3748,
+   "hi": 0.5152
+  },
+  "pitch20.overshoot_deg": {
+   "gz_min": 0.0,
+   "gz_max": 0.0,
+   "gz_mean": 0.0,
+   "lo": -3.0,
+   "hi": 3.0
+  },
+  "pitch20.peak_rate_dps": {
+   "gz_min": 63.94406025493012,
+   "gz_max": 67.40427506959361,
+   "gz_mean": 65.21349667444443,
+   "lo": 57.42271058748568,
+   "hi": 73.92562473703805
+  },
+  "yaw30.yaw_rise_s": {
+   "gz_min": 0.44999999999999996,
+   "gz_max": 0.45999999999999996,
+   "gz_mean": 0.458,
+   "lo": 0.35839999999999994,
+   "hi": 0.5516
+  },
+  "yaw30.yaw_overshoot_deg": {
+   "gz_min": 7.202455743880581,
+   "gz_max": 7.250589748816809,
+   "gz_mean": 7.224086466198767,
+   "lo": 4.202455743880581,
+   "hi": 10.25058974881681
+  },
+  "yaw30.peak_rate_dps": {
+   "gz_min": 59.202942499173716,
+   "gz_max": 59.67585455202165,
+   "gz_mean": 59.31445421662009,
+   "lo": 53.271497077511704,
+   "hi": 65.60729997368365
+  },
+  "yaw120.yaw_rise_s": {
+   "gz_min": 0.5700000000000001,
+   "gz_max": 0.5800000000000001,
+   "gz_mean": 0.5720000000000001,
+   "lo": 0.45560000000000006,
+   "hi": 0.6944000000000001
+  },
+  "yaw120.yaw_overshoot_deg": {
+   "gz_min": 13.977146002475259,
+   "gz_max": 14.131012004040539,
+   "gz_mean": 14.044832960364298,
+   "lo": 10.977146002475259,
+   "hi": 17.13101200404054
+  },
+  "yaw120.peak_rate_dps": {
+   "gz_min": 147.94271704517658,
+   "gz_max": 148.32895058236247,
+   "gz_mean": 148.15320298482885,
+   "lo": 133.1273967466937,
+   "hi": 163.14427088084534
+  },
+  "yaw0.yaw_rise_s": {
+   "gz_min": 0.6499999999999999,
+   "gz_max": 0.6599999999999999,
+   "gz_mean": 0.6519999999999999,
+   "lo": 0.5196,
+   "hi": 0.7903999999999999
+  },
+  "yaw0.yaw_overshoot_deg": {
+   "gz_min": 17.812148178920587,
+   "gz_max": 18.65083916876665,
+   "gz_mean": 18.018148049456137,
+   "lo": 14.812148178920587,
+   "hi": 21.65083916876665
+  },
+  "yaw0.peak_rate_dps": {
+   "gz_min": 172.67085685969582,
+   "gz_max": 173.54049020520017,
+   "gz_mean": 172.94337594342795,
+   "lo": 155.376519265353,
+   "hi": 190.83482779954298
+  },
+  "vel5.settle_s": {
+   "gz_min": 1.3,
+   "gz_max": 1.31,
+   "gz_mean": 1.3059999999999998,
+   "lo": 1.1694,
+   "hi": 1.4406
+  },
+  "vel5.peak_tilt_deg": {
+   "gz_min": 33.08949102500447,
+   "gz_max": 33.40101518428124,
+   "gz_mean": 33.172919104387105,
+   "lo": 32.08949102500447,
+   "hi": 34.40101518428124
+  },
+  "vel0.settle_s": {
+   "gz_min": 1.36,
+   "gz_max": 1.37,
+   "gz_mean": 1.364,
+   "lo": 1.2236,
+   "hi": 1.5064000000000002
+  },
+  "vel0.peak_tilt_deg": {
+   "gz_min": 30.4243912509485,
+   "gz_max": 30.75122473448975,
+   "gz_mean": 30.5542600737672,
+   "lo": 29.4243912509485,
+   "hi": 31.75122473448975
+  },
+  "climb.climb_m": {
+   "gz_min": 37.47133511236042,
+   "gz_max": 39.043853043105116,
+   "gz_mean": 37.877413534232446,
+   "lo": 33.68359375893718,
+   "hi": 42.83159439652836
+  }
+ },
+ "checks": {
+  "jzs1": {
+   "pass": 23,
+   "of": 23,
+   "outside": {}
+  },
+  "jzs2": {
+   "pass": 23,
+   "of": 23,
+   "outside": {}
+  },
+  "jzs3": {
+   "pass": 23,
+   "of": 23,
+   "outside": {}
+  }
+ }
+}
