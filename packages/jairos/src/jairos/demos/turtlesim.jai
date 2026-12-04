@@ -12,7 +12,9 @@ from jairos.launch.packages import package_index
 from std.gpu.launch import CPU, U32, array
 from std.render import encode_rgba, save_png
 from jairos import Node, QoS, Reliability, Parameter, ParameterDescriptor, ActionServer
-from jairos import GoalResponse, CancelResponse, ServerGoalHandle
+from jairos import GoalResponse, CancelResponse, ServerGoalHandle, ActionClient
+from std.tty import isatty, with_cbreak, read_key
+from std.io import stdout, stderr
 from jairos.component import register_component
 from jairos.msg.geometry_msgs import Twist
 from jairos.msg.std_srvs import Empty
@@ -687,6 +689,102 @@ pub class DrawSquare extends Node {
     }
 }
 
+let _GOALS: dict[str, float] = {
+    "g": 0.0,
+    "t": 0.7854,
+    "r": 1.5708,
+    "e": 2.3562,
+    "d": 3.1416,
+    "c": -2.3562,
+    "v": -1.5708,
+    "b": -0.7854,
+}
+
+#: turtlesim `turtle_teleop_key`: arrow keys drive turtle1, g|b|v|c|d|e|r|t rotate it to absolute
+#: headings through `rotate_absolute`, f cancels the rotation and q quits. Reads keys from a
+#: terminal on standard input.
+pub class TeleopTurtle extends Node {
+    pub var twist_pub: any
+    pub var rotate: ActionClient
+    pub var goal: any
+
+    pub fn init(self) {
+        super.init("teleop_turtle")
+        self.declare_parameter("scale_angular", 2.0)
+        self.declare_parameter("scale_linear", 2.0)
+        self.twist_pub = self.publisher(Twist, "turtle1/cmd_vel", qos: topic_qos())
+        self.rotate = ActionClient(self, RotateAbsolute, "turtle1/rotate_absolute")
+        self.goal = null
+    }
+
+    #: The key loop, with the node's callbacks served between keys.
+    pub fn spin_driver(self, executor: any) -> bool {
+        print("Reading from keyboard")
+        print("---------------------------")
+        print("Use arrow keys to move the turtle.")
+        print(
+            "Use g|b|v|c|d|e|r|t keys to rotate to absolute orientations. 'f' to cancel a rotation."
+        )
+        print("'q' to quit.")
+        stdout.flush()
+        if not isatty(0) {
+            stderr.write("read():: Inappropriate ioctl for device\n")
+            self.context.shutdown("no terminal")
+            return true
+        }
+        with_cbreak(fn() -> any {
+            loop {
+                if not self.context.ok() {
+                    break
+                }
+                executor.spin_once(0.0)
+                let key = read_key(timeout_ms: 100)
+                if key == null {
+                    continue
+                }
+                var linear = 0.0
+                var angular = 0.0
+                if key == "left" {
+                    angular = 1.0
+                } elif key == "right" {
+                    angular = -1.0
+                } elif key == "up" {
+                    linear = 1.0
+                } elif key == "down" {
+                    linear = -1.0
+                } elif _GOALS.has(key) {
+                    self.send_goal(_GOALS[key])
+                } elif key == "f" {
+                    self.cancel_goal()
+                } elif key == "q" {
+                    break
+                }
+                if linear != 0.0 or angular != 0.0 {
+                    let t = Twist()
+                    t.angular.z = self.get_parameter("scale_angular").value * angular
+                    t.linear.x = self.get_parameter("scale_linear").value * linear
+                    self.twist_pub.publish(t)
+                }
+            }
+            return null
+        })
+        self.context.shutdown("teleop quit")
+        return true
+    }
+
+    fn send_goal(self, theta: float) -> void {
+        self.rotate.send_goal_async(RotateAbsolute.Goal(theta: f32(theta)), goal_response_callback: fn(h: any) -> void {
+            self.goal = h
+        })
+    }
+
+    fn cancel_goal(self) -> void {
+        let g = self.goal
+        if g != null { g.cancel_goal_async() }
+    }
+}
+
 register_component("turtlesim::Turtlesim", Turtlesim)
+register_component("turtlesim::TeleopTurtle", TeleopTurtle)
 register_component("turtlesim::Mimic", Mimic)
 register_component("turtlesim::DrawSquare", DrawSquare)

@@ -1,0 +1,48 @@
+{
+ "scenario": "turtle_teleop_key",
+ "procs": {
+  "turtlesim": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [turtlesim]: Starting turtlesim with node name /turtlesim",
+    "[INFO] [T] [turtlesim]: Spawning turtle [turtle1] at x=[5.544445], y=[5.544445], theta=[0.000000]",
+    "[INFO] [T] [turtlesim]: Rotation goal completed successfully",
+    "[INFO] [T] [rclcpp]: signal_handler(SIGINT/SIGTERM)"
+   ],
+   "exit": null
+  },
+  "teleop": {
+   "stdout": [
+    "Reading from keyboard",
+    "---------------------------",
+    "Use arrow keys to move the turtle.",
+    "Use g|b|v|c|d|e|r|t keys to rotate to absolute orientations. 'f' to cancel a rotation.",
+    "'q' to quit."
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "rotate": {
+   "stdout": [],
+   "stderr": [],
+   "exit": 0
+  },
+  "pose": {
+   "stdout": [
+    "x: 5.544444561004639",
+    "y: 5.544444561004639",
+    "theta: 1.5520000457763672",
+    "linear_velocity: 0.0",
+    "angular_velocity: 0.0",
+    "---"
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "quit": {
+   "stdout": [],
+   "stderr": [],
+   "exit": 0
+  }
+ }
+}

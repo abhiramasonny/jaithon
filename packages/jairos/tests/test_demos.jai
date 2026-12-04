@@ -2,7 +2,8 @@
 #: is compared, process by process and stream by stream, with goldens recorded from ROS 2.
 import std.os as os
 from std.os import Process
-from std.io import Path
+from std.io import Path, write_file
+from std.tty import Pty
 from std.json import parse
 from std.time import monotonic_ns
 from std.re import Regex
@@ -106,6 +107,7 @@ pub class DemoProc {
     pub var proc: Process?
     pub var code: int?
     pub var stopped: bool
+    pub var pty: Pty?
 
     pub fn init(self, conf: any, dir: str) {
         self.id = conf["id"]
@@ -115,17 +117,35 @@ pub class DemoProc {
         self.proc = null
         self.code = null
         self.stopped = false
+        self.pty = null
     }
 
     #: Start `jros <args>` with `env`, with SIGINT back at its default even when the test runner was
     #: started with it ignored (a background job), since the demos are stopped with SIGINT.
-    pub fn start(self, env: dict[str, str]) -> void {
+    pub fn start(self, env: dict[str, str], procs: dict[str, DemoProc]) -> void {
+        if self.conf.has("keys") {
+            let keys = self.conf["keys"]
+            let target = procs[keys["proc"]].pty
+            if target != null { target.type_keys(keys["text"]) }
+            write_file(self.out, "")
+            write_file(self.err, "")
+            let k = os.spawn(["/usr/bin/true"])
+            k.wait()
+            self.proc = k
+            return
+        }
+        var input = ""
+        if self.conf.get("tty") ?? false {
+            let t = Pty()
+            self.pty = t
+            input = f" <&{t.slave}"
+        }
         let cmd = [os.exe_path(), "run", _main(), "--"] + _jros_args(self.conf)
         var e = env.copy()
         e["OUT"] = self.out
         e["ERR"] = self.err
         let p = os.spawn(
-            ["/bin/sh", "-c", "exec /usr/bin/perl -e '$SIG{INT} = \"DEFAULT\"; exec @ARGV or die' \"$@\" >\"$OUT\" 2>\"$ERR\"", "sh"] +
+            ["/bin/sh", "-c", "exec /usr/bin/perl -e '$SIG{INT} = \"DEFAULT\"; exec @ARGV or die' \"$@\" >\"$OUT\" 2>\"$ERR\"" + input, "sh"] +
                 cmd,
             cwd: Path(self.out).parent().text,
             environment: e
@@ -225,7 +245,7 @@ pub fn run_scenario(spec: any, s: any, domain: int) -> dict[str, any] {
                 if not ready { break }
                 let delay: float = float(p.conf.get("delay") ?? 0)
                 if monotonic_ns() - last_start < int(delay * 1e9) { break }
-                p.start(env)
+                p.start(env, procs)
                 last_start = monotonic_ns()
             }
             var done = true
@@ -253,6 +273,10 @@ pub fn run_scenario(spec: any, s: any, domain: int) -> dict[str, any] {
         }
         entry["exit"] = if p.stopped or p.conf.get("compare_exit") == false { null } else { p.code }
         result[p.id] = entry
+    }
+    for p in order {
+        let t = p.pty
+        if t != null { t.close() }
     }
     for f in Path(dir).list() { f.remove() }
     Path(dir).remove()
@@ -559,3 +583,7 @@ fn test_ex_py_executors_composed() -> void { _demo("ex_py_executors_composed") }
 fn test_ex_py_executors_custom_callback_group() -> void {
     _demo("ex_py_executors_custom_callback_group")
 }
+
+fn test_turtle_teleop_key() -> void { _demo("turtle_teleop_key") }
+
+fn test_qos_interactive() -> void { _demo("qos_interactive") }
