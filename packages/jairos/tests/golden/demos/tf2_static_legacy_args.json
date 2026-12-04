@@ -1,0 +1,33 @@
+{
+ "scenario": "tf2_static_legacy_args",
+ "procs": {
+  "static": {
+   "stdout": [],
+   "stderr": [
+    "[WARN] [T] []: Old-style arguments are deprecated; see --help for new-style arguments",
+    "[INFO] [T] [static_transform_publisher_<ID>]: Spinning until stopped - publishing transform",
+    "translation: ('0.500000', '0.000000', '0.000000')",
+    "rotation: ('0.707108', '0.000000', '0.000000', '0.707105')",
+    "from 'base_link' to 'laser'",
+    "[INFO] [T] [rclcpp]: signal_handler(SIGINT/SIGTERM)"
+   ],
+   "exit": null
+  },
+  "echo": {
+   "stdout": [
+    "At time <T>",
+    "- Translation: [0.500, 0.000, 0.000]",
+    "- Rotation: in Quaternion (xyzw) [0.707, 0.000, 0.000, 0.707]",
+    "- Rotation: in RPY (radian) [1.571, -0.000, 0.000]",
+    "- Rotation: in RPY (degree) [90.000, -0.000, 0.000]",
+    "- Matrix:",
+    "  1.000  0.000  0.000  0.500",
+    "  0.000 -0.000 -1.000  0.000",
+    "  0.000  1.000 -0.000  0.000",
+    "  0.000  0.000  0.000  1.000"
+   ],
+   "stderr": [],
+   "exit": null
+  }
+ }
+}

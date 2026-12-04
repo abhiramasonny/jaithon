@@ -7,7 +7,12 @@
   ["pid \\[[0-9]+\\]", "pid [PID]"],
   ["\\[pid [0-9]+\\]", "[pid PID]"],
   ["Load Library: .*", "Load Library: <LIB>"],
-  ["All log files can be found below .*", "All log files can be found below <LOGDIR>"]
+  ["All log files can be found below .*", "All log files can be found below <LOGDIR>"],
+  ["At time [0-9]+\\.[0-9]+", "At time <T>"],
+  ["Failure at [0-9.e+]+", "Failure at <T>"],
+  ["frames_[0-9-_.]+\\.pdf", "frames_<T>.pdf"],
+  ["frames_[0-9-_.]+\\.gv", "frames_<T>.gv"],
+  ["static_transform_publisher_[A-Za-z0-9]{16}", "static_transform_publisher_<ID>"]
  ],
  "scenarios": [
   {
@@ -298,6 +303,42 @@
    "procs": [{"id": "launch", "launch": ["composition", "composition_demo_launch.py"], "take": {"stdout": 15}}],
    "until": [{"proc": "launch", "stream": "stdout", "pattern": "I heard", "count": 2}],
    "settle": 0.3
+  },
+  {
+   "name": "tf2_static_echo",
+   "procs": [
+    {"id": "static", "run": ["tf2_ros", "static_transform_publisher", "--x", "1", "--y", "2", "--z", "3", "--yaw", "0.5", "--roll", "0.1", "--frame-id", "world", "--child-frame-id", "robot"]},
+    {"id": "echo", "run": ["tf2_ros", "tf2_echo", "world", "robot"], "delay": 1.0, "take": {"stdout": 10, "stderr": 0}},
+    {"id": "echo_inverse", "run": ["tf2_ros", "tf2_echo", "robot", "world", "-p", "5"], "take": {"stdout": 10, "stderr": 0}},
+    {"id": "missing", "run": ["tf2_ros", "tf2_echo", "world", "nowhere"], "delay": 2.0, "take": {"stderr": 1}}
+   ],
+   "until": [{"elapsed": 4.5}]
+  },
+  {
+   "name": "tf2_static_legacy_args",
+   "procs": [
+    {"id": "static", "run": ["tf2_ros", "static_transform_publisher", "0.5", "0", "0", "0", "0", "1.5708", "base_link", "laser"]},
+    {"id": "echo", "run": ["tf2_ros", "tf2_echo", "base_link", "laser"], "delay": 1.0, "take": {"stdout": 10, "stderr": 0}}
+   ],
+   "until": [{"elapsed": 4.5}]
+  },
+  {
+   "name": "tf2_learning_broadcasters",
+   "procs": [
+    {"id": "turtle", "ros": ["learning_tf2.py", "static_turtle_tf2_broadcaster", "turtle1", "1", "1", "0", "0", "0", "0.785398"], "jros": ["run", "learning_tf2_cpp", "static_turtle_tf2_broadcaster", "turtle1", "1", "1", "0", "0", "0", "0.785398"], "take": {"stderr": 0}},
+    {"id": "carrot", "ros": ["learning_tf2.py", "fixed_frame_tf2_broadcaster"], "jros": ["run", "learning_tf2_cpp", "fixed_frame_tf2_broadcaster"], "take": {"stderr": 0}},
+    {"id": "echo", "run": ["tf2_ros", "tf2_echo", "world", "carrot1"], "delay": 1.5, "take": {"stdout": 10, "stderr": 0}}
+   ],
+   "until": [{"elapsed": 4.5}]
+  },
+  {
+   "name": "tf2_view_frames",
+   "procs": [
+    {"id": "static", "run": ["tf2_ros", "static_transform_publisher", "--x", "1", "--frame-id", "world", "--child-frame-id", "robot"]},
+    {"id": "view", "run": ["tf2_tools", "view_frames"], "delay": 1.0},
+    {"id": "static2", "run": ["tf2_ros", "static_transform_publisher", "--z", "0.3", "--frame-id", "robot", "--child-frame-id", "camera"], "delay": 1.0}
+   ],
+   "until": [{"proc": "view", "exit": true}]
   },
   {
    "name": "use_logger_service",

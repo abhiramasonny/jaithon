@@ -103,6 +103,7 @@ pub class DemoProc {
         e["ERR"] = self.err
         let p = os.spawn(
             ["/bin/sh", "-c", "exec \"$@\" >\"$OUT\" 2>\"$ERR\"", "sh"] + cmd,
+            cwd: Path(self.out).parent().text,
             environment: e
         )
         p.close_stdin()
@@ -135,7 +136,11 @@ pub class DemoProc {
     }
 }
 
-fn _met(cond: any, procs: dict[str, DemoProc], norm: Normalizer) -> bool {
+fn _met(cond: any, procs: dict[str, DemoProc], norm: Normalizer, start: int) -> bool {
+    if cond.has("elapsed") {
+        let secs: float = float(cond["elapsed"])
+        return monotonic_ns() - start >= int(secs * 1e9)
+    }
     let p = procs[cond["proc"]]
     if cond.get("exit") ?? false { return p.proc != null and not p.running() }
     if p.proc == null { return false }
@@ -174,7 +179,8 @@ pub fn run_scenario(spec: any, s: any, domain: int) -> dict[str, any] {
         procs[p.id] = p
     }
     let timeout_s: float = float(s.get("timeout") ?? 60)
-    let deadline = monotonic_ns() + int(timeout_s * 1e9)
+    let started = monotonic_ns()
+    let deadline = started + int(timeout_s * 1e9)
     var last_start = 0
     try {
         loop {
@@ -189,7 +195,7 @@ pub fn run_scenario(spec: any, s: any, domain: int) -> dict[str, any] {
                 if p.proc != null { continue }
                 var ready = true
                 for c in p.conf.get("after") ?? [] {
-                    if not _met(c, procs, norm) { ready = false }
+                    if not _met(c, procs, norm, started) { ready = false }
                 }
                 if not ready { break }
                 let delay: float = float(p.conf.get("delay") ?? 0)
@@ -199,7 +205,7 @@ pub fn run_scenario(spec: any, s: any, domain: int) -> dict[str, any] {
             }
             var done = true
             for c in s["until"] {
-                if not _met(c, procs, norm) { done = false }
+                if not _met(c, procs, norm, started) { done = false }
             }
             if done { break }
             __prim__.sleep(0.05)
@@ -223,11 +229,7 @@ pub fn run_scenario(spec: any, s: any, domain: int) -> dict[str, any] {
         entry["exit"] = if p.stopped { null } else { p.code }
         result[p.id] = entry
     }
-    for p in order {
-        for f in [p.out, p.err] {
-            if Path(f).exists() { Path(f).remove() }
-        }
-    }
+    for f in Path(dir).list() { f.remove() }
     Path(dir).remove()
     return result
 }
@@ -354,3 +356,11 @@ fn test_composition_manual() -> void { _demo("composition_manual") }
 fn test_composition_container() -> void { _demo("composition_container") }
 
 fn test_composition_launch() -> void { _demo("composition_launch") }
+
+fn test_tf2_static_echo() -> void { _demo("tf2_static_echo") }
+
+fn test_tf2_static_legacy_args() -> void { _demo("tf2_static_legacy_args") }
+
+fn test_tf2_learning_broadcasters() -> void { _demo("tf2_learning_broadcasters") }
+
+fn test_tf2_view_frames() -> void { _demo("tf2_view_frames") }

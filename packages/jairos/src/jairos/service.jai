@@ -162,7 +162,7 @@ pub class Service {
         self.introspection = null
         self.handled = 0
         self.closed = false
-        if endpoints_on(node.rt.domain.snapshot(), request_topic(name), "sub").len() > 0 {
+        if endpoints_on(node.rt.domain.snapshot(), request_topic(name), "sub").filter(|e| e.get("remote") != true).len() > 0 {
             node.get_logger().warn(f"service {name} already has a server; as in ROS every server answers each request and the client keeps the first reply")
         }
         self.reply_pub = Publisher[any](node, srv_type.Event, reply_topic(name), qos, PublisherEventCallbacks())

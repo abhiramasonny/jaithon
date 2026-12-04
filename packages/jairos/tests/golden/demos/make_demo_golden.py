@@ -20,6 +20,7 @@ spec = json.loads((here / "scenarios.json").read_text())
 prefix = pathlib.Path(sys.prefix)
 ros2 = shutil.which("ros2")
 POLL = 0.05
+START = [0.0]
 
 
 def environment(domain, extra):
@@ -41,7 +42,10 @@ def environment(domain, extra):
 
 def command(proc):
     if "ros" in proc:
-        return [str(here / w) if w.endswith(".py") else w for w in proc["ros"]]
+        words = proc["ros"]
+        if words[0].endswith(".py"):
+            return [sys.executable, str(here / words[0])] + words[1:]
+        return words
     if "run" in proc:
         pkg, exe = proc["run"][:2]
         return [str(prefix / "lib" / pkg / exe)] + proc["run"][2:]
@@ -79,6 +83,7 @@ class Proc:
                 command(self.conf),
                 env=self.env,
                 stdin=subprocess.DEVNULL,
+                cwd=self.out.parent,
                 stdout=o,
                 stderr=e,
                 start_new_session=True,
@@ -113,6 +118,8 @@ class Proc:
 
 
 def met(cond, procs):
+    if "elapsed" in cond:
+        return time.time() - START[0] >= cond["elapsed"]
     p = procs[cond["proc"]]
     if cond.get("exit"):
         return p.popen is not None and not p.running()
@@ -131,6 +138,7 @@ def run(scenario, domain):
     env = environment(domain, scenario.get("env", {}))
     procs = {c["id"]: Proc(c, workdir, env) for c in scenario["procs"]}
     order = list(procs.values())
+    START[0] = time.time()
     deadline = time.time() + scenario.get("timeout", 60)
     started_at = {}
     try:

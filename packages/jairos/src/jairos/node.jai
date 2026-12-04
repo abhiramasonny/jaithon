@@ -226,7 +226,7 @@ pub class Node {
         self.parameters = ParameterStore(fqn, overrides, allow_undeclared_parameters)
         let g = ctx.domain.snapshot()
         for n in g["nodes"].values() {
-            if n["name"] == new_name and n["ns"] == new_ns {
+            if n["name"] == new_name and n["ns"] == new_ns and not (n.get("remote") ?? false) {
                 self.logger.warn(f"a node named {fqn} already exists in this process; names should be unique")
             }
         }
