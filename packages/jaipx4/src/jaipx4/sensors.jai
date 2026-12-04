@@ -789,7 +789,6 @@ class VehicleImu extends Work {
     var temp_sum: list[f32]
     var temp_count: list[int]
     var tmp: list[f32]
-    var deltas: list[f32]
     var dts: list[int]
 
     pub fn init(self, bus: Bus, p: Params, instance: int) {
@@ -797,6 +796,7 @@ class VehicleImu extends Work {
         self.prio = WQ_INS0
         self.queued = false
         self.deadline = 0
+        self.timed = false
         self.accel_sub = Sub(bus, "sensor_accel", instance)
         self.gyro_sub = CallbackSub(bus, self, "sensor_gyro", instance)
         self.control_sub = Sub(bus, "vehicle_control_mode", 0)
@@ -843,7 +843,6 @@ class VehicleImu extends Work {
         self.temp_sum[1] = NAN
         self.temp_count = [0, 0]
         self.tmp = zeros32(12)
-        self.deltas = zeros32(6)
         self.dts = [0, 0]
     }
 
@@ -1028,8 +1027,8 @@ class VehicleImu extends Work {
 
     fn _publish(self) -> bool {
         let enabled = self.accel_cal.enabled() and self.gyro_cal.enabled()
-        let d = self.deltas
-        if not fk.imu_publish(self.af, self.an, self.gf, self.gn, self.accel_cal.cal, self.gyro_cal.cal, self.accel_vib, self.gyro_vib, self.coning, enabled, self.tmp, d, self.dts) {
+        let m = VehicleImuMsg()
+        if not fk.imu_publish(self.af, self.an, self.gf, self.gn, self.accel_cal.cal, self.gyro_cal.cal, self.accel_vib, self.gyro_vib, self.coning, enabled, self.tmp, m.delta_angle, m.delta_velocity, self.dts) {
             return false
         }
         let now = self.bus.now
@@ -1065,12 +1064,9 @@ class VehicleImu extends Work {
                 self.temp_count[1] = 0
             }
         }
-        let m = VehicleImuMsg()
         m.timestamp_sample = self.gyro_ts_last
         m.accel_device_id = self.accel_cal.device_id
         m.gyro_device_id = self.gyro_cal.device_id
-        m.delta_angle = [d[0], d[1], d[2]]
-        m.delta_velocity = [d[3], d[4], d[5]]
         m.delta_angle_dt = self.dts[0]
         m.delta_velocity_dt = self.dts[1]
         m.delta_angle_clipping = self.da_clip
@@ -1158,6 +1154,7 @@ class AngularVelocity extends Work {
         self.prio = WQ_RATE_CTRL
         self.queued = false
         self.deadline = 0
+        self.timed = false
         self.p = p
         self.out = AngularVelocityMsg()
         self.cal = Calibration(p, "GYRO")
@@ -1370,13 +1367,9 @@ class AngularVelocity extends Work {
 
     fn _publish(self, ts: int) -> bool {
         if ts < self.last_publish + self.interval_min { return false }
-        let av = self.av
-        let aa = self.aa
-        fk.av_publish(self.cal.cal, self.filt, self.bias, av, aa)
         let m = AngularVelocityMsg()
+        fk.av_publish(self.cal.cal, self.filt, self.bias, self.av, self.aa, m.xyz, m.xyz_derivative)
         m.timestamp_sample = ts
-        m.xyz = [av[0], av[1], av[2]]
-        m.xyz_derivative = [aa[0], aa[1], aa[2]]
         m.timestamp = self.bus.now
         self.out = m
         self.bus.publish(self.topic, m)
@@ -1409,6 +1402,7 @@ class Acceleration extends Work {
         self.prio = WQ_NAV
         self.queued = false
         self.deadline = 0
+        self.timed = false
         self.p = p
         self.filtered = zeros32(3)
         self.out = AccelerationMsg()
@@ -1550,7 +1544,10 @@ class Acceleration extends Work {
                 if not self.sensor_sub.updated() {
                     let msg = AccelerationMsg()
                     msg.timestamp_sample = a.timestamp_sample
-                    msg.xyz = [o[0], o[1], o[2]]
+                    let x = msg.xyz
+                    x[0] = o[0]
+                    x[1] = o[1]
+                    x[2] = o[2]
                     msg.timestamp = self.bus.now
                     self.out = msg
                     self.bus.publish(self.topic, msg)
@@ -1605,6 +1602,7 @@ class AirData extends Work {
         self.prio = WQ_NAV
         self.queued = false
         self.deadline = 0
+        self.timed = false
         self.p = p
         self.out = AirDataMsg()
         self.topic = bus.advertise("vehicle_air_data", 0, 1)
@@ -1983,6 +1981,7 @@ class Magnetometer extends Work {
         self.prio = WQ_NAV
         self.queued = false
         self.deadline = 0
+        self.timed = false
         self.p = p
         self.out = MagnetometerMsg()
         self.preflight = 0.0
@@ -2197,6 +2196,7 @@ class GpsPosition extends Work {
         self.prio = WQ_NAV
         self.queued = false
         self.deadline = 0
+        self.timed = false
         self.p = p
         self.out = null
         self.subs = [
@@ -2360,7 +2360,6 @@ class SensorsModule extends Work {
     var air_started: bool
     var gps_started: bool
     var mag_started: bool
-    var poll_out: list[f32]
     var imu_mode: int
     var param_version: int
 
@@ -2368,13 +2367,13 @@ class SensorsModule extends Work {
         self.air_started = false
         self.gps_started = false
         self.mag_started = false
-        self.poll_out = zeros32(6)
         self.imu_mode = 1
         self.param_version = -1
         self.bus = bus
         self.prio = WQ_NAV
         self.queued = false
         self.deadline = 0
+        self.timed = false
         self.p = p
         self.combined = SensorCombined()
         self.combined.accelerometer_timestamp_relative = 2147483647
@@ -2642,7 +2641,7 @@ class SensorsModule extends Work {
             }
             self.acc_ids[i] = imu.accel_device_id
             self.gyr_ids[i] = imu.gyro_device_id
-            let o = self.poll_out
+            let l = self.last[i]
             let av = self.acc_voter
             let gv = self.gyr_voter
             fk.imu_vote(
@@ -2650,7 +2649,8 @@ class SensorsModule extends Work {
                 imu.delta_velocity_dt,
                 imu.delta_angle,
                 imu.delta_angle_dt,
-                o,
+                l.accelerometer_m_s2,
+                l.gyro_rad,
                 av.vi,
                 av.vf,
                 gv.vi,
@@ -2662,12 +2662,9 @@ class SensorsModule extends Work {
                 self.acc_prio[i],
                 self.gyr_prio[i]
             )
-            let l = self.last[i]
             l.timestamp = imu.timestamp_sample
-            l.accelerometer_m_s2 = [o[0], o[1], o[2]]
             l.accelerometer_integral_dt = imu.delta_velocity_dt
             l.accelerometer_clipping = imu.delta_velocity_clipping
-            l.gyro_rad = [o[3], o[4], o[5]]
             l.gyro_integral_dt = imu.delta_angle_dt
             l.gyro_clipping = imu.delta_angle_clipping
             l.accel_calibration_count = imu.accel_calibration_count
@@ -3210,18 +3207,18 @@ pub class SensorFrontEnd {
         temperature: float,
         fields: int
     ) -> void {
-        let a = [_r(acc[0]), _r(acc[1]), _r(acc[2])]
-        let g = [_r(gyr[0]), _r(gyr[1]), _r(gyr[2])]
-        let m = [_r(mag[0]), _r(mag[1]), _r(mag[2])]
         let p = _r(abs_pressure)
         let tc = _r(temperature)
         if self.tape is not null {
+            let a = [_r(acc[0]), _r(acc[1]), _r(acc[2])]
+            let g = [_r(gyr[0]), _r(gyr[1]), _r(gyr[2])]
+            let m = [_r(mag[0]), _r(mag[1]), _r(mag[2])]
             self.record(
                 f"S {t} {fields} {_fmt(a[0])} {_fmt(a[1])} {_fmt(a[2])} {_fmt(g[0])} {_fmt(g[1])} {_fmt(g[2])} {_fmt(m[0])} {_fmt(m[1])} {_fmt(m[2])} {_fmt(p)} {_fmt(tc)}"
             )
         }
         self.bus.set_clock(t)
-        self.sim.update_sensors(self.bus.now, fields, a, g, m, p, tc)
+        self.sim.update_sensors(self.bus.now, fields, acc, gyr, mag, p, tc)
         self._drain()
     }
 

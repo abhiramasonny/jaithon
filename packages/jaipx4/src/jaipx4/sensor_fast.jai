@@ -224,8 +224,8 @@ pub fn imu_accumulate(
 }
 
 #: VehicleIMU::Publish's integration: reset both integrators (accel first), then with both calibrations enabled
-#: correct the deltas (`out[0..3]` delta angle, `out[3..6]` delta velocity, vibration metrics, coning metric).
-#: `dts` gets the gyro and accel integration times (us). Returns false when not published.
+#: correct the deltas (`da` delta angle, `dv` delta velocity, vibration metrics, coning metric). `dts` gets the
+#: gyro and accel integration times (us). Returns false when not published.
 @compile
 @ieee
 pub fn imu_publish(
@@ -240,7 +240,8 @@ pub fn imu_publish(
     coning: list[f32],
     enabled: bool,
     tmp: list[f32],
-    out: list[f32],
+    da: list[float],
+    dv: list[float],
     dts: list[int]
 ) -> bool {
     for i in 0..3 { tmp[6 + i] = gf[IF_BETA + i] }
@@ -251,12 +252,12 @@ pub fn imu_publish(
     if da_dt < 0 { return false }
     if not enabled { return false }
     for i in 0..3 { tmp[9 + i] = tmp[i] }
-    let gyro_dt_s: f32 = _correct(gcal, tmp, 9, da_dt, gvib, out, 0)
+    let gyro_dt_s: f32 = _correct(gcal, tmp, 9, da_dt, gvib, da)
     let a: f32 = coning[0]
     let t: f32 = coning[1]
     coning[0] = a + k.norm3(tmp, 6) * gyro_dt_s
     coning[1] = t + gyro_dt_s
-    let _adt: f32 = _correct(acal, tmp, 3, dv_dt, avib, out, 3)
+    let _adt: f32 = _correct(acal, tmp, 3, dv_dt, avib, dv)
     dts[0] = da_dt
     dts[1] = dv_dt
     return true
@@ -268,8 +269,7 @@ fn _correct(
     o: int,
     dt_us: int,
     st: list[f32],
-    out: list[f32],
-    oo: int
+    out: list[float]
 ) -> f32 {
     let us: f32 = dt_us
     let e6: f32 = 0.000001
@@ -295,9 +295,12 @@ fn _correct(
     st[1] = r0
     st[2] = r1
     st[3] = r2
-    out[oo] = r0 * dt_s
-    out[oo + 1] = r1 * dt_s
-    out[oo + 2] = r2 * dt_s
+    let o0: f32 = r0 * dt_s
+    let o1: f32 = r1 * dt_s
+    let o2: f32 = r2 * dt_s
+    out[0] = o0
+    out[1] = o1
+    out[2] = o2
     return dt_s
 }
 
@@ -559,7 +562,8 @@ pub fn imu_vote(
     dv_dt: int,
     da: list[float],
     da_dt: int,
-    out: list[f32],
+    acc: list[float],
+    gyr: list[float],
     avi: list[int],
     avf: list[f32],
     gvi: list[int],
@@ -576,14 +580,26 @@ pub fn imu_vote(
     let dad: f32 = da_dt
     let inv_v: f32 = e6 / dvd
     let inv_a: f32 = e6 / dad
-    for j in 0..3 {
-        let v: f32 = dv[j]
-        let a: f32 = da[j]
-        out[j] = v * inv_v
-        out[3 + j] = a * inv_a
-    }
-    voter_put(avi, avf, i, ts, out[0], out[1], out[2], acc_err, acc_prio)
-    voter_put(gvi, gvf, i, ts, out[3], out[4], out[5], gyr_err, gyr_prio)
+    let v0: f32 = dv[0]
+    let v1: f32 = dv[1]
+    let v2: f32 = dv[2]
+    let a0: f32 = da[0]
+    let a1: f32 = da[1]
+    let a2: f32 = da[2]
+    let x0: f32 = v0 * inv_v
+    let x1: f32 = v1 * inv_v
+    let x2: f32 = v2 * inv_v
+    let g0: f32 = a0 * inv_a
+    let g1: f32 = a1 * inv_a
+    let g2: f32 = a2 * inv_a
+    acc[0] = x0
+    acc[1] = x1
+    acc[2] = x2
+    gyr[0] = g0
+    gyr[1] = g1
+    gyr[2] = g2
+    voter_put(avi, avf, i, ts, x0, x1, x2, acc_err, acc_prio)
+    voter_put(gvi, gvf, i, ts, g0, g1, g2, gyr_err, gyr_prio)
 }
 
 fn _incons1(diff: list[f32], o: int, x: f32) -> void {
@@ -645,7 +661,9 @@ pub fn av_publish(
     filt: list[f32],
     bias: list[f32],
     av: list[f32],
-    aa: list[f32]
+    aa: list[f32],
+    xyz: list[float],
+    dxyz: list[float]
 ) -> void {
     let x: f32 = filt[0]
     let y: f32 = filt[1]
@@ -654,14 +672,22 @@ pub fn av_publish(
     for i in 0..3 {
         let c: f32 = av[i]
         let b: f32 = bias[i]
-        av[i] = c - b
+        let r: f32 = c - b
+        av[i] = r
+        xyz[i] = r
     }
     let dx: f32 = filt[3]
     let dy: f32 = filt[4]
     let dz: f32 = filt[5]
-    aa[0] = _row(cal, 0, dx, dy, dz)
-    aa[1] = _row(cal, 1, dx, dy, dz)
-    aa[2] = _row(cal, 2, dx, dy, dz)
+    let a0: f32 = _row(cal, 0, dx, dy, dz)
+    let a1: f32 = _row(cal, 1, dx, dy, dz)
+    let a2: f32 = _row(cal, 2, dx, dy, dz)
+    aa[0] = a0
+    aa[1] = a1
+    aa[2] = a2
+    dxyz[0] = a0
+    dxyz[1] = a1
+    dxyz[2] = a2
 }
 
 #: VehicleAcceleration for one finite sample: calibrated, bias removed (kept in `prev`), low-passed into `out`.
