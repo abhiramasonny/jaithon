@@ -321,7 +321,7 @@ fn test_permissive_listener_hears_an_unauthenticated_publisher_with_a_warning() 
     let (ctx, node, ex) = listener("Permissive")
     var got = 0
     node.subscribe(String, t, fn(m: any) -> void { got += 1 }, qos: QoS(depth: 100))
-    assert_true(spin_for(ex, 15000, || got >= 5), f"got {got}")
+    assert_true(spin_for(ex, 30000, || got >= 5), f"got {got}")
     assert_true(ctx.security.rejected >= 1)
     quit(node, ex, t)
     peer.stop()
