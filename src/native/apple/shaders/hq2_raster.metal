@@ -162,7 +162,7 @@ static bool rtOccluded(instance_acceleration_structure as, float3 o, float3 d, f
     intersector<triangle_data, instancing> isx;
     isx.assume_geometry_type(geometry_type::triangle);
     isx.accept_any_intersection(true);
-    auto h = isx.intersect(r, as, 0xFF);
+    auto h = isx.intersect(r, as, 0x02);
     return h.type != intersection_type::none;
 }
 
@@ -186,7 +186,7 @@ static HitS hitSurface(instance_acceleration_structure as, device const RtInst *
     ray r(o, d, 0.0, tmax);
     intersector<triangle_data, instancing> isx;
     isx.assume_geometry_type(geometry_type::triangle);
-    auto x = isx.intersect(r, as, 0xFF);
+    auto x = isx.intersect(r, as, 0x02);
     if (x.type != intersection_type::triangle) return h;
     RtInst ri = insts[x.instance_id];
     RtMat m = mats[ri.mat];
@@ -421,7 +421,7 @@ kernel void aoTrace(texture2d<float> depth [[texture(0)]], texture2d<float> nr [
         ray r(o, d, 0.0, radius);
         intersector<triangle_data, instancing> isx;
         isx.assume_geometry_type(geometry_type::triangle);
-        auto x = isx.intersect(r, as, 0xFF);
+        auto x = isx.intersect(r, as, 0x02);
         float occ = x.type != intersection_type::none ? 1.0 - smoothstep(0.0, radius, x.distance) : 0.0;
         vis += 1.0 - occ;
     }

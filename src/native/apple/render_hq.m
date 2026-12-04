@@ -41,7 +41,7 @@ typedef struct {
   @public
     uint64_t envVersion, rtVersion;
     id<MTLTexture> srcCube, specCube, irrCube, latlong;
-    id<MTLBuffer> sh, weight, marg;
+    id<MTLBuffer> weight, marg;
     EnvP envp;
     id<MTLAccelerationStructure> tlas;
     id<MTLBuffer> scratch, instBuf, matBuf, texBuf;
@@ -184,10 +184,10 @@ static bool bakeEnv(JaiRFrame *f, JaiRScene *s) {
     JaiRHqScene *h = hqScene(s);
     if (h->envVersion == s->envVersion && h->srcCube != nil) return true;
     if (!ensureLut(f->cmd)) return false;
-    id<MTLComputePipelineState> kb = hqKernel(@"envBake"), kp = hqKernel(@"envPrefilter"), ks = hqKernel(@"envSH"),
+    id<MTLComputePipelineState> kb = hqKernel(@"envBake"), kp = hqKernel(@"envPrefilter"),
                                 kl = hqKernel(@"envLatLong"), kr = hqKernel(@"envCdfRows"),
                                 km = hqKernel(@"envCdfMarginal"), ki = hqKernel(@"envIrradiance");
-    if (kb == nil || kp == nil || ks == nil || kl == nil || kr == nil || km == nil || ki == nil) return false;
+    if (kb == nil || kp == nil || kl == nil || kr == nil || km == nil || ki == nil) return false;
     if (h->srcCube == nil) {
         MTLTextureDescriptor *d = [MTLTextureDescriptor textureCubeDescriptorWithPixelFormat:MTLPixelFormatRGBA16Float
                                                                                          size:ENV_SIZE
@@ -204,7 +204,6 @@ static bool bakeEnv(JaiRFrame *f, JaiRScene *s) {
         h->specCube = [gDevice newTextureWithDescriptor:d];
         h->latlong = jrMakeTexture(MTLPixelFormatRGBA32Float, LL_W, LL_H, 1, MTLStorageModePrivate,
                                    MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite);
-        h->sh = [gDevice newBufferWithLength:16 * 9 options:MTLResourceStorageModePrivate];
         d = [MTLTextureDescriptor textureCubeDescriptorWithPixelFormat:MTLPixelFormatRGBA16Float size:32 mipmapped:NO];
         d.storageMode = MTLStorageModePrivate;
         d.usage = MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite;
@@ -239,12 +238,6 @@ static bool bakeEnv(JaiRFrame *f, JaiRScene *s) {
         [c setBytes:&q length:sizeof q atIndex:0];
         dispatch2(c, (NSUInteger)size, (NSUInteger)size, 6);
     }
-    [c setComputePipelineState:ks];
-    [c setTexture:h->srcCube atIndex:0];
-    [c setBuffer:h->sh offset:0 atIndex:0];
-    simd_uint4 su = simd_make_uint4(32, 4, 0, 0);
-    [c setBytes:&su length:sizeof su atIndex:1];
-    [c dispatchThreadgroups:MTLSizeMake(1, 1, 1) threadsPerThreadgroup:MTLSizeMake(128, 1, 1)];
     [c setComputePipelineState:ki];
     [c setTexture:h->srcCube atIndex:0];
     [c setTexture:h->irrCube atIndex:1];
@@ -275,7 +268,7 @@ static bool bakeEnv(JaiRFrame *f, JaiRScene *s) {
 }
 
 static bool rtUsable(JaiRNode *n) {
-    return n->alive && n->visible && jrDrawsTriangles(n) && n->mesh->icount >= 3 && n->mat.castShadows &&
+    return n->alive && n->visible && jrDrawsTriangles(n) && n->mesh->icount >= 3 &&
            (n->instances == nil || n->instanceCount > 0);
 }
 
@@ -365,7 +358,7 @@ static bool buildRt(JaiRFrame *f, JaiRScene *s) {
                 for (int r = 0; r < 3; r++) d->transformationMatrix.columns[c].elements[r] = m.columns[c][r];
             d->options = MTLAccelerationStructureInstanceOptionOpaque |
                          MTLAccelerationStructureInstanceOptionDisableTriangleCulling;
-            d->mask = 0xFF;
+            d->mask = n->mat.castShadows ? 0x03 : 0x01;
             d->accelerationStructureIndex = mi;
             RtInst *ri = &insts[k];
             memset(ri, 0, sizeof *ri);

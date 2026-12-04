@@ -1,4 +1,4 @@
-// Environment baking (radiance cube, GGX prefilter, SH irradiance, BRDF table, lat-long sampling table)
+// Environment baking (radiance cube, GGX prefilter, irradiance cube, BRDF table, lat-long sampling table)
 // and the GPU generator for procedural PBR surface textures.
 
 kernel void envBake(texturecube<float, access::write> out [[texture(0)]], texture2d<float> map [[texture(1)]],
@@ -48,43 +48,6 @@ kernel void envPrefilter(texturecube<float> src [[texture(0)]], texturecube<floa
         wsum += nol;
     }
     dst.write(float4(sum / max(wsum, 1e-6), 1.0), g.xy, g.z);
-}
-
-kernel void envSH(texturecube<float> src [[texture(0)]], device float4 *out [[buffer(0)]],
-                  constant uint4 &u [[buffer(1)]], uint tid [[thread_index_in_threadgroup]]) {
-    threadgroup float3 acc[128][9];
-    float3 c[9];
-    for (int k = 0; k < 9; k++) c[k] = 0.0;
-    uint size = u.x;
-    float lvl = float(u.y);
-    constexpr sampler s(filter::linear, mip_filter::nearest);
-    uint total = 6 * size * size;
-    for (uint i = tid; i < total; i += 128) {
-        uint face = i / (size * size), r = i % (size * size);
-        float2 uv = (float2(r % size, r / size) + 0.5) / float(size);
-        float3 d = cubeDir(face, uv);
-        float2 p = uv * 2.0 - 1.0;
-        float tmp = 1.0 + dot(p, p);
-        float w = (4.0 / float(size * size)) / (tmp * sqrt(tmp));
-        float3 L = min(src.sample(s, d, level(lvl)).rgb, 5000.0) * w;
-        c[0] += L * 0.282095;
-        c[1] += L * 0.488603 * d.y;
-        c[2] += L * 0.488603 * d.z;
-        c[3] += L * 0.488603 * d.x;
-        c[4] += L * 1.092548 * d.x * d.y;
-        c[5] += L * 1.092548 * d.y * d.z;
-        c[6] += L * 0.315392 * (3.0 * d.z * d.z - 1.0);
-        c[7] += L * 1.092548 * d.x * d.z;
-        c[8] += L * 0.546274 * (d.x * d.x - d.y * d.y);
-    }
-    for (int k = 0; k < 9; k++) acc[tid][k] = c[k];
-    threadgroup_barrier(mem_flags::mem_threadgroup);
-    for (uint stride = 64; stride > 0; stride >>= 1) {
-        if (tid < stride)
-            for (int k = 0; k < 9; k++) acc[tid][k] += acc[tid + stride][k];
-        threadgroup_barrier(mem_flags::mem_threadgroup);
-    }
-    if (tid < 9) out[tid] = float4(acc[0][tid] / PI, 0.0);
 }
 
 kernel void envIrradiance(texturecube<float> src [[texture(0)]], texturecube<float, access::write> dst [[texture(1)]],

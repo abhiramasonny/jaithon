@@ -92,7 +92,7 @@ static bool ptOccluded(instance_acceleration_structure as, float3 o, float3 d, f
     intersector<triangle_data, instancing> isx;
     isx.assume_geometry_type(geometry_type::triangle);
     isx.accept_any_intersection(true);
-    return isx.intersect(r, as, 0x01).type != intersection_type::none;
+    return isx.intersect(r, as, 0x02).type != intersection_type::none;
 }
 
 static float3 ptEnv(float3 d, constant FrameH &f, texturecube<float> cube, texture2d<float> map) {

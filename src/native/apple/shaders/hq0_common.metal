@@ -364,15 +364,6 @@ static float3 sunConeSample(float3 axis, float r, float2 u) {
     return normalize(t * (s * cos(phi)) + b * (s * sin(phi)) + axis * c);
 }
 
-static float3 shEval(constant float4 *sh, float3 n) {
-    float3 r = sh[0].rgb * 0.886227;
-    r += sh[1].rgb * (1.023328 * n.y) + sh[2].rgb * (1.023328 * n.z) + sh[3].rgb * (1.023328 * n.x);
-    r += sh[4].rgb * (0.858086 * n.x * n.y) + sh[5].rgb * (0.858086 * n.y * n.z);
-    r += sh[6].rgb * (0.247708 * (3.0 * n.z * n.z - 1.0));
-    r += sh[7].rgb * (0.858086 * n.x * n.z) + sh[8].rgb * (0.429043 * (n.x * n.x - n.y * n.y));
-    return max(r, 0.0);
-}
-
 static float3 cubeDir(uint face, float2 uv) {
     float2 p = uv * 2.0 - 1.0;
     float3 d;
