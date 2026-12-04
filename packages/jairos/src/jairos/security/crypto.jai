@@ -45,7 +45,8 @@ pub fn seal(key: bytes, nonce: bytes, aad: any, plaintext: any) -> bytes { retur
 pub fn open(key: bytes, nonce: bytes, aad: any, sealed: bytes) -> bytes? { return __prim__.bytes_aead_open(key, nonce, aad, sealed) }
 
 #: AES-256-GCM: `plaintext` encrypted under the 32-byte `key` and 12-byte `nonce`, `aad`
-#: authenticated too, the 16-byte tag appended (hardware AES and PMULL on ARMv8).
+#: authenticated too, the 16-byte tag appended. Only where `gcm_hardware()` (ARMv8 AES and PMULL;
+#: there is no table-based fallback, which would leak timing).
 pub fn gcm_seal(key: bytes, nonce: bytes, aad: any, plaintext: any) -> bytes { return __prim__.bytes_gcm_seal(key, nonce, aad, plaintext) }
 
 #: The plaintext of AES-256-GCM `sealed`, or null when the tag does not verify.
@@ -67,11 +68,11 @@ pub fn gcm_open_shm(handle: int, offset: int, length: int, key: bytes, nonce: by
     return __prim__.bytes_gcm_open_shm(handle, offset, length, key, nonce, aad, decrypt)
 }
 
-#: Whether AES-256-GCM runs on hardware instructions here (otherwise a slow portable fallback).
+#: Whether AES-256-GCM is available: built for and running on a CPU with ARMv8 AES and PMULL.
 pub fn gcm_hardware() -> bool { return __prim__.bytes_gcm_hardware() }
 
-#: One AES-256 block encryption (`soft` forces the portable code), for tests.
-pub fn aes_block(key: bytes, block: bytes, soft: bool = false) -> bytes { return __prim__.bytes_aes_block(key, block, soft) }
+#: One AES-256 block encryption, for tests.
+pub fn aes_block(key: bytes, block: bytes) -> bytes { return __prim__.bytes_aes_block(key, block) }
 
 #: A 12-byte nonce from a 64-bit counter and a 32-bit domain.
 pub fn nonce(counter: int, domain: int = 0) -> bytes {

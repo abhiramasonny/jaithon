@@ -4,6 +4,7 @@ from std.isolate import Channel, Policy
 from std.time import monotonic_ns
 from .host import HostRegistry, LARGE_GENS, shm_open_handle, unlink_segments
 from .security.crypto import nonce as seq_nonce, gcm_seal_shm, gcm_open_shm
+from .security.guard import ALG_GCM, link_cipher, seal_payload
 
 const SEG_MAGIC: int = 0x4A525432
 const SG_MAGIC: int = 0
@@ -299,10 +300,12 @@ pub class TopicWriter {
     #: Payload protection (`security.guard.PROTECT_*`) and the data key, when protected.
     pub var mode: int
     pub var key: any
+    pub var alg: int
 
     pub fn init(self, reg: HostRegistry, name: str, plain_size: int, depth: int, rt_slot: int) {
         self.mode = 0
         self.key = null
+        self.alg = ALG_GCM
         self.reg = reg
         self.name = name
         let payload = if plain_size > 0 { _round(max(plain_size, 8), 8) } else { SMALL_PAYLOAD }
@@ -442,9 +445,11 @@ pub class TopicWriter {
         if ref < 0 { return -1 }
         let p = self.pools.pool_of(ref)
         let at = p.base + (ref & 0xFFFFFF) * p.stride
-        if self.mode > 0 {
+        if self.mode > 0 and self.alg == ALG_GCM {
             let aad = bytes(f"{self.name}|{seq}|{ts}")
             gcm_seal_shm(p.handle, at + CH_HEAD, data.len(), self.key, seq_nonce(seq), aad, self.mode == 2, data)
+        } elif self.mode > 0 {
+            __prim__.shm_write_bytes(p.handle, at + CH_HEAD, seal_payload(self.mode, self.key, self.name, seq, ts, data, self.alg))
         } else {
             __prim__.shm_write_bytes(p.handle, at + CH_HEAD, data)
         }
@@ -457,7 +462,7 @@ pub class TopicWriter {
     #: slot's new length, or -1 when the tag does not fit the slot.
     pub fn protect_slot(self, ref: int, length: int, seq: int, ts: int) -> int {
         let p = self.pools.pool_of(ref)
-        if length + 16 > p.stride - CH_HEAD { return -1 }
+        if length + 16 > p.stride - CH_HEAD or self.alg != ALG_GCM { return -1 }
         let at = p.base + (ref & 0xFFFFFF) * p.stride
         let aad = bytes(f"{self.name}|{seq}|{ts}")
         gcm_seal_shm(p.handle, at + CH_HEAD, length, self.key, seq_nonce(seq), aad, self.mode == 2)
@@ -515,7 +520,8 @@ pub class TopicWriter {
     pub fn protect(self, mode: int, key: bytes) -> void {
         self.mode = mode
         self.key = key
-        __prim__.shm_store_u32(self.h, SG_PROTECT, mode)
+        self.alg = link_cipher()
+        __prim__.shm_store_u32(self.h, SG_PROTECT, mode | self.alg << 8)
     }
 
     #: Give reader slot `r` its wrapped data key (48 bytes).

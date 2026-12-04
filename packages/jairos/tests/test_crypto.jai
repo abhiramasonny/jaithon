@@ -3,6 +3,7 @@
 from jairos.security.crypto import random_bytes, sha512, ed25519_public, ed25519_sign, ed25519_verify
 from jairos.security.crypto import x25519, x25519_base, seal, open, unhex, derive, nonce, same
 from jairos.security.crypto import gcm_seal, gcm_open, gcm_hardware, aes_block
+from jairos.security.guard import link_cipher, ALG_GCM, ALG_CHACHA
 from std.io import read_file
 from std.json import parse
 from std.test import assert_eq, assert_true, assert_false, assert_throws
@@ -149,7 +150,6 @@ fn test_aes_256_gcm_against_the_spec_and_cryptography() -> void {
     let doc = vectors()
     let b = doc["aes_block"]
     assert_eq(aes_block(unhex(b["key"]), unhex(b["pt"])).hex(), b["ct"], "FIPS-197 AES-256")
-    assert_eq(aes_block(unhex(b["key"]), unhex(b["pt"]), soft: true).hex(), b["ct"], "portable AES-256")
     let vs = doc["gcm"]
     assert_true(vs.len() >= 19)
     for v in vs {
@@ -169,5 +169,13 @@ fn test_aes_256_gcm_against_the_spec_and_cryptography() -> void {
         assert_eq(gcm_open(unhex(v["key"]), unhex(v["nonce"]), unhex(v["aad"]), bytes(c)), null, f"flipped byte {at}")
     }
     assert_eq(gcm_open(unhex(v["key"]), nonce(3), unhex(v["aad"]), ct), null)
-    print(f"AES-GCM on hardware: {gcm_hardware()}")
+    assert_true(gcm_hardware())
+}
+
+fn test_this_mac_selects_the_hardware_aes_gcm_path() -> void {
+    if __prim__.os_platform() == "macos" and __prim__.os_env().get("JAIROS_EXPECT_NO_AES") == null {
+        assert_true(gcm_hardware(), "Apple silicon has ARMv8 AES and PMULL; AES-GCM must run on them")
+        assert_eq(link_cipher(), ALG_GCM)
+    }
+    if not gcm_hardware() { assert_eq(link_cipher(), ALG_CHACHA) }
 }

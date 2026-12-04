@@ -2,7 +2,7 @@
 #: local endpoints and on peers, signed identity records, and the keys that sign or encrypt links.
 from std.json import parse
 from .crypto import random_bytes, ed25519_sign, ed25519_verify, x25519, x25519_base, seal, open, derive, nonce, unhex
-from .crypto import gcm_seal, gcm_open, gcm_tag, same
+from .crypto import gcm_seal, gcm_open, gcm_tag, gcm_hardware, same
 from .keystore import SecurityError, Identity, load_enclave, load_permissions, verify_cert
 from .policy import Permissions, classify
 from ..log import get_logger
@@ -16,10 +16,19 @@ pub class AccessDeniedError extends SecurityError {
     pub fn init(self, message: str) { super(message) }
 }
 
-#: Payload protection words in a segment header.
+#: Payload protection words in a segment header (low byte), and the cipher in the next byte.
 pub const PROTECT_NONE: int = 0
 pub const PROTECT_SIGN: int = 1
 pub const PROTECT_ENCRYPT: int = 2
+pub const ALG_CHACHA: int = 0
+pub const ALG_GCM: int = 1
+
+#: The cipher this machine protects links with: AES-256-GCM with ARMv8 AES and PMULL, else
+#: ChaCha20-Poly1305 (also with `JAIROS_LINK_CIPHER=chacha`).
+pub fn link_cipher() -> int {
+    if not gcm_hardware() or __prim__.os_env().get("JAIROS_LINK_CIPHER") == "chacha" { return ALG_CHACHA }
+    return ALG_GCM
+}
 
 #: A verified peer process: its enclave, X25519 key and permissions.
 pub class Peer {
@@ -37,24 +46,31 @@ pub class Peer {
 #: The additional data that binds a protected sample to its segment, sequence number and stamp.
 pub fn payload_aad(segment: str, seq: int, ts: int) -> bytes { return bytes(f"{segment}|{seq}|{ts}") }
 
-#: Protect `data` published as sample `seq` at `ts` on `segment` with AES-256-GCM under the
-#: publisher's data `key`: the data then a tag (SIGN) or the encrypted data then a tag (ENCRYPT).
-#: Shared memory links do the same in place in the slot.
-pub fn seal_payload(mode: int, key: bytes, segment: str, seq: int, ts: int, data: bytes) -> bytes {
+#: Protect `data` published as sample `seq` at `ts` on `segment` under the publisher's data `key`
+#: with cipher `alg`: the data then a tag (SIGN) or the encrypted data then a tag (ENCRYPT).
+#: Shared memory links with AES-GCM do the same in the slot.
+pub fn seal_payload(mode: int, key: bytes, segment: str, seq: int, ts: int, data: bytes, alg: int = ALG_GCM) -> bytes {
     let aad = payload_aad(segment, seq, ts)
+    if alg == ALG_CHACHA {
+        if mode == PROTECT_SIGN { return data.concat(seal(key, nonce(seq), aad.concat(data), bytes([]))) }
+        return seal(key, nonce(seq), aad, data)
+    }
     if mode == PROTECT_SIGN { return data.concat(gcm_tag(key, nonce(seq), aad, data)) }
     return gcm_seal(key, nonce(seq), aad, data)
 }
 
 #: The data inside `payload`, or null when it was changed or protected under another key.
-pub fn open_payload(mode: int, key: bytes, segment: str, seq: int, ts: int, payload: bytes) -> bytes? {
+pub fn open_payload(mode: int, key: bytes, segment: str, seq: int, ts: int, payload: bytes, alg: int = ALG_GCM) -> bytes? {
     if payload.len() < 16 { return null }
     let aad = payload_aad(segment, seq, ts)
     if mode == PROTECT_SIGN {
         let data = payload.slice(0, payload.len() - 16)
-        if not same(gcm_tag(key, nonce(seq), aad, data), payload.slice(payload.len() - 16, payload.len())) { return null }
+        let tag = payload.slice(payload.len() - 16, payload.len())
+        if alg == ALG_CHACHA { return if open(key, nonce(seq), aad.concat(data), tag) == null { null } else { data } }
+        if not same(gcm_tag(key, nonce(seq), aad, data), tag) { return null }
         return data
     }
+    if alg == ALG_CHACHA { return open(key, nonce(seq), aad, payload) }
     return gcm_open(key, nonce(seq), aad, payload)
 }
 

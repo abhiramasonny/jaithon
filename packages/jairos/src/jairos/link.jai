@@ -9,7 +9,8 @@ from .transport import PUSH_OK, PUSH_EVICTED, PUSH_FULL, PUSH_DROPPED
 from .transport import SG_HEADER, READERS, RD_BYTES, RD_STATE, RD_PID, RD_SUB, RD_SENT, RD_DROPPED
 from .transport import RD_TAKEN, RD_AGE_SUM, RD_AGE_MAX, RD_FIRST, RD_LAST, RD_REJECTED
 from .qos import QoS, History, Reliability, check_compatible, policy_name
-from .security.crypto import random_bytes
+from .security.crypto import random_bytes, gcm_hardware
+from .security.guard import ALG_GCM, open_payload
 
 const DATA: int = 0
 const SPIN_START_NS: int = 20_000
@@ -266,6 +267,7 @@ class _Attached {
     #: How the segment protects payloads, what this reader's governance requires, the writer
     #: process's X25519 key and the unwrapped data key.
     pub var mode: int
+    pub var alg: int
     pub var need: int
     pub var peer_x: any
     pub var key: any
@@ -276,6 +278,7 @@ class _Attached {
         self.cap = cap
         self.keep_all = keep_all
         self.mode = 0
+        self.alg = 0
         self.need = 0
         self.peer_x = null
         self.key = null
@@ -384,7 +387,7 @@ pub class HostPort {
         let w = self.writer(p)
         w.stamp(loan.ref, loan.length, ts, seq, expires, monotonic_ns())
         if w.mode > 0 and w.protect_slot(loan.ref, loan.length, seq, ts) < 0 {
-            throw RuntimeError(f"{p.topic} is signed or encrypted, which needs 16 bytes after the {loan.length} written; loan_slot(size) a slot at least 16 bytes larger")
+            throw RuntimeError(f"{p.topic} is signed or encrypted: loans need AES-GCM hardware (ARMv8 AES and PMULL) and 16 bytes after the {loan.length} written")
         }
         w.loans += 1
         self.staged[p.id] = (seq, loan.ref)
@@ -464,7 +467,8 @@ pub class HostPort {
             )
             if r == null { continue }
             let a = _Attached(r, rec["gid"], cap, keep_all)
-            a.mode = r.protection()
+            a.mode = r.protection() & 255
+            a.alg = r.protection() >> 8
             a.need = if sec != null { sec.protection(s.topic) } else { 0 }
             a.peer_x = rec.get("xpub")
             attached[rec["id"]] = a
@@ -576,6 +580,13 @@ pub class HostPort {
             if state == 1 { a.key = sec.unwrap(a.peer_x, r.name, r.slot, gen, wrapped) }
         }
         if a.key == null {
+            r.drop(ref)
+            return null
+        }
+        if a.alg != ALG_GCM {
+            return open_payload(a.mode, a.key, r.name, hd[2], hd[1], r.take_bytes(ref, hd[0]), a.alg)
+        }
+        if not gcm_hardware() {
             r.drop(ref)
             return null
         }

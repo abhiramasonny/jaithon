@@ -6,7 +6,7 @@ from jairos.msg.std_msgs import String, Empty
 from jairos.msg.geometry_msgs import Twist
 from jairos.security.keystore import SecurityError, create_keystore, create_enclave, create_permission
 from jairos.security.keystore import list_enclaves, load_enclave, generate_artifacts, enclave_dir
-from jairos.security.guard import AccessDeniedError, seal_payload, open_payload, PROTECT_SIGN, PROTECT_ENCRYPT
+from jairos.security.guard import AccessDeniedError, seal_payload, open_payload, PROTECT_SIGN, PROTECT_ENCRYPT, ALG_CHACHA, link_cipher
 from jairos.security.policy import fnmatch, classify, parse_policy, parse_governance, default_governance_xml, Permissions
 from jairos.security.crypto import random_bytes, ed25519_sign
 from jairos.transport import SG_PROTECT, SG_N, SG_STRIDE, CHUNK_BASE, CH_HEAD
@@ -250,23 +250,25 @@ fn test_missing_enclave_enforce_refuses_permissive_runs_unsecured() -> void {
 fn test_payload_protection_detects_any_change() -> void {
     let key = random_bytes(32)
     let data = bytes("hello world")
-    for mode in [PROTECT_SIGN, PROTECT_ENCRYPT] {
-        let sealed = seal_payload(mode, key, "/seg", 7, 99, data)
-        assert_eq(open_payload(mode, key, "/seg", 7, 99, sealed), data)
-        assert_eq(open_payload(mode, key, "/seg", 8, 99, sealed), null)
-        assert_eq(open_payload(mode, key, "/seg", 7, 98, sealed), null)
-        assert_eq(open_payload(mode, key, "/other", 7, 99, sealed), null)
+    for (mode, alg) in [(PROTECT_SIGN, ALG_CHACHA), (PROTECT_ENCRYPT, ALG_CHACHA), (PROTECT_SIGN, 1), (PROTECT_ENCRYPT, 1)] {
+        let sealed = seal_payload(mode, key, "/seg", 7, 99, data, alg)
+        assert_eq(open_payload(mode, key, "/seg", 7, 99, sealed, alg), data)
+        assert_eq(open_payload(mode, key, "/seg", 8, 99, sealed, alg), null)
+        assert_eq(open_payload(mode, key, "/seg", 7, 98, sealed, alg), null)
+        assert_eq(open_payload(mode, key, "/other", 7, 99, sealed, alg), null)
         var flipped = sealed.to_list()
         flipped[3] = flipped[3] ^ 1
-        assert_eq(open_payload(mode, key, "/seg", 7, 99, bytes(flipped)), null)
+        assert_eq(open_payload(mode, key, "/seg", 7, 99, bytes(flipped), alg), null)
     }
     assert_true(seal_payload(PROTECT_SIGN, key, "/seg", 1, 1, data).find(data) == 0)
     assert_true(seal_payload(PROTECT_ENCRYPT, key, "/seg", 1, 1, data).find(data) < 0)
 }
 
-fn test_encrypted_link_between_enclaves() -> void {
+fn encrypted_link(chacha: bool) -> void {
     let t = topic()
-    let talker = start("talker", t, env("/demo/talker"))
+    var extra = env("/demo/talker")
+    if chacha { extra["JAIROS_LINK_CIPHER"] = "chacha" }
+    let talker = start("talker", t, extra)
     assert_eq(talker.wait_ready(), "/demo/talker")
     let (ctx, node, ex) = listener()
     var got: list[str] = []
@@ -281,7 +283,7 @@ fn test_encrypted_link_between_enclaves() -> void {
         if e["topic"] == t and e["kind"] == "pub" { seg = e["seg"] }
     }
     let h = __prim__.shm_open(seg, 0, 0)
-    assert_eq(__prim__.shm_load_u32(h, SG_PROTECT), PROTECT_ENCRYPT)
+    assert_eq(__prim__.shm_load_u32(h, SG_PROTECT), PROTECT_ENCRYPT | (if chacha { ALG_CHACHA } else { link_cipher() }) << 8)
     let pool = __prim__.shm_read_bytes(h, CHUNK_BASE, __prim__.shm_load_u32(h, SG_N) * __prim__.shm_load_u32(h, SG_STRIDE))
     assert_true(pool.find(bytes("secret message")) < 0, "plaintext found in the segment")
     __prim__.shm_close(h)
@@ -289,6 +291,10 @@ fn test_encrypted_link_between_enclaves() -> void {
     talker.stop()
     ctx.shutdown()
 }
+
+fn test_encrypted_link_between_enclaves() -> void { encrypted_link(false) }
+
+fn test_encrypted_link_with_the_chacha20_poly1305_fallback() -> void { encrypted_link(true) }
 
 fn test_unauthenticated_and_unauthorized_publishers_are_refused() -> void {
     for (role, extra) in [("plain", {}), ("rogue", env("/demo/rogue"))] {
@@ -400,7 +406,7 @@ fn loans_on(signed: bool) -> void {
         if e["topic"] == t and e["kind"] == "pub" { seg = e["seg"] }
     }
     let h = __prim__.shm_open(seg, 0, 0)
-    assert_eq(__prim__.shm_load_u32(h, SG_PROTECT), if signed { PROTECT_SIGN } else { PROTECT_ENCRYPT })
+    assert_eq(__prim__.shm_load_u32(h, SG_PROTECT), (if signed { PROTECT_SIGN } else { PROTECT_ENCRYPT }) | link_cipher() << 8)
     __prim__.shm_close(h)
     assert_eq(kinds[0], "Twist", "a protected sample is verified on a private copy, so it arrives as a message")
     quit(node, ex, t)
