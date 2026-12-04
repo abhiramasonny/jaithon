@@ -3,7 +3,7 @@
 import std.math as math
 from std.gpu.launch import GPU, array
 from std.linalg import mat44, vec4
-from std.render import Material, Mesh, ModelData, Node, Scene, cone, cylinder, merged, mul16, sphere, transformed
+from std.render import Material, Mesh, ModelData, ModelPart, Node, Scene, cone, cylinder, merged, mul16, sphere, transformed
 from std.render.data import MeshData, compute_normals
 from .looks import terrain_height
 
@@ -232,6 +232,98 @@ fn _compose(n: int, parts: list[float], src: list[float], out: list[float]) -> v
             }
         }
     }
+}
+
+@compile
+fn _cluster(
+    pos: list[float],
+    nv: int,
+    cell: float,
+    table: list[int],
+    mask: int,
+    remap: list[int],
+    keep: list[int]
+) -> int {
+    var kept = 0
+    for v in 0..nv {
+        let ix = int(math.floor(pos[3 * v] / cell))
+        let iy = int(math.floor(pos[3 * v + 1] / cell))
+        let iz = int(math.floor(pos[3 * v + 2] / cell))
+        var h = (ix * 73856093 ^ iy * 19349663 ^ iz * 83492791) & mask
+        var found = -1
+        while table[2 * h] >= 0 {
+            let r = table[2 * h + 1]
+            let rx = int(math.floor(pos[3 * r] / cell))
+            let ry = int(math.floor(pos[3 * r + 1] / cell))
+            let rz = int(math.floor(pos[3 * r + 2] / cell))
+            if rx == ix and ry == iy and rz == iz {
+                found = table[2 * h]
+                break
+            }
+            h = h + 1 & mask
+        }
+        if found < 0 {
+            table[2 * h] = kept
+            table[2 * h + 1] = v
+            keep[kept] = v
+            found = kept
+            kept += 1
+        }
+        remap[v] = found
+    }
+    return kept
+}
+
+@compile
+fn _reindex(idx: list[int], remap: list[int], out: list[int]) -> int {
+    var t = 0
+    var i = 0
+    while i + 2 < idx.len() {
+        let a = remap[idx[i]]
+        let b = remap[idx[i + 1]]
+        let c = remap[idx[i + 2]]
+        if a != b and b != c and a != c {
+            out[t] = a
+            out[t + 1] = b
+            out[t + 2] = c
+            t += 3
+        }
+        i += 3
+    }
+    return t
+}
+
+#: `mesh` simplified by vertex clustering on a grid of `cell` meters (one vertex per occupied cell, degenerate
+#: triangles dropped); keeps the first vertex's normal and uv in each cell.
+pub fn decimate(mesh: MeshData, cell: float) -> MeshData {
+    mesh.ensure_normals()
+    mesh.ensure_uvs()
+    let nv = mesh.vertex_count()
+    var size = 1
+    while size < 2 * nv { size *= 2 }
+    let table: list[int] = [-1] * (2 * size)
+    let remap: list[int] = [0] * nv
+    let keep: list[int] = [0] * nv
+    let kept = _cluster(mesh.positions, nv, cell, table, size - 1, remap, keep)
+    let idx: list[int] = [0] * mesh.indices.len()
+    let nt = _reindex(mesh.indices, remap, idx)
+    var pos: list[float] = []
+    var nrm: list[float] = []
+    var uv: list[float] = []
+    for k in 0..kept {
+        let v = keep[k]
+        pos.extend(mesh.positions[3 * v:3 * v + 3])
+        nrm.extend(mesh.normals[3 * v:3 * v + 3])
+        uv.extend(mesh.uvs[2 * v:2 * v + 2])
+    }
+    return MeshData(pos, idx[:nt], nrm, uv)
+}
+
+#: A model with every part simplified by `decimate` at `cell` meters (in the file's units).
+pub fn decimate_model(model: ModelData, cell: float) -> ModelData {
+    var parts: list[ModelPart] = []
+    for p in model.parts { parts.push(ModelPart(decimate(p.mesh, cell), p.material, p.matrix)) }
+    return ModelData(parts, model.y_up)
 }
 
 #: A set of instanced ground-cover nodes added to a scene, kept clear of a rectangle (`keep`: x0, x1, y0, y1).

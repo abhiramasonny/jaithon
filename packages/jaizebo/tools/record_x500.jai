@@ -1,11 +1,11 @@
 #: Render a PX4 SITL x500 flight from a `jaizebo fly jaizebo` run's `states.csv` (sim truth every 4 ms step: pose and
 #: rotor speeds) with PX4's own x500 meshes, spinning blurred props and cinematic cameras, as a 1080p60 MP4.
-#: Run: `jaithon run packages/jaizebo/tools/record_x500.jai <run-dir> <out.mp4> [width height fps] [--world <gz world.sdf>]`.
+#: Run: `jaithon run packages/jaizebo/tools/record_x500.jai <run-dir> <out.mp4> [width height fps] [--world <gz world.sdf>] [--mode raster|pt] [--motion N] [--clip START --length S]`.
 import std.math as math
 import std.os as os
 from std.io import read_file
 from std.linalg import vec3
-from std.render import Camera, record_scene
+from std.render import Camera, PATHTRACE, RASTER, RenderSettings, record_scene
 from std.time import monotonic_ns
 import jaizebo.x500 as x500
 from jaizebo.cinema import ChaseCam, Tripod, blend
@@ -22,7 +22,22 @@ for (i, a) in args.enumerate() {
 }
 let run_dir = args[k + 1]
 let out = args[k + 2]
-let sized = args.len() > k + 5 and args[k + 3] != "--world"
+
+fn _flag(name: str, fallback: str) -> str {
+    for (i, a) in args.enumerate() {
+        if a == name and i + 1 < args.len() { return args[i + 1] }
+    }
+    return fallback
+}
+let mode = if _flag("--mode", "raster") == "pt" { PATHTRACE } else { RASTER }
+let motion = int(_flag("--motion", "16"))
+let clip_at = float(_flag("--clip", "-1"))
+let clip_len = float(_flag("--length", "4"))
+let settings = RenderSettings()
+settings.motion_blur = motion <= 1
+settings.aperture = float(_flag("--aperture", "0.006"))
+settings.samples_per_frame = 1
+let sized = args.len() > k + 5 and not args[k + 3].starts_with("--")
 let width = if sized { int(args[k + 3]) } else { 1920 }
 let height = if sized { int(args[k + 4]) } else { 1080 }
 let fps = if sized { float(args[k + 5]) } else { 60.0 }
@@ -63,21 +78,17 @@ if world_file != "" {
     print(f"world {world_file}: {sync.apply_model_lights()} lights from the SDF")
 }
 let env: Environment? = if world_file == "" { Environment(sync.scene, "airfield") } else { null }
-let fx = RotorFx(sync)
+let fx = RotorFx(sync, float(_flag("--shutter", "0.25")))
 var blade_files: list[str] = []
 for i in 0..4 {
     var joint = -1
     for (j, name) in m.jnt_names.enumerate() {
         if name.ends_with(f"rotor_{i}_joint") { joint = j }
     }
-    var blades: list[int] = []
     for (g, name) in m.geom_names.enumerate() {
-        if name.ends_with(f"rotor_{i}_visual") {
-            blades.push(g)
-            blade_files.push(m.mesh_files[m.geom_dataid[g]])
-        }
+        if name.ends_with(f"rotor_{i}_visual") { blade_files.push(m.mesh_files[m.geom_dataid[g]]) }
     }
-    fx.add(joint, x500.ROTOR_DIR[i], blades)
+    fx.add(joint, x500.ROTOR_DIR[i])
 }
 let prop = visual_model(blade_files[0]) ?? (throw ValueError("no prop mesh"))
 let (lo, hi) = prop.parts[0].mesh.bounds()
@@ -140,7 +151,8 @@ fn camera_at(tv: float) -> Camera {
     w.qpos[4] = qx
     w.qpos[5] = qy
     w.qpos[6] = qz
-    fx.set_angles(w, clock.angles)
+    let ahead = t - r[0]
+    fx.set_angles(w, [clock.angles[i] + x500.ROTOR_DIR[i] * r[14 + i] * ahead for i in 0..4])
     w.sync()
     sync.update()
     let speeds = [r[14], r[15], r[16], r[17]]
@@ -154,21 +166,38 @@ fn camera_at(tv: float) -> Camera {
     let launch_cam = launch.update(pos + vec3(0.0, 0.0, 0.05), dt)
     let landing_cam = landing.update(pos, dt)
     let first = blend(launch_cam, chase_cam, (t - t_takeoff - 5.0) / 2.5)
-    return blend(first, landing_cam, (t - t_land + 8.0) / 2.5)
+    let cam = blend(first, landing_cam, (t - t_land + 8.0) / 2.5)
+    settings.focus_distance = (cam.pose.p - pos).length()
+    return cam
 }
 
 let frames = int((t1 - t0) * fps)
 let start = monotonic_ns()
+let clip_from = if clip_at >= 0 { clip_at } else { 0.0 }
+let clip_frames = if clip_at >= 0 { int(clip_len * fps) } else { frames }
+
+fn camera_clip(tv: float) -> Camera { return camera_at(clip_from + tv) }
+if clip_at > 0.0 {
+    var tv = 0.0
+    while tv < clip_from {
+        let _c = camera_at(tv)
+        tv += 1.0 / fps
+    }
+}
 record_scene(
     sync.scene,
-    camera_at,
+    camera_clip,
     out,
-    frames,
+    clip_frames,
     width,
     height,
     fps,
     codec: "h264",
-    quality: 24000000.0
+    quality: 24000000.0,
+    mode: mode,
+    settings: settings,
+    motion_samples: motion,
+    shutter: float(_flag("--shutter", "0.25"))
 )
 let wall = (monotonic_ns() - start) / 1e9
 print(f"x500: {frames} frames ({t1 - t0:.1f} s of flight) in {wall:.1f} s -> {out}")

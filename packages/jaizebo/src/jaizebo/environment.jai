@@ -2,14 +2,15 @@
 #: pad, painted markings and a few props for scale, all render-only (no physics).
 import std.math as math
 import std.os as os
-from std.io import Path
+from std.io import Path, read_bytes
 from std.linalg import quat, transform, vec3
 from std.render import Material, Mesh, Node, Scene, Texture, box, cone, cylinder, merged, plane, sphere, transformed
-from std.render import translation16
+from std.render import EnvironmentMap, SKY_PHYSICAL, SURFACE_ASPHALT, SURFACE_CONCRETE, SURFACE_GRASS
+from std.render import procedural_material, texture_set, translation16
 from std.render.data import MeshData, ModelData
 from .looks import TextureCache, pad_png, surface_png, terrain
 from .scene_sync import visual_model
-from .scatter import Scatter, canopy, conifer, grass_tuft, rock
+from .scatter import Scatter, canopy, conifer, decimate_model, grass_tuft, rock
 
 #: Render-only surroundings added to a `Scene`.
 pub class Environment {
@@ -36,10 +37,10 @@ pub class Environment {
         self._cache = TextureCache()
         self._sky(kind)
         if kind == "lab" {
-            self._ground("concrete", 3.0, 0.82, 0.0, 0.0)
+            self._ground("concrete", 3.0, 0.0, 0.0)
             if props { self._lab_props() }
         } else {
-            self._ground("grass", 4.0, 0.95, -0.03, 32.0)
+            self._ground("grass", 6.0, -0.03, 32.0)
             self._apron()
             if props {
                 self._field_props()
@@ -51,16 +52,29 @@ pub class Environment {
 
     fn _sky(self, kind: str) -> void {
         let sky = self.scene.sky
-        sky.sun_direction = vec3(-0.55, 0.42, -0.72).normalized()
-        sky.sun_color = [1.0, 0.95, 0.86]
-        sky.sun_intensity = 3.4
-        sky.zenith = [0.16, 0.34, 0.68]
-        sky.horizon = [0.66, 0.74, 0.84]
-        sky.ground = [0.22, 0.24, 0.2]
-        sky.ambient = if kind == "lab" { 0.55 } else { 0.42 }
+        let hdr = f"{self.assets}/hdri/kloofendal_48d_partly_cloudy_puresky_2k.hdr"
+        if kind != "lab" and Path(hdr).is_file() {
+            sky.use_map(EnvironmentMap(read_bytes(hdr)), 1.0)
+            sky.intensity = 1.0
+        } else {
+            sky.model = SKY_PHYSICAL
+            sky.set_sun(0.75, -2.2)
+            sky.sun_intensity = 4.0
+            sky.sun_color = [1.0, 1.0, 1.0]
+            sky.turbidity = 2.2
+        }
+        sky.sun_radius = 0.0047
+        sky.ground_albedo = [0.1, 0.1, 0.06]
+        sky.fog = if kind == "lab" { 0.0 } else { 0.0011 }
         sky.shadow_distance = 40.0
         sky.cascades = 4
         self.scene.update_sky()
+    }
+
+    fn _surface(self, name: str, tile: float, fallback: int) -> Material {
+        let set = texture_set(f"{self.assets}/textures/{name}", tile)
+        if set is not null { return set ?? procedural_material(fallback, tile) }
+        return procedural_material(fallback, tile)
     }
 
     fn _add(self, mesh: Mesh, mat: Material, m: list[float]) -> Node {
@@ -69,17 +83,6 @@ pub class Environment {
         n.set_ids(0, 0)
         self.nodes.push(n)
         return n
-    }
-
-    fn _texture(self, name: str, fallback: str, seed: int) -> Texture {
-        for size in ["2k", "1k", "4k"] {
-            let path = f"{self.assets}/textures/{name}/{name}_diff_{size}.jpg"
-            if Path(path).is_file() {
-                let t = self._cache.file(path)
-                if t is not null { return t ?? Texture(surface_png(fallback, 512, seed)) }
-            }
-        }
-        return Texture(surface_png(fallback, 512, seed))
     }
 
     #: The Polyhaven glTF model `name` from `assets/models`, or null when it is not on disk.
@@ -111,33 +114,18 @@ pub class Environment {
         return true
     }
 
-    fn _ground(self, kind: str, tile: float, rough: float, z: float, hills: float) -> void {
-        let tex = if kind == "grass" {
-            self._texture("aerial_grass_rock", "grass", 7)
+    fn _ground(self, kind: str, tile: float, z: float, hills: float) -> void {
+        let mat = if kind == "grass" {
+            self._surface("aerial_grass_rock", tile, SURFACE_GRASS)
         } else {
-            self._texture("concrete_floor_worn_001", "concrete", 7)
+            self._surface("concrete_floor_worn_001", tile, SURFACE_CONCRETE)
         }
-        let rings = [0.0, 70.0, 150.0, 260.0, 400.0, 1e9]
-        for i in 0..rings.len() - 1 {
-            let mid = if i == rings.len() - 2 { 600.0 } else { (rings[i] + rings[i + 1]) / 2.0 }
-            let f = if hills > 0.0 { fog_amount(mid) } else { 0.0 }
-            let h = self.scene.sky.horizon
-            let mat = Material(
-                [1.0 - f, 1.0 - f, 1.0 - f, 1.0],
-                0.0,
-                rough,
-                [h[0] * f, h[1] * f, h[2] * f],
-                texture: tex
-            )
-            let mesh = terrain(tile: tile, peak: hills, r_in: rings[i], r_out: rings[i + 1])
-            let _n = self._add(Mesh(mesh), mat, translation16(0.0, 0.0, z))
-        }
+        let _n = self._add(Mesh(terrain(tile: 1.0, peak: hills)), mat, translation16(0.0, 0.0, z))
     }
 
     fn _apron(self) -> void {
-        let tex = self._texture("asphalt_02", "asphalt", 3)
-        let mat = Material([1.0, 1.0, 1.0, 1.0], 0.0, 0.8, texture: tex)
-        let _a = self._add(Mesh(plane(36.0, 36.0, 4.0)), mat, translation16(5.0, 5.0, 0.0))
+        let mat = self._surface("asphalt_02", 4.0, SURFACE_ASPHALT)
+        let _a = self._add(Mesh(plane(36.0, 36.0, 1.0)), mat, translation16(5.0, 5.0, 0.0))
         let paint = Material([0.82, 0.82, 0.78, 1.0], 0.0, 0.6)
         let yellow = Material([0.85, 0.62, 0.05, 1.0], 0.0, 0.6)
         let edge = Mesh(
@@ -268,13 +256,22 @@ pub class Environment {
             4
         )
         let bark = [0.2, 0.15, 0.1]
-        cover.haze = self.scene.sky.horizon
         let trunk = transformed(cylinder(0.05, 0.5, 10), translation16(0.0, 0.0, 0.25))
         let crown = transformed(canopy(2), translation16(0.0, 0.0, 0.62))
         let pine_trunk = transformed(cylinder(0.035, 0.3, 8), translation16(0.0, 0.0, 0.15))
         let pine = transformed(conifer(4), translation16(0.0, 0.0, 0.2))
-        let pine_model = self.asset_model("pine_tree_01")
-        let fir_model = self.asset_model("fir_tree_01")
+        let pine_full = self.asset_model("pine_tree_01")
+        let fir_full = self.asset_model("fir_tree_01")
+        let pine_model: ModelData? = if pine_full is not null {
+            decimate_model(pine_full ?? ModelData(), 0.05)
+        } else {
+            null
+        }
+        let fir_model: ModelData? = if fir_full is not null {
+            decimate_model(fir_full ?? ModelData(), 0.05)
+        } else {
+            null
+        }
         var real = false
         if pine_model is not null and fir_model is not null {
             real = true
@@ -286,7 +283,7 @@ pub class Environment {
                 0.9,
                 1.3,
                 31,
-                fog_amount(80.0),
+                0.0,
                 false
             )
             let _b = cover.add_model(
@@ -297,7 +294,7 @@ pub class Environment {
                 0.9,
                 1.4,
                 33,
-                fog_amount(85.0),
+                0.0,
                 false
             )
             let _c = cover.add_model(
@@ -308,18 +305,24 @@ pub class Environment {
                 1.0,
                 1.5,
                 35,
-                fog_amount(170.0),
+                0.0,
                 false
             )
         }
+        if real {
+            let far_fir = decimate_model(fir_full ?? ModelData(), 0.14)
+            let far_pine = decimate_model(pine_full ?? ModelData(), 0.14)
+            let _d = cover.add_model(far_fir, 160, 220.0, 460.0, 1.0, 1.6, 37, 0.0, false)
+            let _e = cover.add_model(far_pine, 90, 220.0, 460.0, 0.9, 1.4, 39, 0.0, false)
+        }
         let bands = if real {
-            [(220.0, 320.0, 150, 200), (320.0, 460.0, 220, 260)]
+            []
         } else {
             [(85.0, 150.0, 90, 60), (150.0, 260.0, 160, 140), (260.0, 420.0, 220, 220)]
         }
         for (i, band) in bands.enumerate() {
             let (r0, r1, broad, pines) = band
-            let f = fog_amount((r0 + r1) / 2.0)
+            let f = 0.0
             let salt = 20 + 4 * i
             let _t = cover.add(
                 trunk,
@@ -439,11 +442,6 @@ pub class Environment {
         self.add_cone(4.0, 6.0)
         self.add_cone(-6.0, -7.0)
     }
-}
-
-#: The aerial-perspective blend toward the horizon color at `distance` meters.
-pub fn fog_amount(distance: float, scale: float = 1000.0) -> float {
-    return 1.0 - math.exp(-distance / scale)
 }
 
 fn _yaw16(x: float, y: float, z: float, yaw: float) -> list[float] {

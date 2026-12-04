@@ -4,7 +4,7 @@
 import std.math as math
 import std.os as os
 from std.linalg import vec3
-from std.render import Camera, look_at, record_scene
+from std.render import Camera, look_at, RASTER, RenderSettings, record_scene
 from std.time import monotonic_ns
 from jaizebo.cinema import ChaseCam, OrbitRig, blend
 from jaizebo.environment import Environment
@@ -220,6 +220,8 @@ record_scene(
     1080,
     fps,
     codec: "h264",
-    quality: 24000000.0
+    quality: 24000000.0,
+    mode: RASTER,
+    settings: RenderSettings()
 )
 print(f"lineup: {frames} frames rendered in {(monotonic_ns() - start) / 1e9:.1f} s -> {out}")
