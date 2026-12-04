@@ -42,9 +42,9 @@ static bool throwCompileError(const char *fnName) {
 
 static ObjFunction *compileFragment(const char *source, size_t length,
                                     const char *path, ObjModule *module,
-                                    const char *fnName) {
+                                    const char *fnName, const char *sourceDir) {
     CodegenOptions opts = reflectOptions();
-    ObjFunction *fn = jaiCompileSource(source, length, path, module, &opts);
+    ObjFunction *fn = jaiCompileSourceIn(source, length, path, module, &opts, sourceDir);
     if (fn == NULL) {
         if (!vm.hasException) (void)throwCompileError(fnName);
         return NULL;
@@ -81,7 +81,7 @@ static bool nReflectCompile(int argc, Value *args, Value *out) {
 
     ObjModule *module = callerModule();
     ObjFunction *fn = compileFragment(source->chars, source->length, path,
-                                      module, "compile");
+                                      module, "compile", NULL);
     if (fn == NULL) return false;
 
     jaiGCPushRoot(OBJ_VAL(fn));
@@ -110,7 +110,7 @@ static bool nReflectEval(int argc, Value *args, Value *out) {
     if (wrapped == NULL) return jaiThrow(vm.cRuntimeError, "out of memory in eval");
 
     ObjModule *module = callerModule();
-    ObjFunction *fn = compileFragment(wrapped, length, "<eval>", module, "eval");
+    ObjFunction *fn = compileFragment(wrapped, length, "<eval>", module, "eval", NULL);
     JAI_FREE_ARRAY(char, wrapped, length + 1);
     if (fn == NULL) return false;
 
@@ -126,13 +126,19 @@ static bool nReflectEval(int argc, Value *args, Value *out) {
     return true;
 }
 
-static ObjModule *execNamespace(ObjString *name) {
+static ObjModule *execNamespace(ObjString *name, ObjString *directory) {
     name = jaiStringCanonical(name);
     Value existing;
     if (jaiTableGetInterned(&vm.modules, name, &existing) && IS_MODULE(existing))
         return AS_MODULE(existing);
 
-    ObjModule *module = jaiModuleNew(name, name);
+    ObjString *path = name;
+    if (directory != NULL && directory->length > 0) {
+        char joined[JAI_MAX_PATH];
+        jaiPathJoin(joined, sizeof joined, directory->chars, "<exec>");
+        path = jaiStringIntern(joined, strlen(joined));
+    }
+    ObjModule *module = jaiModuleNew(name, path);
     if (module == NULL) {
         (void)jaiThrow(vm.cRuntimeError, "out of memory in exec");
         return NULL;
@@ -149,15 +155,32 @@ static bool nReflectExec(int argc, Value *args, Value *out) {
     if (!jaiArgString(args[0], 1, "exec", &source)) return false;
 
     ObjModule *module = callerModule();
+    char directory[JAI_MAX_PATH];
+    directory[0] = '\0';
     if (argc >= 2 && !IS_NULL(args[1])) {
         ObjString *space;
         if (!jaiArgString(args[1], 2, "exec", &space)) return false;
-        module = execNamespace(space);
+        ObjString *sourcePath = NULL;
+        if (argc >= 3 && !IS_NULL(args[2])) {
+            if (!jaiArgString(args[2], 3, "exec", &sourcePath)) return false;
+            char whole[JAI_MAX_PATH];
+            if (sourcePath->length >= sizeof whole) return jaiThrow(vm.cValueError, "exec(): the source path is too long");
+            memcpy(whole, sourcePath->chars, sourcePath->length);
+            whole[sourcePath->length] = '\0';
+            char parent[JAI_MAX_PATH];
+            jaiPathDirname(parent, sizeof parent, whole);
+            if (parent[0] == '\0') (void)snprintf(parent, sizeof parent, ".");
+            if (!jaiPathAbsolute(directory, sizeof directory, parent)) directory[0] = '\0';
+        }
+        ObjString *directoryName =
+            directory[0] != '\0' ? jaiStringIntern(directory, strlen(directory)) : NULL;
+        module = execNamespace(space, directoryName);
         if (module == NULL) return false;
     }
 
     ObjFunction *fn = compileFragment(source->chars, source->length, "<exec>",
-                                      module, "exec");
+                                      module, "exec",
+                                      directory[0] != '\0' ? directory : NULL);
     if (fn == NULL) return false;
     if (!runFragment(fn, NULL)) return false;
     *out = NULL_VAL;
@@ -198,6 +221,6 @@ void jaiRegisterReflectPrimitives(void) {
     jaiDefineNative("__prim__.jaic_build_id", nReflectBuildId,   0, 0);
     jaiDefineNative("__prim__.compile",     nReflectCompile,     1, 2);
     jaiDefineNative("__prim__.eval",        nReflectEval,        1, 1);
-    jaiDefineNative("__prim__.exec",        nReflectExec,        1, 2);
+    jaiDefineNative("__prim__.exec",        nReflectExec,        1, 3);
     jaiDefineNative("__prim__.globals",     nReflectGlobals,     0, 0);
 }
