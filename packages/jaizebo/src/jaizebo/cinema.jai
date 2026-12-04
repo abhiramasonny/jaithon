@@ -2,7 +2,16 @@
 #: that pans and zooms to keep its subject framed. Each returns a std.render `Camera` per frame.
 import std.math as math
 from std.linalg import quat, transform, vec3
-from std.render import Camera, look_at
+from std.render import Camera, RenderSettings, TONEMAP_ACES, look_at
+
+#: The look the demos record with: the renderer's photoreal settings with ACES tone mapping (more contrast and
+#: saturation than AgX for a sunlit outdoor scene) and a third of a stop under.
+pub fn demo_settings() -> RenderSettings {
+    let s = RenderSettings()
+    s.tonemap = TONEMAP_ACES
+    s.exposure_compensation = -0.3
+    return s
+}
 
 #: The point to aim at from `eye` so that `subject` lands `thirds` of the half-width right of center (negative
 #: is left; -1/3 puts it on the left third line) for a 16:9 frame with vertical field of view `fov_y`.
@@ -13,6 +22,16 @@ pub fn framed(eye: vec3, subject: vec3, fov_y: float, thirds: float) -> vec3 {
     let right = d.cross(vec3(0.0, 0.0, 1.0)).normalized()
     let half = math.tan(fov_y / 2.0) * 16.0 / 9.0
     return subject - right * (thirds * half * dist)
+}
+
+#: Where `point` lands in a 16:9 frame from `cam`, as `[x, y]` in -1 to 1 (center 0, right and up positive), or
+#: null when it is behind the camera.
+pub fn screen_position(cam: Camera, point: vec3) -> list[float]? {
+    let local = cam.pose.inverse().apply(point)
+    if local.x <= 0.0 { return null }
+    let half_h = math.tan(cam.fov_y / 2.0)
+    let half_w = half_h * 16.0 / 9.0
+    return [-local.y / local.x / half_w, local.z / local.x / half_h]
 }
 
 #: Ease between two cameras: positions and fields of view interpolated, orientations by normalized quaternion

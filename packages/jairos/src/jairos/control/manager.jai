@@ -64,7 +64,8 @@ fn _sorted_names(names: list[str]) -> list[str] { return sorted(names) }
 #: `hardware_components_initial_state.unconfigured` / `.inactive` (components not to activate at start),
 #: `plugin_modules` (modules imported at start so their controllers and hardware register), and
 #: `gc_pause_budget_us` (incremental GC slice for the real-time loop, default 200), and
-#: `enforce_command_limits` (clamp commands to the URDF and interface limits before `write`, default false as Jazzy).
+#: `enforce_command_limits` (limit commands to the URDF and interface limits before `write` and throw on an
+#: out-of-bounds actual position, default false as Jazzy).
 #:
 #: ```
 #: let cm = ControllerManager(robot_description: urdf, parameter_overrides: {"update_rate": 500})
@@ -581,7 +582,6 @@ pub class ControllerManager extends Node {
         }
         for n in self.chain_sorted(to_deactivate) { self.deactivate_one(n) }
         rm.perform_command_mode_switch(start_ifaces, stop_ifaces)
-        rm.limiter.reset()
         var failed: list[str] = []
         for n in self.chain_sorted(to_activate).reversed() {
             if not self.activate_one(n) { failed.push(n) }
