@@ -21,3 +21,13 @@ tsan:
 	@for bench in tests/bench/isolate/*.jai; do \
 	    $(TSAN_ENV) ./jaithon-tsan run "$$bench" || exit 1; \
 	done
+
+# The posix PNG and JPEG decoders under ASan and UBSan on mutated files (libjpeg needed for the JPEG half).
+IMAGE_FUZZ_ROUNDS ?= 100000
+.PHONY: image-fuzz
+image-fuzz:
+	@mkdir -p build-image-fuzz
+	@$(CC) -O1 -g -DJAI_POSIX_CODECS -fsanitize=address,undefined -fno-sanitize-recover=undefined \
+	    -fno-omit-frame-pointer -Isrc tests/fuzz/image_codecs.c src/native/posix/png.c src/native/posix/jpeg.c \
+	    -o build-image-fuzz/image_codecs -lz -lpthread -ldl
+	@ASAN_OPTIONS=abort_on_error=1 build-image-fuzz/image_codecs $(IMAGE_FUZZ_ROUNDS)
