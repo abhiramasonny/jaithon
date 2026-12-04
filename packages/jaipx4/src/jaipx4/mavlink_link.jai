@@ -23,6 +23,7 @@ const MISSION_TIMEOUT: int = 5000000
 const MISSION_RETRY: int = 250000
 let MAX_COUNT: list[int] = [2000, 64, 8]
 
+const HEARTBEAT_TIMEOUT_US: int = 2500000
 const WPM_IDLE: int = 0
 const WPM_SENDLIST: int = 1
 const WPM_GETLIST: int = 2
@@ -133,6 +134,11 @@ pub class MavlinkLink {
     pub var sent: int
     pub var gcs_seen: bool
     pub var crc: list[int]
+    var hb_gcs: int
+    var hb_checked: int
+    var tstatus_gcs: bool
+    var tstatus_time: int
+    var tstatus_updated: bool
     var sock: UdpSocket
     var parser: mav.Parser
     var seq: int
@@ -186,6 +192,11 @@ pub class MavlinkLink {
         self.received = 0
         self.sent = 0
         self.gcs_seen = false
+        self.hb_gcs = 0
+        self.hb_checked = 0
+        self.tstatus_gcs = false
+        self.tstatus_time = 0
+        self.tstatus_updated = false
         self.crc = [0, 0, 0]
         self.parser = mav.Parser()
         self.seq = 0
@@ -261,6 +272,17 @@ pub class MavlinkLink {
         }
     }
 
+    #: MavlinkReceiver::CheckHeartbeats: every half timeout (or forced by a heartbeat) the GCS counts as present when
+    #: its last heartbeat is within HEARTBEAT_TIMEOUT_US; telemetry_status then carries that to the commander.
+    fn _check_heartbeats(self, t: int, force: bool) -> void {
+        if t <= HEARTBEAT_TIMEOUT_US { return }
+        if t >= self.hb_checked + HEARTBEAT_TIMEOUT_US / 2 or force {
+            self.tstatus_gcs = t <= HEARTBEAT_TIMEOUT_US + self.hb_gcs
+            self.tstatus_updated = true
+            self.hb_checked = t
+        }
+    }
+
     #: COMMAND_ACK to whoever sent `command`.
     pub fn ack(self, command: int, result: int, target_system: int, target_component: int) -> void {
         self.send(
@@ -291,6 +313,12 @@ pub class MavlinkLink {
 
     #: Send the heartbeat, due streams, queued parameters and mission protocol retries at sim time `now`.
     pub fn update(self, now: int) -> void {
+        self._check_heartbeats(now, false)
+        if now - self.tstatus_time >= 1000000 or self.tstatus_updated {
+            self.tstatus_time = now
+            self.tstatus_updated = false
+            if self.tstatus_gcs { self.vehicle.gcs_heartbeat(now) }
+        }
         if now - self.last_heartbeat >= 1000000 {
             self.last_heartbeat = now
             let hb = self.vehicle.telemetry("HEARTBEAT")
@@ -356,7 +384,8 @@ pub class MavlinkLink {
         if n == "HEARTBEAT" {
             if m.int_of("type") == 6 {
                 self.gcs_seen = true
-                self.vehicle.gcs_heartbeat(self.vehicle.now())
+                self.hb_gcs = self.vehicle.now()
+                self._check_heartbeats(self.hb_gcs, true)
             }
         } elif n == "PARAM_REQUEST_LIST" {
             if self._targets_us(m) {

@@ -164,6 +164,14 @@ fn _item(seq: int) -> dict[str, any] {
 
 fn test_param_list_with_hash_and_sets() -> void {
     let (link, v, gs) = _setup()
+    gs.send(link.local_port, "HEARTBEAT", {"type": 6})
+    let _early = _pump(link, v, gs, 2)
+    assert_eq(
+        v.gcs_seen,
+        0,
+        "a heartbeat within the first HEARTBEAT_TIMEOUT_US of boot is not checked yet"
+    )
+    v.t = 3000000
     gs.send(
         link.local_port,
         "HEARTBEAT",
