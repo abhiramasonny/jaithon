@@ -37,5 +37,17 @@ target_compile_options(musl_trig PRIVATE -O2 -ffp-contract=off -fno-builtin -fno
 target_compile_options(rl_oracle_exact PRIVATE -ffp-contract=off -fno-builtin -DEIGEN_DONT_VECTORIZE)
 target_link_libraries(rl_oracle_exact -Wl,--whole-archive musl_trig -Wl,--no-whole-archive ${DEPS})
 
+set(RL_TRACE_SRC $ENV{RL_TRACE_SRC})
+add_executable(rl_oracle_trace rl_oracle.cpp
+  ${RL_TRACE_SRC}/src/filter_base.cpp ${RL_TRACE_SRC}/src/filter_utilities.cpp ${RL_TRACE_SRC}/src/ekf.cpp
+  ${RL_TRACE_SRC}/src/ukf.cpp ${RL_TRACE_SRC}/src/ros_filter.cpp ${RL_TRACE_SRC}/src/ros_filter_utilities.cpp)
+target_include_directories(rl_oracle_trace BEFORE PRIVATE ${RL_TRACE_SRC}/include)
+target_compile_options(rl_oracle_trace PRIVATE -ffp-contract=off -fno-builtin -DEIGEN_DONT_VECTORIZE -DRL_TRACE_ON)
+target_link_libraries(rl_oracle_trace -Wl,--whole-archive musl_trig -Wl,--no-whole-archive ${DEPS})
+
+add_executable(eigen_ref eigen_ref.cpp)
+target_compile_options(eigen_ref PRIVATE -ffp-contract=off -fno-builtin -DEIGEN_DONT_VECTORIZE)
+target_link_libraries(eigen_ref Eigen3::Eigen)
+
 add_executable(musl_ref musl_ref.c)
 target_link_libraries(musl_ref -Wl,--whole-archive musl_trig -Wl,--no-whole-archive m)

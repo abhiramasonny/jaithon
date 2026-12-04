@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <fstream>
@@ -45,6 +46,29 @@ using robot_localization::RosUkf;
 
 static void put_i64(std::FILE * f, int64_t v) {std::fwrite(&v, 8, 1, f);}
 static void put_f64(std::FILE * f, double v) {std::fwrite(&v, 8, 1, f);}
+
+static std::FILE * g_trace = nullptr;
+
+// Called from the trace build's patched FilterBase: 1 before a correction, 2 after it, 3 after a
+// measurement's predict, 4 after integrateMeasurements' own predict. One record of int64 kind,
+// int64 measurement time, the measurement, update vector and covariance, then state and covariance.
+void rl_trace(int kind, const void * filter, const void * measurement)
+{
+  if (g_trace == nullptr) {return;}
+  auto * f = static_cast<const robot_localization::FilterBase *>(filter);
+  auto * m = static_cast<const robot_localization::Measurement *>(measurement);
+  put_i64(g_trace, kind);
+  put_i64(g_trace, m ? m->time_.nanoseconds() : -1);
+  for (int i = 0; i < 15; ++i) {put_f64(g_trace, m ? m->measurement_(i) : 0.0);}
+  for (int i = 0; i < 15; ++i) {put_f64(g_trace, m && m->update_vector_[i] ? 1.0 : 0.0);}
+  for (int i = 0; i < 225; ++i) {put_f64(g_trace, m ? m->covariance_(i / 15, i % 15) : 0.0);}
+  auto & ff = const_cast<robot_localization::FilterBase &>(*f);
+  const Eigen::VectorXd & x = ff.getState();
+  const Eigen::MatrixXd & p = ff.getEstimateErrorCovariance();
+  for (int i = 0; i < 15; ++i) {put_f64(g_trace, x(i));}
+  for (int i = 0; i < 225; ++i) {put_f64(g_trace, p(i / 15, i % 15));}
+  for (int i = 0; i < 225; ++i) {put_f64(g_trace, ff.transfer_function_jacobian_(i / 15, i % 15));}
+}
 
 struct Event
 {
@@ -270,6 +294,7 @@ int main(int argc, char ** argv)
   std::string bag = argv[3];
   std::string out = argv[4];
   std::string events_path = argc > 5 ? argv[5] : "";
+  if (const char * trace = std::getenv("RL_TRACE")) {g_trace = std::fopen(trace, "wb");}
   std::vector<const char *> args = {"rl_oracle"};
   rclcpp::init(static_cast<int>(args.size()), args.data());
   rclcpp::NodeOptions options;
@@ -290,5 +315,6 @@ int main(int argc, char ** argv)
     rc = run(filter, bag, out, events, 0);
   }
   rclcpp::shutdown();
+  if (g_trace) {std::fclose(g_trace);}
   return rc;
 }
