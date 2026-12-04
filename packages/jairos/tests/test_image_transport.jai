@@ -7,12 +7,12 @@ import jairos as ros
 from jairos import Context, TimeSource, SingleThreadedExecutor, Node, Time
 from jairos.image import encode_png, decode_png, encode_jpeg, decode_jpeg, ImagePublisher, ImageSubscriber
 from jairos.image import CameraPublisher, CameraSubscriber, camera_info_topic, compress, decompress, list_transports
-from jairos.image import encode_compressed_depth, decode_compressed_depth, CvBridge, CvBridgeError
+from jairos.image import encode_compressed_depth, decode_compressed_depth, CvBridge, CvBridgeError, CodecError
 from jairos.message_filters import SimpleFilter, Cache, TimeSynchronizer, ApproximateTimeSynchronizer, Chain, PassThrough
 from jairos.msg.sensor_msgs import Image, CameraInfo
 from jairos.msg.std_msgs import Header
 from jairos.msg.builtin_interfaces import Time as TimeMsg
-from std.test import assert_eq, assert_true, assert_false, assert_throws
+from std.test import assert_eq, assert_true, assert_false, assert_throws, assert_near
 
 fn golden(name: str) -> str {
     for line in __prim__.traceback() {
@@ -265,4 +265,33 @@ fn test_png_round_trips_every_8bit_layout() -> void {
             })
         }
     }
+}
+
+fn test_compressed_depth_rvl() -> void {
+    let tiny = Image(height: 1, width: 3, encoding: "16UC1", step: 6)
+    tiny.data = __prim__.bytes_pack(0, "3H", [[0, 0, 5]])
+    let (t, tf) = encode_compressed_depth(tiny, format: "rvl")
+    assert_eq(tf, "16UC1; compressedDepth rvl")
+    assert_eq(t.slice(12, t.len()), bytes([3, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0xA1, 0x21]))
+    var px: list[int] = []
+    for i in 0..64 * 48 { px.push(if i % 7 == 0 { 0 } else { 500 + i % 97 * 13 }) }
+    let mm = Image(height: 48, width: 64, encoding: "16UC1", step: 128)
+    mm.data = __prim__.bytes_pack(0, f"{px.len()}H", [px])
+    let (d16, f16) = encode_compressed_depth(mm, format: "rvl")
+    assert_eq(decode_compressed_depth(d16, "16UC1", "rvl").data, mm.data)
+    let depth = Image(height: 1, width: 4, encoding: "32FC1", step: 16)
+    depth.data = __prim__.bytes_pack(0, "4f", [[0.5, 2.0, 12.0, 3.25]])
+    let (df, ff) = encode_compressed_depth(depth, format: "rvl")
+    assert_eq(ff, "32FC1; compressedDepth rvl")
+    let back: list[any] = __prim__.bytes_unpack(
+        "4f",
+        decode_compressed_depth(df, "32FC1", "rvl").data,
+        0,
+        0
+    )
+    let vals: list[float] = back[0]
+    assert_near(vals[0], 0.5, 0.001)
+    assert_near(vals[3], 3.25, 0.01)
+    assert_true(vals[2] != vals[2])
+    assert_throws(CodecError, || decode_compressed_depth(df.slice(0, 20), "32FC1", "rvl"))
 }

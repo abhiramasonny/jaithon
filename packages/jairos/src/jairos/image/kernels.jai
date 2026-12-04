@@ -1,5 +1,5 @@
 #: Typed-tier kernels for image codecs on flat byte lists: channel swaps, 16-bit byte swaps, PNG
-#: unfiltering of all five scanline filters.
+#: unfiltering of all five scanline filters, and the RVL depth codec.
 @compile
 fn swap_channels(px: list[int], stride: int) -> void {
     var i: int = 0
@@ -108,4 +108,121 @@ fn clip_depth16(values: list[int], limit: int) -> void {
     for i in 0..values.len() {
         if values[i] > limit { values[i] = 0 }
     }
+}
+
+@compile
+fn rvl_put(value: int, state: list[int], out: list[int]) -> void {
+    var v: int = value
+    var more: bool = true
+    while more {
+        var nibble: int = v & 7
+        v = v >> 3
+        if v != 0 { nibble = nibble | 8 }
+        state[0] = (state[0] << 4 | nibble) & 0xFFFFFFFF
+        state[1] = state[1] + 1
+        if state[1] == 8 {
+            out[state[2]] = state[0]
+            state[2] = state[2] + 1
+            state[1] = 0
+            state[0] = 0
+        }
+        more = v != 0
+    }
+}
+
+@compile
+fn rvl_encode(px: list[int], out: list[int], state: list[int]) -> int {
+    let n: int = px.len()
+    var i: int = 0
+    var previous: int = 0
+    state[0] = 0
+    state[1] = 0
+    state[2] = 0
+    while i < n {
+        var zeros: int = 0
+        while i < n and px[i] == 0 {
+            zeros += 1
+            i += 1
+        }
+        rvl_put(zeros, state, out)
+        var nonzeros: int = 0
+        var j: int = i
+        while j < n and px[j] != 0 {
+            nonzeros += 1
+            j += 1
+        }
+        rvl_put(nonzeros, state, out)
+        for k in 0..nonzeros {
+            let current: int = px[i]
+            let delta: int = current - previous
+            var positive: int = delta * 2
+            if delta < 0 { positive = -delta * 2 - 1 }
+            rvl_put(positive, state, out)
+            previous = current
+            i += 1
+        }
+    }
+    if state[1] != 0 {
+        out[state[2]] = state[0] << 4 * (8 - state[1]) & 0xFFFFFFFF
+        state[2] = state[2] + 1
+    }
+    return state[2]
+}
+
+@compile
+fn rvl_get(words: list[int], state: list[int]) -> int {
+    var value: int = 0
+    var shift: int = 0
+    var more: bool = true
+    while more {
+        if state[1] == 0 {
+            if state[2] < words.len() {
+                state[0] = words[state[2]]
+            } else {
+                state[0] = 0
+            }
+            state[2] = state[2] + 1
+            state[1] = 8
+        }
+        let nibble: int = state[0] >> 28 & 15
+        value = value | (nibble & 7) << shift
+        state[0] = state[0] << 4 & 0xFFFFFFFF
+        state[1] = state[1] - 1
+        shift += 3
+        more = nibble & 8 != 0
+    }
+    return value
+}
+
+@compile
+fn rvl_decode(words: list[int], out: list[int], state: list[int]) -> bool {
+    let n: int = out.len()
+    var left: int = n
+    var o: int = 0
+    var previous: int = 0
+    state[0] = 0
+    state[1] = 0
+    state[2] = 0
+    while left > 0 {
+        let zeros: int = rvl_get(words, state)
+        left -= zeros
+        if left < 0 { return false }
+        for k in 0..zeros {
+            out[o] = 0
+            o += 1
+        }
+        let nonzeros: int = rvl_get(words, state)
+        left -= nonzeros
+        if left < 0 { return false }
+        for k in 0..nonzeros {
+            let positive: int = rvl_get(words, state)
+            var delta: int = positive >> 1
+            if positive & 1 != 0 { delta = -delta - 1 }
+            previous = previous + delta & 0xFFFF
+            out[o] = previous
+            o += 1
+        }
+        if state[2] > words.len() { return false }
+    }
+    return true
 }

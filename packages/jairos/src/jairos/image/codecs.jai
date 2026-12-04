@@ -2,6 +2,7 @@
 #: JPEG (jaicv's baseline codec, imported on first use) and zstd, between `sensor_msgs/Image` and bytes.
 from ..msg.sensor_msgs import Image
 from .kernels import swap_channels, swap_bytes16, unfilter, depth_to_inverse, inverse_to_depth, clip_depth16
+from .kernels import rvl_encode, rvl_decode
 
 let _SIG: bytes = bytes([137, 80, 78, 71, 13, 10, 26, 10])
 
@@ -361,15 +362,20 @@ pub fn encode_zstd(img: Image, level: int = 3) -> bytes {
 }
 
 #: compressed_depth_image_transport's encoding of a 32FC1 (metres) or 16UC1 (millimetres) depth image:
-#: a 12-byte header (format 0, two float32 quantization parameters) and a 16-bit PNG. Float depth is
-#: stored as quantized inverse depth `a / d + b` with `a = q (q + 1)`, `b = 1 - a / depth_max`; 16-bit depth
-#: beyond `depth_max` metres is zeroed. Returns the data and the `format` string.
+#: a 12-byte header (format 0, two float32 quantization parameters) and a 16-bit PNG, or with `format`
+#: `rvl` the width, height and RVL words. Float depth is stored as quantized inverse depth `a / d + b` with
+#: `a = q (q + 1)`, `b = 1 - a / depth_max`; 16-bit depth beyond `depth_max` metres is zeroed. Returns the
+#: data and the `format` string.
 pub fn encode_compressed_depth(
     img: Image,
     depth_max: float = 10.0,
     depth_quantization: float = 100.0,
-    png_level: int = 9
+    png_level: int = 9,
+    format: str = "png"
 ) -> (bytes, str) {
+    if format != "png" and format != "rvl" {
+        throw CodecError(f"unknown compressedDepth format '{format}'")
+    }
     let e = img.encoding.upper()
     let n = img.width * img.height
     var a = 0.0
@@ -390,24 +396,58 @@ pub fn encode_compressed_depth(
             f"Compression requires single-channel 32bit-floating point or 16bit raw depth images (input format is: {img.encoding})."
         )
     }
-    let m = Image(height: img.height, width: img.width, encoding: "mono16", step: img.width * 2)
-    m.data = __prim__.bytes_pack(0, f"{n}H", [inv])
     let fields: list[any] = [0, a, b]
     let header = __prim__.bytes_pack(0, "iff", fields)
+    if format == "rvl" {
+        var words: list[int] = [0] * (n + 8)
+        let count = rvl_encode(inv, words, [0, 0, 0])
+        let size: list[any] = [img.width, img.height]
+        let body = __prim__.bytes_pack(0, f"II{count}I", size + [words.slice(0, count)])
+        return (__prim__.bytes_join([header, body]), img.encoding + "; compressedDepth rvl")
+    }
+    let m = Image(height: img.height, width: img.width, encoding: "mono16", step: img.width * 2)
+    m.data = __prim__.bytes_pack(0, f"{n}H", [inv])
     return (
         __prim__.bytes_join([header, encode_png(m, png_level)]),
         img.encoding + "; compressedDepth png"
     )
 }
 
-#: Decode compressedDepth `data` back to an Image of `encoding` (32FC1 gets NaN where the depth was invalid).
-pub fn decode_compressed_depth(data: bytes, encoding: str) -> Image {
+#: Decode compressedDepth `data` (`format` `png` or `rvl`) back to an Image of `encoding` (32FC1 gets NaN
+#: where the depth was invalid).
+pub fn decode_compressed_depth(data: bytes, encoding: str, format: str = "png") -> Image {
     if data.len() <= 12 { throw CodecError("compressedDepth data is shorter than its header") }
     let head: list[any] = __prim__.bytes_unpack("iff", data, 0, 0)
-    let png = decode_png(data.slice(12, data.len()))
+    var raw: list[int] = []
+    var png = Image()
+    if format == "rvl" {
+        if data.len() < 20 { throw CodecError("Received malformed RVL-encoded image.") }
+        let dims: list[any] = __prim__.bytes_unpack("II", data, 12, 0)
+        png.width = dims[0]
+        png.height = dims[1]
+        let pixels = png.width * png.height
+        if pixels == 0 or pixels > (data.len() - 12) * 5 {
+            throw CodecError(
+                f"Received malformed RVL-encoded image. It reports size {png.width}x{png.height}."
+            )
+        }
+        let count = (data.len() - 20) // 4
+        let body: list[any] = __prim__.bytes_unpack(f"{count}I", data, 20, 0)
+        raw = [0] * pixels
+        if not rvl_decode(body[0], raw, [0, 0, 0]) {
+            throw CodecError("Received malformed RVL-encoded image.")
+        }
+    } else {
+        png = decode_png(data.slice(12, data.len()))
+        let unpacked: list[any] = __prim__.bytes_unpack(
+            f"{png.width * png.height}H",
+            png.data,
+            0,
+            0
+        )
+        raw = unpacked[0]
+    }
     let n = png.width * png.height
-    let unpacked: list[any] = __prim__.bytes_unpack(f"{n}H", png.data, 0, 0)
-    let raw: list[int] = unpacked[0]
     let out = Image(height: png.height, width: png.width, encoding: encoding)
     if encoding.upper() == "32FC1" {
         var depth: list[float] = [0.0] * n
