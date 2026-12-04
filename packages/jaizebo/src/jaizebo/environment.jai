@@ -1,22 +1,39 @@
 #: Default worlds for demos and the viewer: textured PBR ground, a sky and sun tuned for outdoor light, a landing
 #: pad, painted markings and a few props for scale, all render-only (no physics).
 import std.math as math
-from std.linalg import vec3
+import std.os as os
+from std.io import Path
+from std.linalg import quat, transform, vec3
 from std.render import Material, Mesh, Node, Scene, Texture, box, cone, cylinder, merged, plane, sphere, transformed
 from std.render import translation16
-from std.render.data import MeshData
-from .looks import pad_png, surface_png, terrain
+from std.render.data import MeshData, ModelData
+from .looks import TextureCache, pad_png, surface_png, terrain
+from .scene_sync import visual_model
 from .scatter import Scatter, canopy, conifer, grass_tuft, rock
 
 #: Render-only surroundings added to a `Scene`.
 pub class Environment {
     pub let scene: Scene
     pub var nodes: list[Node]
+    pub var assets: str
+    var _cache: TextureCache
 
     #: Add a `kind` world ("airfield": asphalt apron in grass with a pad; "lab": concrete hall floor) to `scene`.
-    pub fn init(self, scene: Scene, kind: str = "airfield", pad: bool = true, props: bool = true) {
+    #: Photographed surfaces and props come from a Polyhaven-layout `assets` folder (`textures/<name>/<name>_diff_2k.jpg`,
+    #: `models/<name>/<name>_1k.gltf`; default `$JAIZEBO_ASSETS` or `~/Developer/datasets/polyhaven`), with
+    #: procedural stand-ins when files are missing.
+    pub fn init(
+        self,
+        scene: Scene,
+        kind: str = "airfield",
+        pad: bool = true,
+        props: bool = true,
+        assets: str? = null
+    ) {
         self.scene = scene
         self.nodes = []
+        self.assets = (assets ?? os.env("JAIZEBO_ASSETS")) ?? f"{os.home_dir()}/Developer/datasets/polyhaven"
+        self._cache = TextureCache()
         self._sky(kind)
         if kind == "lab" {
             self._ground("concrete", 3.0, 0.82, 0.0, 0.0)
@@ -54,8 +71,52 @@ pub class Environment {
         return n
     }
 
+    fn _texture(self, name: str, fallback: str, seed: int) -> Texture {
+        for size in ["2k", "1k", "4k"] {
+            let path = f"{self.assets}/textures/{name}/{name}_diff_{size}.jpg"
+            if Path(path).is_file() {
+                let t = self._cache.file(path)
+                if t is not null { return t ?? Texture(surface_png(fallback, 512, seed)) }
+            }
+        }
+        return Texture(surface_png(fallback, 512, seed))
+    }
+
+    #: The Polyhaven glTF model `name` from `assets/models`, or null when it is not on disk.
+    pub fn asset_model(self, name: str) -> ModelData? {
+        for size in ["1k", "2k"] {
+            let path = f"{self.assets}/models/{name}/{name}_{size}.gltf"
+            if Path(path).is_file() { return visual_model(path) }
+        }
+        return null
+    }
+
+    #: Place model asset `name` at `(x, y)` turned `yaw` radians and scaled by `scale`; false when it is missing.
+    pub fn add_asset(
+        self,
+        name: str,
+        x: float,
+        y: float,
+        yaw: float = 0.0,
+        scale: float = 1.0
+    ) -> bool {
+        let model = self.asset_model(name)
+        if model is null { return false }
+        let half = yaw / 2.0
+        let pose = transform(quat(0.0, 0.0, math.sin(half), math.cos(half)), vec3(x, y, 0.0))
+        for n in self.scene.add_model(model ?? ModelData(), pose, scale) {
+            n.set_ids(0, 0)
+            self.nodes.push(n)
+        }
+        return true
+    }
+
     fn _ground(self, kind: str, tile: float, rough: float, z: float, hills: float) -> void {
-        let tex = Texture(surface_png(kind, 512, 7))
+        let tex = if kind == "grass" {
+            self._texture("aerial_grass_rock", "grass", 7)
+        } else {
+            self._texture("concrete_floor_worn_001", "concrete", 7)
+        }
         let rings = [0.0, 70.0, 150.0, 260.0, 400.0, 1e9]
         for i in 0..rings.len() - 1 {
             let mid = if i == rings.len() - 2 { 600.0 } else { (rings[i] + rings[i + 1]) / 2.0 }
@@ -74,9 +135,9 @@ pub class Environment {
     }
 
     fn _apron(self) -> void {
-        let tex = Texture(surface_png("asphalt", 512, 3))
+        let tex = self._texture("asphalt_02", "asphalt", 3)
         let mat = Material([1.0, 1.0, 1.0, 1.0], 0.0, 0.8, texture: tex)
-        let _a = self._add(Mesh(plane(36.0, 36.0, 3.0)), mat, translation16(5.0, 5.0, 0.0))
+        let _a = self._add(Mesh(plane(36.0, 36.0, 4.0)), mat, translation16(5.0, 5.0, 0.0))
         let paint = Material([0.82, 0.82, 0.78, 1.0], 0.0, 0.6)
         let yellow = Material([0.85, 0.62, 0.05, 1.0], 0.0, 0.6)
         let edge = Mesh(
@@ -212,7 +273,50 @@ pub class Environment {
         let crown = transformed(canopy(2), translation16(0.0, 0.0, 0.62))
         let pine_trunk = transformed(cylinder(0.035, 0.3, 8), translation16(0.0, 0.0, 0.15))
         let pine = transformed(conifer(4), translation16(0.0, 0.0, 0.2))
-        let bands = [(85.0, 150.0, 90, 60), (150.0, 260.0, 160, 140), (260.0, 420.0, 220, 220)]
+        let pine_model = self.asset_model("pine_tree_01")
+        let fir_model = self.asset_model("fir_tree_01")
+        var real = false
+        if pine_model is not null and fir_model is not null {
+            real = true
+            let _a = cover.add_model(
+                pine_model ?? ModelData(),
+                14,
+                45.0,
+                110.0,
+                0.9,
+                1.3,
+                31,
+                fog_amount(80.0),
+                false
+            )
+            let _b = cover.add_model(
+                fir_model ?? ModelData(),
+                14,
+                45.0,
+                120.0,
+                0.9,
+                1.4,
+                33,
+                fog_amount(85.0),
+                false
+            )
+            let _c = cover.add_model(
+                fir_model ?? ModelData(),
+                22,
+                120.0,
+                220.0,
+                1.0,
+                1.5,
+                35,
+                fog_amount(170.0),
+                false
+            )
+        }
+        let bands = if real {
+            [(220.0, 320.0, 150, 200), (320.0, 460.0, 220, 260)]
+        } else {
+            [(85.0, 150.0, 90, 60), (150.0, 260.0, 160, 140), (260.0, 420.0, 220, 220)]
+        }
         for (i, band) in bands.enumerate() {
             let (r0, r1, broad, pines) = band
             let f = fog_amount((r0 + r1) / 2.0)
@@ -289,9 +393,39 @@ pub class Environment {
         for (x, y) in [(-4.0, -4.0), (4.5, -4.0), (-4.0, 13.0), (14.0, -4.0), (14.0, 14.0), (5.0, 15.5)] {
             self.add_cone(x, y)
         }
-        self.add_crate(-8.0, 9.0, 0.9, 0.3)
-        self.add_crate(-7.1, 9.4, 0.7, -0.2)
-        self.add_crate(-7.6, 9.1, 0.6, 0.9)
+        if not self.add_asset("wooden_crate_01", -8.0, 9.0, 0.3) {
+            self.add_crate(-8.0, 9.0, 0.9, 0.3)
+        }
+        if not self.add_asset("wooden_crate_01", -7.0, 9.5, -0.2, 0.9) {
+            self.add_crate(-7.1, 9.4, 0.7, -0.2)
+        }
+        let _b1 = self.add_asset("barrel_03", -6.2, 8.4, 0.0)
+        let _b2 = self.add_asset("barrel_03", -6.0, 9.3, 1.0)
+        let _b3 = self.add_asset("barrel_03", -8.9, 10.2, 2.0)
+        let _u = self.add_asset("utility_box_01", 21.5, -12.0, 1.57)
+        for k in 0..6 {
+            let _w = self.add_asset("concrete_road_barrier", -16.0 + 1.9 * k, -15.2, 0.0)
+        }
+        for (x, y) in [(-13.5, -13.5), (23.5, -13.5), (23.5, 23.5), (-13.5, 23.5)] {
+            let _l = self.add_asset("street_lamp_01", x, y, 0.785, 1.3)
+        }
+        let spots = [
+            (-19.0, 4.0, 0.4, 1.2),
+            (-24.0, -9.0, 1.9, 0.9),
+            (30.0, 8.0, 2.5, 1.4),
+            (28.0, 21.0, 0.9, 1.0),
+            (6.0, 31.0, 3.1, 1.6),
+            (-9.0, 33.0, 1.2, 0.8),
+            (14.0, -24.0, 2.2, 1.1),
+            (-20.0, 26.0, 0.1, 1.3),
+            (40.0, -3.0, 1.0, 2.0),
+            (-35.0, 12.0, 2.7, 1.7),
+        ]
+        for (i, spot) in spots.enumerate() {
+            let (x, y, yaw, sc) = spot
+            let name = if i % 3 == 2 { "rock_moss_set_01" } else { "boulder_01" }
+            let _r = self.add_asset(name, x, y, yaw, sc)
+        }
         self._hangar(32.0, -26.0, 24.0, 16.0, 9.0, 0.1)
         self._hangar(-30.0, 30.0, 18.0, 12.0, 7.0, -0.4)
     }

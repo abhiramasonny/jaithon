@@ -3,7 +3,7 @@
 import std.math as math
 from std.gpu.launch import GPU, array
 from std.linalg import mat44, vec4
-from std.render import Material, Mesh, Node, Scene, cone, cylinder, merged, sphere, transformed
+from std.render import Material, Mesh, ModelData, Node, Scene, cone, cylinder, merged, mul16, sphere, transformed
 from std.render.data import MeshData, compute_normals
 from .looks import terrain_height
 
@@ -219,6 +219,21 @@ pub fn conifer(seed: int = 4) -> MeshData {
     return merged(parts)
 }
 
+@compile
+fn _compose(n: int, parts: list[float], src: list[float], out: list[float]) -> void {
+    for i in 0..n {
+        let o = 16 * i
+        for r in 0..4 {
+            for c in 0..4 {
+                out[o + 4 * r + c] = src[o + 4 * r] * parts[c] +
+                    src[o + 4 * r + 1] * parts[4 + c] +
+                    src[o + 4 * r + 2] * parts[8 + c] +
+                    src[o + 4 * r + 3] * parts[12 + c]
+            }
+        }
+    }
+}
+
 #: A set of instanced ground-cover nodes added to a scene, kept clear of a rectangle (`keep`: x0, x1, y0, y1).
 pub class Scatter {
     pub let scene: Scene
@@ -247,6 +262,75 @@ pub class Scatter {
         self.peak = peak
         self.haze = [0.66, 0.74, 0.84]
         self._arrays = []
+    }
+
+    #: Scatter `count` copies of a loaded model (every part instanced, Y-up files turned Z-up) between `r_min` and
+    #: `r_max` meters, scaled `s_min` to `s_max`, faded a fraction `fog` toward `haze`; returns how many were placed.
+    pub fn add_model(
+        self,
+        model: ModelData,
+        count: int,
+        r_min: float,
+        r_max: float,
+        s_min: float,
+        s_max: float,
+        salt: int = 1,
+        fog: float = 0.0,
+        shadows: bool = true
+    ) -> int {
+        let place = array(mat44, count, device: GPU)
+        let k = self.keep
+        let n = _place(
+            count,
+            salt,
+            r_min,
+            r_max,
+            k[0],
+            k[1],
+            k[2],
+            k[3],
+            s_min,
+            s_max,
+            0.04,
+            0.0,
+            place._storage()
+        )
+        let st = place._storage()
+        for i in 0..n {
+            let o = 16 * i
+            st[o + 11] += terrain_height(st[o + 3], st[o + 7], self.flat, self.rise, self.peak) -
+                0.05
+        }
+        let up = if model.y_up {
+            [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]
+        } else {
+            [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]
+        }
+        for part in model.parts {
+            let mats = array(mat44, count, device: GPU)
+            _compose(n, mul16(up, part.matrix), st, mats._storage())
+            let base = Material.from_data(part.material)
+            let m = Material(
+                [
+                    base.base_color[0] * (1.0 - fog),
+                    base.base_color[1] * (1.0 - fog),
+                    base.base_color[2] * (1.0 - fog),
+                    base.base_color[3],
+                ],
+                base.metallic,
+                base.roughness,
+                [self.haze[0] * fog, self.haze[1] * fog, self.haze[2] * fog],
+                texture: base.texture,
+                cast_shadows: shadows
+            )
+            let node = self.scene.add_instances(Mesh(part.mesh), mats, m)
+            node.set_ids(0, 0)
+            self.scene.set_instance_count(node, mats, n)
+            self.nodes.push(node)
+            self._arrays.push(mats)
+        }
+        self._arrays.push(place)
+        return n
     }
 
     #: Scatter `count` instances of `mesh` between `r_min` and `r_max` meters from the origin, scaled `s_min` to

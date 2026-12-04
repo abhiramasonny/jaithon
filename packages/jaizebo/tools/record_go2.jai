@@ -75,7 +75,7 @@ let sync = SceneSync(w, planes: false)
 let env = Environment(sync.scene, "airfield", pad: false)
 let orbit = OrbitRig(vec3(0.0, 0.0, 0.25), 1.6, 0.45, 0.12, -2.0, 0.6)
 let chase = ChaseCam(0.9, 0.35, 1.7, fov_y: 0.6, rate: 2.0)
-chase.thirds = -1.0 / 3.0
+chase.thirds = -0.2
 
 class Clock {
     pub var last: float
