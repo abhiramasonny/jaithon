@@ -136,6 +136,20 @@ fn test_content_filter_grammar() -> void {
     assert_throws(ros.FilterError, || ContentFilter("(data = 'x'"))
 }
 
+fn test_content_filter_fast_dds_grammar() -> void {
+    let s = String(data: "hello world")
+    assert_true(ContentFilter("data LIKE 'hel*o w?rld'").matches(s))
+    assert_true(ContentFilter("data MATCH 'h[a-z]+ w.*'").matches(s))
+    assert_false(ContentFilter("data MATCH 'world'").matches(s))
+    assert_true(ContentFilter("data MATCH %0", ["'.*o w.*'"]).matches(s))
+    assert_true(ContentFilter("data = `hello world'").matches(s))
+    let i = Int32(data: 26)
+    assert_true(ContentFilter("data = 0x1A").matches(i))
+    assert_true(ContentFilter("0x10 < data AND data < 0X1b").matches(i))
+    assert_false(ContentFilter("data = -0x1A").matches(i))
+    assert_true(ContentFilter("27 > data").matches(i))
+}
+
 fn test_init_writes_the_rcl_log_file() -> void {
     let dir = f"{temp_dir()}/jairos_log_{pid()}"
     set_env("ROS_LOG_DIR", dir)

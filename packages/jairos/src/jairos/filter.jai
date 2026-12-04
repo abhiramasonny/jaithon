@@ -1,5 +1,8 @@
 #: Content filters: the DDS-SQL subset ROS 2 content-filtered topics use (comparisons, BETWEEN, LIKE,
-#: AND/OR/NOT, parentheses, `%n` parameters), parsed once and evaluated on message objects.
+#: AND/OR/NOT, parentheses, `%n` parameters), parsed once and evaluated on message objects. Fast DDS's
+#: grammar is the reference: MATCH takes a regular expression, LIKE also takes `*` and `?`, integers
+#: may be hex, and a string may open with a backquote.
+from std.re import Regex
 
 #: A filter expression that does not parse or names a field the message type lacks.
 pub class FilterError extends ValueError {
@@ -14,6 +17,13 @@ fn _is_ident(c: str) -> bool { return _is_ident_start(c) or c >= "0" and c <= "9
 
 fn _is_digit(c: str) -> bool { return c >= "0" and c <= "9" }
 
+fn _hex_digit(c: str) -> int { return if c.len() == 1 { "0123456789abcdef".find(c.lower()) } else { -1 } }
+
+fn _hex_at(text: str, i: int) -> bool {
+    let k = if text[i] == "-" or text[i] == "+" { i + 1 } else { i }
+    return k + 2 < text.len() and text[k] == "0" and (text[k + 1] == "x" or text[k + 1] == "X") and _hex_digit(text[k + 2]) >= 0
+}
+
 fn _tokens(text: str) -> list[(str, any)] {
     var out: list[(str, any)] = []
     var i = 0
@@ -25,7 +35,7 @@ fn _tokens(text: str) -> list[(str, any)] {
         } elif c == "(" or c == ")" {
             out.push((c, c))
             i += 1
-        } elif c == "'" {
+        } elif c == "'" or c == "`" {
             var j = i + 1
             while j < n and text[j] != "'" { j += 1 }
             if j >= n { throw FilterError(f"unterminated string in filter: {text}") }
@@ -36,6 +46,17 @@ fn _tokens(text: str) -> list[(str, any)] {
             while j < n and _is_digit(text[j]) { j += 1 }
             if j == i + 1 { throw FilterError(f"'%' must be followed by a parameter number in filter: {text}") }
             out.push(("param", text.slice(i + 1, j).to_int() ?? 0))
+            i = j
+        } elif _hex_at(text, i) {
+            var j = i
+            if c == "-" or c == "+" { j += 1 }
+            j += 2
+            var v = 0
+            while j < n and _hex_digit(text[j]) >= 0 {
+                v = v * 16 + _hex_digit(text[j])
+                j += 1
+            }
+            out.push(("lit", if c == "-" { -v } else { v }))
             i = j
         } elif _is_digit(c) or (c == "-" or c == "+") and i + 1 < n and _is_digit(text[i + 1]) {
             var j = i + 1
@@ -49,7 +70,7 @@ fn _tokens(text: str) -> list[(str, any)] {
             while j < n and _is_ident(text[j]) { j += 1 }
             let word = text.slice(i, j)
             let up = word.upper()
-            if up == "AND" or up == "OR" or up == "NOT" or up == "BETWEEN" or up == "LIKE" {
+            if up == "AND" or up == "OR" or up == "NOT" or up == "BETWEEN" or up == "LIKE" or up == "MATCH" {
                 out.push((up, up))
             } elif up == "TRUE" {
                 out.push(("lit", true))
@@ -161,6 +182,10 @@ class _Parser {
             self.take()
             return ["like", left, self.operand(), negate]
         }
+        if k == "MATCH" {
+            self.take()
+            return ["match", left, self.operand(), negate, null]
+        }
         if negate { throw FilterError(f"NOT must precede BETWEEN or LIKE here, in filter: {self.text}") }
         let op = self.take()
         if op[0] != "op" { throw FilterError(f"expected a comparison after a field, found '{op[1]}' in filter: {self.text}") }
@@ -184,12 +209,12 @@ fn _param_value(text: str) -> any {
 fn _like(text: str, pattern: str, i: int, j: int) -> bool {
     if j == pattern.len() { return i == text.len() }
     let p = pattern[j]
-    if p == "%" {
+    if p == "%" or p == "*" {
         for k in i..text.len() + 1 { if _like(text, pattern, k, j + 1) { return true } }
         return false
     }
     if i == text.len() { return false }
-    if p == "_" or p == text[i] { return _like(text, pattern, i + 1, j + 1) }
+    if p == "_" or p == "?" or p == text[i] { return _like(text, pattern, i + 1, j + 1) }
     return false
 }
 
@@ -254,6 +279,11 @@ pub class ContentFilter {
         if kind == "like" {
             let r = _like(str(self._value(node[1], msg)), str(self._value(node[2], msg)), 0, 0)
             return r != node[3]
+        }
+        if kind == "match" {
+            let pattern = str(self._value(node[2], msg))
+            if node[4] == null or node[4][0] != pattern { node[4] = (pattern, Regex(f"^(?:{pattern})$")) }
+            return node[4][1].is_match(str(self._value(node[1], msg))) != node[3]
         }
         let a = self._value(node[2], msg)
         let b = self._value(node[3], msg)
