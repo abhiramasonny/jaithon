@@ -10,6 +10,7 @@
     "packages/jaipx4",
     "packages/jairos",
     "packages/jaisci",
+    "packages/jaistm32",
     "packages/jaitensor",
     "packages/jaitoml",
     "packages/jaiviz",

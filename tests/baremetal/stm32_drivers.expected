@@ -1,0 +1,11 @@
+clock ok 1 source 3 hz 480000000
+gpio 1 0
+tim6 interrupts 5 cycles 1
+dma copy 1 words 16
+usart irq bytes 7 sum 90533 dropped 0
+pwm 400 Hz compare 1000 1750
+dshot600 period 400 one 300 zero 150 frames 33478 33547 0 65535
+dshot slot0 300 slot15 150 slot17 0
+dshot dma armed remaining 0
+spi lsm6dso who_am_i 108
+i2c bmp180 chip id 85
