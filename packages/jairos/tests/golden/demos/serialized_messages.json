@@ -1,0 +1,42 @@
+{
+ "scenario": "serialized_messages",
+ "procs": {
+  "listener": {
+   "stdout": [
+    "I heard data of length: 24",
+    "00 01 00 00 0e 00 00 00 48 65 6c 6c 6f 20 57 6f 72 6c 64 3a 31 00 00 00 ",
+    "serialized data after deserialization: Hello World:1",
+    "I heard data of length: 24",
+    "00 01 00 00 0e 00 00 00 48 65 6c 6c 6f 20 57 6f 72 6c 64 3a 32 00 00 00 ",
+    "serialized data after deserialization: Hello World:2",
+    "I heard data of length: 24",
+    "00 01 00 00 0e 00 00 00 48 65 6c 6c 6f 20 57 6f 72 6c 64 3a 33 00 00 00 ",
+    "serialized data after deserialization: Hello World:3"
+   ],
+   "stderr": [
+    "[INFO] [T] [rclcpp]: signal_handler(SIGINT/SIGTERM)"
+   ],
+   "exit": null
+  },
+  "talker": {
+   "stdout": [
+    "ROS message:",
+    "Hello World:1",
+    "serialized message:",
+    "00 01 00 00 0e 00 00 00 48 65 6c 6c 6f 20 57 6f 72 6c 64 3a 31 00 ",
+    "ROS message:",
+    "Hello World:2",
+    "serialized message:",
+    "00 01 00 00 0e 00 00 00 48 65 6c 6c 6f 20 57 6f 72 6c 64 3a 32 00 ",
+    "ROS message:",
+    "Hello World:3",
+    "serialized message:",
+    "00 01 00 00 0e 00 00 00 48 65 6c 6c 6f 20 57 6f 72 6c 64 3a 33 00 "
+   ],
+   "stderr": [
+    "[INFO] [T] [rclcpp]: signal_handler(SIGINT/SIGTERM)"
+   ],
+   "exit": null
+  }
+ }
+}

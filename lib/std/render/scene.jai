@@ -23,18 +23,20 @@ pub class Mesh {
     pub let triangle_count: int
     pub let primitive: int
 
-    #: Upload `data`, filling missing normals first.
-    pub fn init(self, data: MeshData) {
-        data.ensure_normals()
-        self.handle = __prim__.render_mesh_new(
-            data.positions,
-            data.normals,
-            data.uvs,
-            data.indices,
-            data.primitive
-        )
-        self.triangle_count = data.triangle_count()
-        self.primitive = data.primitive
+    #: Upload `data`, filling missing normals first; with `handle` 0 or above, wrap that native triangle
+    #: mesh of `triangles` triangles instead.
+    pub fn init(self, data: MeshData?, handle: int = -1, triangles: int = 0) {
+        if handle >= 0 {
+            self.handle = handle
+            self.triangle_count = triangles
+            self.primitive = 0
+        } else {
+            let d = data ?? MeshData([], [])
+            d.ensure_normals()
+            self.handle = __prim__.render_mesh_new(d.positions, d.normals, d.uvs, d.indices, d.primitive)
+            self.triangle_count = d.triangle_count()
+            self.primitive = d.primitive
+        }
     }
 
     #: Release the GPU buffers; nodes already using the mesh keep it alive.
@@ -63,6 +65,8 @@ pub const SURFACE_CONCRETE: int = 2
 pub const SURFACE_DIRT: int = 3
 #: See `SURFACE_GRASS`.
 pub const SURFACE_CARBON: int = 4
+#: See `SURFACE_GRASS`: a 1 by 1 strip of grass blade colors (u picks one of 8 variants, v runs root to tip).
+pub const SURFACE_BLADE: int = 5
 
 #: A mipmapped GPU texture: sRGB color decoded from PNG or JPEG bytes, or linear data (normal,
 #: metallic-roughness, occlusion maps) when `srgb` is false.
@@ -125,6 +129,9 @@ pub fn procedural_textures(
 #: normal, metallic-roughness in G and B, occlusion in R, emissive), alpha modes ("auto", "opaque",
 #: "mask", "blend"), clearcoat and transmission, plus flags for unlit markers, shadow casting, lidar return
 #: strength (`retro`) and point size in pixels. `uv_scale` and `uv_offset` transform texture coordinates.
+#: In the photoreal modes `detail` (a uv ratio such as 0.13) blends in a coarser copy of every map with
+#: distance and adds macro variation (kills tiling on large ground), `translucency` lets light through
+#: thin foliage, and `wind` sways vertices by their uv v (0 at the root, 1 at the tip).
 pub class Material {
     pub var base_color: list[float]
     pub var metallic: float
@@ -151,6 +158,9 @@ pub class Material {
     pub var specular: float
     pub var uv_scale: list[float]
     pub var uv_offset: list[float]
+    pub var detail: float
+    pub var translucency: float
+    pub var wind: float
 
     #: A material with linear RGBA `base_color`.
     pub fn init(
@@ -179,7 +189,10 @@ pub class Material {
         ior: float = 1.5,
         specular: float = 1.0,
         uv_scale: list[float] = [1.0, 1.0],
-        uv_offset: list[float] = [0.0, 0.0]
+        uv_offset: list[float] = [0.0, 0.0],
+        detail: float = 0.0,
+        translucency: float = 0.0,
+        wind: float = 0.0
     ) {
         self.base_color = if base_color.len() == 3 {
             [base_color[0], base_color[1], base_color[2], 1.0]
@@ -210,6 +223,9 @@ pub class Material {
         self.specular = specular
         self.uv_scale = uv_scale
         self.uv_offset = uv_offset
+        self.detail = detail
+        self.translucency = translucency
+        self.wind = wind
     }
 
     #: The material a loader produced, with its textures decoded (data maps as linear).
@@ -247,7 +263,7 @@ pub class Material {
         ]
     }
 
-    #: The 27 floats the render primitives take.
+    #: The 30 floats the render primitives take.
     pub fn record(self) -> list[float] {
         let c = self.base_color
         let e = self.emissive
@@ -279,6 +295,9 @@ pub class Material {
             self.uv_scale[1],
             self.uv_offset[0],
             self.uv_offset[1],
+            self.detail,
+            self.translucency,
+            self.wind,
         ]
     }
 }
@@ -427,7 +446,8 @@ pub class SpotLight {
 #: `SKY_GRADIENT`); the basic renderer always draws the gradient. `intensity` scales the environment,
 #: `rotation` turns it about +Z, `sun_radius` is the sun's angular radius (soft shadow size), `blur`
 #: (0 to 1) softens the background, `background` scales only what the camera sees directly, and `fog` (per
-#: meter) fades distant geometry into the horizon haze in the photoreal modes.
+#: meter at the ground, thinning with height over `fog_height` meters) fades distant geometry into the
+#: horizon haze in the photoreal modes. `wind` (x, y, about meters per second) and `gust` drive foliage.
 pub class Sky {
     pub var sun_direction: vec3
     pub var sun_color: list[float]
@@ -448,6 +468,9 @@ pub class Sky {
     pub var background: float
     pub var ground_albedo: list[float]
     pub var fog: float
+    pub var fog_height: float
+    pub var wind: list[float]
+    pub var gust: float
     pub var map: Texture?
 
     #: A clear day: sun from the south-west, 45 degrees up.
@@ -471,6 +494,9 @@ pub class Sky {
         self.background = 1.0
         self.ground_albedo = [0.2, 0.2, 0.18]
         self.fog = 0.0
+        self.fog_height = 80.0
+        self.wind = [0.0, 0.0]
+        self.gust = 0.5
         self.map = null
     }
 
@@ -496,7 +522,7 @@ pub class Sky {
         }
     }
 
-    #: The 30 floats the render primitives take.
+    #: The 34 floats the render primitives take.
     pub fn record(self) -> list[float] {
         let d = self.sun_direction
         let i = self.sun_intensity
@@ -510,6 +536,7 @@ pub class Sky {
         out.extend([self.blur, self.background])
         out.extend(self.ground_albedo)
         out.push(self.fog)
+        out.extend([self.wind[0], self.wind[1], self.gust, self.fog_height])
         return out
     }
 }
@@ -590,6 +617,9 @@ pub class Scene {
         self._instances = []
         self.update_sky()
     }
+
+    #: Set the scene clock in seconds (animates wind); cheaper than `update_sky`.
+    pub fn set_time(self, seconds: float) -> void { __prim__.render_scene_time(self.handle, seconds) }
 
     #: Send `sky` to the GPU after changing its fields.
     pub fn update_sky(self) -> void {

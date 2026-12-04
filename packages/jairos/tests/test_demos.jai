@@ -1,0 +1,423 @@
+#: The ported ROS 2 Jazzy demos print what the real ones print: each scenario runs on jaiROS and
+#: is compared, process by process and stream by stream, with goldens recorded from ROS 2.
+import std.os as os
+from std.os import Process
+from std.io import Path
+from std.json import parse
+from std.time import monotonic_ns
+from std.re import Regex
+from std.test import assert_true
+from jairos.testing import claim_test_domain, release_test_domain
+
+#: The `packages/jairos/tests` directory.
+pub fn tests_dir() -> str {
+    for line in __prim__.traceback() {
+        let at = line.find("test_demos.jai")
+        if at >= 0 {
+            var dir = line.slice(line.find(" (") + 2, at)
+            if dir.starts_with("<test ") { dir = dir.slice(6, dir.len()) }
+            if not dir.starts_with("/") { dir = os.cwd() + "/" + dir }
+            return dir
+        }
+    }
+    return Path(os.cwd()).join("packages", "jairos", "tests").to_str() + "/"
+}
+
+fn _golden_dir() -> Path { return Path(tests_dir()).join("golden", "demos") }
+
+fn _main() -> str {
+    return Path(tests_dir()).join("..", "src", "jairos", "cli", "main.jai").normalize().to_str()
+}
+
+#: The parsed `scenarios.json`.
+pub fn load_spec() -> any { return parse(_golden_dir().join("scenarios.json").read_text()) }
+
+#: The scenario named `name`.
+pub fn scenario(spec: any, name: str) -> any {
+    for s in spec["scenarios"] {
+        if s["name"] == name { return s }
+    }
+    throw KeyError(f"no demo scenario {name}")
+}
+
+#: The recorded ROS 2 result of scenario `name`.
+pub fn golden(name: str) -> any { return parse(_golden_dir().join(name + ".json").read_text()) }
+
+#: Normalizes identity and time (timestamps, ids, escapes) in output lines, nothing else.
+pub class Normalizer {
+    var rules: list[tuple[Regex, str]]
+    var addresses: Regex
+
+    pub fn init(self, spec: any) {
+        self.addresses = Regex(spec["addresses"])
+        self.rules = []
+        for r in spec["normalize"] { self.rules.push((Regex(r[0]), str(r[1]))) }
+    }
+
+    #: Each distinct memory address in `found` becomes `<ADDR1>`, `<ADDR2>`, ... in order of first
+    #: appearance, so equal addresses (zero-copy handoff) stay visibly equal.
+    pub fn number_addresses(self, found: list[str]) -> list[str] {
+        var seen: dict[str, str] = {}
+        var out: list[str] = []
+        for line in found {
+            var text = ""
+            var at = 0
+            for m in self.addresses.find_all(line) {
+                let a = m.text()
+                if not seen.has(a) { seen[a] = f"<ADDR{seen.len() + 1}>" }
+                text += line.slice(at, m.start) + seen[a]
+                at = m.end
+            }
+            out.push(text + line.slice(at, line.len()))
+        }
+        return out
+    }
+
+    #: `text` with every rule applied in order.
+    pub fn apply(self, text: str) -> str {
+        var t = text
+        for (re, repl) in self.rules { t = re.replace_all(t, repl) }
+        return t
+    }
+}
+
+fn _jros_args(conf: any) -> list[str] {
+    if conf.has("jros") { return conf["jros"].map(|w| str(w)) }
+    if conf.has("run") { return ["run"] + conf["run"].map(|w| str(w)) }
+    if conf.has("launch") { return ["launch"] + conf["launch"].map(|w| str(w)) }
+    return conf["cli"].map(|w| str(w))
+}
+
+fn _read_lines(path: str, norm: Normalizer) -> list[str] {
+    if not Path(path).exists() { return [] }
+    let text = Path(path).read_text()
+    var out: list[str] = []
+    for line in text.split("\n") { out.push(norm.apply(line)) }
+    if out.len() > 0 and out[out.len() - 1] == "" { out.pop() }
+    return norm.number_addresses(out)
+}
+
+#: One demo process: its output goes to two files so neither pipe can fill.
+pub class DemoProc {
+    pub let id: str
+    pub let conf: any
+    pub let out: str
+    pub let err: str
+    pub var proc: Process?
+    pub var code: int?
+    pub var stopped: bool
+
+    pub fn init(self, conf: any, dir: str) {
+        self.id = conf["id"]
+        self.conf = conf
+        self.out = f"{dir}/{self.id}.out"
+        self.err = f"{dir}/{self.id}.err"
+        self.proc = null
+        self.code = null
+        self.stopped = false
+    }
+
+    #: Start `jros <args>` with `env`, with SIGINT back at its default even when the test runner was
+    #: started with it ignored (a background job), since the demos are stopped with SIGINT.
+    pub fn start(self, env: dict[str, str]) -> void {
+        let cmd = [os.exe_path(), "run", _main(), "--"] + _jros_args(self.conf)
+        var e = env.copy()
+        e["OUT"] = self.out
+        e["ERR"] = self.err
+        let p = os.spawn(
+            ["/bin/sh", "-c", "exec /usr/bin/perl -e '$SIG{INT} = \"DEFAULT\"; exec @ARGV or die' \"$@\" >\"$OUT\" 2>\"$ERR\"", "sh"] + cmd,
+            cwd: Path(self.out).parent().text,
+            environment: e
+        )
+        p.close_stdin()
+        self.proc = p
+    }
+
+    #: Whether it was started and has not exited.
+    pub fn running(self) -> bool {
+        let p = self.proc
+        if p == null { return false }
+        if self.code == null { self.code = p.poll() }
+        return self.code == null
+    }
+
+    #: Normalized lines of `stream` ("stdout" or "stderr").
+    pub fn lines(self, stream: str, norm: Normalizer) -> list[str] {
+        return _read_lines(if stream == "stdout" { self.out } else { self.err }, norm)
+    }
+
+    #: SIGINT, then SIGKILL after `grace_s`.
+    pub fn stop(self, grace_s: float = 5.0) -> void {
+        let p = self.proc
+        if p == null or not self.running() { return }
+        self.stopped = true
+        p.signal(os.SIGINT)
+        let deadline = monotonic_ns() + int(grace_s * 1e9)
+        while p.poll() == null and monotonic_ns() < deadline { __prim__.sleep(0.02) }
+        if p.poll() == null { p.kill() }
+        p.wait()
+    }
+}
+
+fn _met(cond: any, procs: dict[str, DemoProc], norm: Normalizer, start: int) -> bool {
+    if cond.has("elapsed") {
+        let secs: float = float(cond["elapsed"])
+        return monotonic_ns() - start >= int(secs * 1e9)
+    }
+    let p = procs[cond["proc"]]
+    if cond.get("exit") ?? false { return p.proc != null and not p.running() }
+    if p.proc == null { return false }
+    let re = Regex(cond.get("pattern") ?? "")
+    var n = 0
+    for line in p.lines(cond.get("stream") ?? "stderr", norm) {
+        if re.find(line) != null { n += 1 }
+    }
+    return n >= (cond.get("count") ?? 1)
+}
+
+#: Run scenario `s` on jaiROS domain `domain`; returns the same shape as a golden's `procs`.
+pub fn run_scenario(spec: any, s: any, domain: int) -> dict[str, any] {
+    let norm = Normalizer(spec)
+    let dir = f"{os.temp_dir()}/jairos_demo_{os.pid()}_{s["name"]}"
+    if not Path(dir).exists() { Path(dir).mkdir() }
+    var env = os.environ()
+    for k in [
+        "ROS_LOCALHOST_ONLY",
+        "RCUTILS_LOGGING_USE_STDOUT",
+        "RCUTILS_CONSOLE_OUTPUT_FORMAT",
+        "JROS_TRACEBACK",
+    ] {
+        env.remove(k)
+    }
+    env["ROS_DOMAIN_ID"] = str(domain)
+    env["ROS_AUTOMATIC_DISCOVERY_RANGE"] = "LOCALHOST"
+    env["RCUTILS_COLORIZED_OUTPUT"] = "0"
+    let extra = s.get("env") ?? {}
+    for k in extra.keys() { env[k] = str(extra[k]) }
+    var order: list[DemoProc] = []
+    var procs: dict[str, DemoProc] = {}
+    for c in s["procs"] {
+        let p = DemoProc(c, dir)
+        order.push(p)
+        procs[p.id] = p
+    }
+    let timeout_s: float = float(s.get("timeout") ?? 60)
+    let started = monotonic_ns()
+    let deadline = started + int(timeout_s * 1e9)
+    var last_start = 0
+    try {
+        loop {
+            if monotonic_ns() > deadline {
+                var seen: list[str] = []
+                for p in order {
+                    seen.push(f"{p.id}: {p.lines("stdout", norm)} {p.lines("stderr", norm)}")
+                }
+                throw RuntimeError(f"demo {s["name"]} timed out:\n" + "\n".join(seen))
+            }
+            for p in order {
+                if p.proc != null { continue }
+                var ready = true
+                for c in p.conf.get("after") ?? [] {
+                    if not _met(c, procs, norm, started) { ready = false }
+                }
+                if not ready { break }
+                let delay: float = float(p.conf.get("delay") ?? 0)
+                if monotonic_ns() - last_start < int(delay * 1e9) { break }
+                p.start(env)
+                last_start = monotonic_ns()
+            }
+            var done = true
+            for c in s["until"] {
+                if not _met(c, procs, norm, started) { done = false }
+            }
+            if done { break }
+            __prim__.sleep(0.05)
+        }
+        __prim__.sleep(float(s.get("settle") ?? 0))
+    } finally {
+        for p in order.reversed() { p.stop(if p.conf.has("launch") { 20.0 } else { 5.0 }) }
+    }
+    var result: dict[str, any] = {}
+    for p in order {
+        let take = p.conf.get("take") ?? {}
+        var entry: dict[str, any] = {}
+        for stream in ["stdout", "stderr"] {
+            var got = p.lines(stream, norm)
+            if take.has(stream) {
+                let n: int = take[stream]
+                if got.len() > n { got = got.slice(0, n) }
+            }
+            entry[stream] = got
+        }
+        entry["exit"] = if p.stopped { null } else { p.code }
+        result[p.id] = entry
+    }
+    for f in Path(dir).list() { f.remove() }
+    Path(dir).remove()
+    return result
+}
+
+#: Differences between `got` and the golden `want`, one readable entry per process stream.
+pub fn compare(got: dict[str, any], want: any) -> list[str] {
+    var diffs: list[str] = []
+    for id in want.keys() {
+        let w = want[id]
+        let g = got.get(id)
+        if g == null {
+            diffs.push(f"{id}: not run")
+            continue
+        }
+        for stream in ["stdout", "stderr"] {
+            let gl: list[any] = g[stream]
+            let wl: list[any] = w[stream]
+            if gl != wl {
+                diffs.push(
+                    f"{id} {stream}:\n--- jaiROS\n" +
+                        "\n".join(gl.map(|l| str(l))) +
+                        "\n--- ROS 2\n" +
+                        "\n".join(wl.map(|l| str(l)))
+                )
+            }
+        }
+        if g["exit"] != w["exit"] {
+            diffs.push(f"{id} exit: jaiROS {g["exit"]}, ROS 2 {w["exit"]}")
+        }
+    }
+    return diffs
+}
+
+#: Run scenario `name` on `domain` and return its differences from the golden.
+pub fn check_demo(name: str, domain: int) -> list[str] {
+    let spec = load_spec()
+    let got = run_scenario(spec, scenario(spec, name), domain)
+    return compare(got, golden(name)["procs"])
+}
+
+fn _demo(name: str) -> void {
+    let domain = claim_test_domain()
+    var diffs: list[str] = []
+    try {
+        diffs = check_demo(name, domain)
+    } finally {
+        release_test_domain(domain)
+    }
+    assert_true(diffs.len() == 0, f"demo {name} differs from ROS 2:\n" + "\n\n".join(diffs))
+}
+
+fn test_talker_listener() -> void { _demo("talker_listener") }
+
+fn test_listener_best_effort() -> void { _demo("listener_best_effort") }
+
+fn test_add_two_ints() -> void { _demo("add_two_ints") }
+
+fn test_add_two_ints_async() -> void { _demo("add_two_ints_async") }
+
+fn test_add_two_ints_one_shot() -> void { _demo("add_two_ints_one_shot") }
+
+fn test_add_two_ints_waiting() -> void { _demo("add_two_ints_waiting") }
+
+fn test_one_off_timer() -> void { _demo("one_off_timer") }
+
+fn test_reuse_timer() -> void { _demo("reuse_timer") }
+
+fn test_even_parameters() -> void { _demo("even_parameters") }
+
+fn test_list_parameters() -> void { _demo("list_parameters") }
+
+fn test_list_parameters_async() -> void { _demo("list_parameters_async") }
+
+fn test_set_and_get_parameters() -> void { _demo("set_and_get_parameters") }
+
+fn test_set_and_get_parameters_async() -> void { _demo("set_and_get_parameters_async") }
+
+fn test_parameter_events() -> void { _demo("parameter_events") }
+
+fn test_parameter_events_async() -> void { _demo("parameter_events_async") }
+
+fn test_parameter_event_handler() -> void { _demo("parameter_event_handler") }
+
+fn test_set_parameters_callback() -> void { _demo("set_parameters_callback") }
+
+fn test_parameter_blackboard() -> void { _demo("parameter_blackboard") }
+
+fn test_content_filtering() -> void { _demo("content_filtering") }
+
+fn test_serialized_messages() -> void { _demo("serialized_messages") }
+
+fn test_loaned_messages() -> void { _demo("loaned_messages") }
+
+fn test_matched_event_detect() -> void { _demo("matched_event_detect") }
+
+fn test_use_logger_service() -> void { _demo("use_logger_service") }
+
+fn test_qos_deadline() -> void { _demo("qos_deadline") }
+
+fn test_qos_lifespan() -> void { _demo("qos_lifespan") }
+
+fn test_qos_liveliness_automatic() -> void { _demo("qos_liveliness_automatic") }
+
+fn test_qos_liveliness_manual() -> void { _demo("qos_liveliness_manual") }
+
+fn test_qos_incompatible_durability() -> void { _demo("qos_incompatible_durability") }
+
+fn test_qos_incompatible_reliability() -> void { _demo("qos_incompatible_reliability") }
+
+fn test_qos_incompatible_deadline() -> void { _demo("qos_incompatible_deadline") }
+
+fn test_qos_incompatible_liveliness() -> void { _demo("qos_incompatible_liveliness") }
+
+fn test_qos_incompatible_lease() -> void { _demo("qos_incompatible_lease") }
+
+fn test_qos_overrides() -> void { _demo("qos_overrides") }
+
+fn test_fibonacci_action() -> void { _demo("fibonacci_action") }
+
+fn test_fibonacci_action_cli() -> void { _demo("fibonacci_action_cli") }
+
+fn test_lifecycle_cli() -> void { _demo("lifecycle_cli") }
+
+fn test_composition_manual() -> void { _demo("composition_manual") }
+
+fn test_composition_container() -> void { _demo("composition_container") }
+
+fn test_composition_launch() -> void { _demo("composition_launch") }
+
+fn test_tf2_static_echo() -> void { _demo("tf2_static_echo") }
+
+fn test_tf2_static_legacy_args() -> void { _demo("tf2_static_legacy_args") }
+
+fn test_tf2_learning_broadcasters() -> void { _demo("tf2_learning_broadcasters") }
+
+fn test_tf2_view_frames() -> void { _demo("tf2_view_frames") }
+
+#: ROS's allocator hands each new message the block the previous one freed, so every line shows one
+#: address; jaiROS allocates a fresh object per message. Compared with the address numbers erased,
+#: plus the zero-copy invariant: each message is received at the address it was published from.
+fn test_intra_process_two_node_pipeline() -> void {
+    let name = "intra_process_two_node_pipeline"
+    let spec = load_spec()
+    let domain = claim_test_domain()
+    var got: dict[str, any] = {}
+    try {
+        got = run_scenario(spec, scenario(spec, name), domain)
+    } finally {
+        release_test_domain(domain)
+    }
+    let erase = Regex("<ADDR[0-9]+>")
+    let lines: list[any] = got["node"]["stdout"]
+    let want: list[any] = golden(name)["procs"]["node"]["stdout"]
+    let mine = lines.map(|l| erase.replace_all(str(l), "<ADDR>"))
+    let theirs = want.map(|l| erase.replace_all(str(l), "<ADDR>"))
+    assert_true(mine == theirs, f"{lines}")
+    for i in range(lines.len() // 2) {
+        let sent = str(lines[2 * i])
+        let heard = str(lines[2 * i + 1])
+        assert_true(
+            sent.slice(sent.find("address"), sent.len()) ==
+                heard.slice(heard.find("address"), heard.len()),
+            f"{sent} / {heard}"
+        )
+    }
+}
+
+fn test_intra_process_cyclic_pipeline() -> void { _demo("intra_process_cyclic_pipeline") }

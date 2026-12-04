@@ -1,0 +1,21 @@
+{
+ "scenario": "add_two_ints_waiting",
+ "procs": {
+  "client": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [add_two_ints_client]: service not available, waiting again..."
+   ],
+   "exit": 0
+  },
+  "server": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [add_two_ints_server]: Incoming request",
+    "a: 2 b: 3",
+    "[INFO] [T] [rclcpp]: signal_handler(SIGINT/SIGTERM)"
+   ],
+   "exit": null
+  }
+ }
+}

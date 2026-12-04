@@ -59,6 +59,9 @@ pub fn set_logger_level(name: str, level: Severity) -> void {
     }
 }
 
+#: The level set on `name` itself (`UNSET` when it has none), as rcutils reports it.
+pub fn get_logger_level(name: str) -> Severity { return _levels.get(name) ?? Severity.UNSET }
+
 #: The level that applies to `name`: its own, else the nearest dotted ancestor's, else the default.
 pub fn get_effective_level(name: str) -> Severity {
     var n = name

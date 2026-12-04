@@ -1,0 +1,30 @@
+{
+ "scenario": "qos_deadline",
+ "procs": {
+  "node": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [talker]: Talker starting up",
+    "[INFO] [T] [listener]: Listener starting up",
+    "[INFO] [T] [talker]: Publishing: 'Talker says 0'",
+    "[INFO] [T] [listener]: Listener heard: [Talker says 0]",
+    "[INFO] [T] [talker]: Publishing: 'Talker says 1'",
+    "[INFO] [T] [listener]: Listener heard: [Talker says 1]",
+    "[INFO] [T] [talker]: Publishing: 'Talker says 2'",
+    "[INFO] [T] [listener]: Listener heard: [Talker says 2]",
+    "[INFO] [T] [talker]: Publishing: 'Talker says 3'",
+    "[INFO] [T] [listener]: Listener heard: [Talker says 3]",
+    "[INFO] [T] [talker]: Offered deadline missed - total 1 delta 1",
+    "[INFO] [T] [listener]: Requested deadline missed - total 1 delta 1",
+    "[INFO] [T] [talker]: Publishing: 'Talker says 4'",
+    "[INFO] [T] [listener]: Listener heard: [Talker says 4]",
+    "[INFO] [T] [talker]: Publishing: 'Talker says 5'",
+    "[INFO] [T] [listener]: Listener heard: [Talker says 5]",
+    "[INFO] [T] [talker]: Publishing: 'Talker says 6'",
+    "[INFO] [T] [listener]: Listener heard: [Talker says 6]",
+    "[INFO] [T] [rclcpp]: signal_handler(SIGINT/SIGTERM)"
+   ],
+   "exit": null
+  }
+ }
+}
