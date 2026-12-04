@@ -2,7 +2,9 @@
 #: `testResetWindUsingAirspeed` on a small sensor simulator, and the EKF2 module's airspeed input path.
 import std.math as math
 from std.test import assert_eq, assert_gt, assert_true, assert_false
-from jaipx4.ekf_equiv import compare_tape
+from std.io import read_lines
+from std.linalg import round32
+from jaipx4.ekf_equiv import compare_tape, load_tape
 from jaipx4.estimator import Estimator
 from jaipx4.ekf2 import Ekf2
 from jaipx4.paramstore import ParamStore
@@ -23,6 +25,23 @@ fn test_fixed_wing_tape_matches_px4_bit_for_bit() -> void {
         assert_eq(g.exact, g.count, f"{g.name}: {g.first}")
     }
     assert_eq(__prim__.tier_stats()[1], 0)
+}
+
+#: The compiled tape runner (`ekf_run_tape`) on the same tape ends in PX4's final state, integer parameters included.
+fn test_fixed_wing_tape_through_the_compiled_runner() -> void {
+    let e = Estimator()
+    let (count, imu) = load_tape(e, f"{_DIR}/ekf_fw_short.tape")
+    assert_eq(imu, 1701)
+    ekf.ekf_run_tape(e.f, e.d, e.n, e.b, count)
+    let lines = read_lines(f"{_DIR}/ekf_fw_short.out")
+    var last = ""
+    for line in lines {
+        if line.starts_with("o ") { last = line }
+    }
+    let w = last.split(" ")
+    for i in 0..25 {
+        assert_eq(round32(e.f[ekf.F_ST + i]), round32(float(w[4 + i])), f"state[{i}]")
+    }
 }
 
 class Sim {
