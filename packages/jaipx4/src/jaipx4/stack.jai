@@ -3,6 +3,7 @@
 #: local position the land detector, hover thrust estimator, FlightModeManager (50 Hz), navigator (20 Hz) and
 #: position control, the attitude controller on each attitude, and the commander every 10 ms.
 import std.math as math
+from std.time import monotonic_ns
 import .ieee as ie
 from .paramstore import ParamStore
 from .sensors import SensorFrontEnd
@@ -77,6 +78,10 @@ pub class FlightStack {
     var last_fmm: int
     var last_nav: int
     var nav_mission_seen: int
+    #: When set, wall nanoseconds per stage of `estimate_and_control` accumulate in `profile_ns`.
+    pub var profile: bool
+    pub var profile_ns: dict[str, int]
+    var stage_t: int
     var nav_commands: list[VehicleCommand]
     var pversion: int
 
@@ -128,6 +133,9 @@ pub class FlightStack {
         self.last_fmm = -1000000
         self.last_nav = -1000000
         self.nav_mission_seen = -1
+        self.profile = false
+        self.profile_ns = {}
+        self.stage_t = 0
         self.nav_commands = []
     }
 
@@ -405,6 +413,7 @@ pub class FlightStack {
 
     #: Everything downstream of the gyro for this sensor frame at `now`.
     pub fn estimate_and_control(self, now: int) -> void {
+        self._stage("glue")
         self.now = now
         self.lpos_updated = false
         let s = self.sensors
@@ -417,19 +426,19 @@ pub class FlightStack {
                 self.land.at_rest,
                 self.land.in_ground_effect
             )
-            self.stage = "ekf2"
+            self._stage("ekf2")
             if e.run(s) {
                 self.lpos_updated = true
-                self.stage = "land_detector_hte"
+                self._stage("land_detector_hte")
                 self._land_and_hte()
                 if now - self.last_nav >= 50000 {
                     self.last_nav = _interval_advance(self.last_nav, 50000, now)
-                    self.stage = "navigator"
+                    self._stage("navigator")
                     self._navigator()
                 }
                 if now - self.last_fmm >= 20000 {
                     self.last_fmm = _interval_advance(self.last_fmm, 20000, now)
-                    self.stage = "flight_task"
+                    self._stage("flight_task")
                     self._flight_task()
                 }
                 let hte: HoverThrustEstimate? = if self.hte_new { self.hte } else { null }
@@ -440,7 +449,7 @@ pub class FlightStack {
                 }
                 self.hte_new = false
                 self.trajectory_new = false
-                self.stage = "mc_pos_control"
+                self._stage("mc_pos_control")
                 self.pos.run(
                     e.lpos,
                     self.commander.control_mode,
@@ -451,11 +460,11 @@ pub class FlightStack {
                 )
                 if self.pos.published { self.att_sp = self.pos.att_sp }
             }
-            self.stage = "mc_att_control"
+            self._stage("mc_att_control")
             self.att.run(e.att, self.commander.control_mode, self.att_sp)
         }
         if self.battery_sim.due(now) {
-            self.stage = "battery_simulator"
+            self._stage("battery_simulator")
             self.battery_sim.run(now, self.armed())
             let b = self.battery_sim.status()
             if b is not null {
@@ -472,11 +481,11 @@ pub class FlightStack {
         }
         if now >= self.next_commander {
             self.next_commander = now + 10000
-            self.stage = "commander"
+            self._stage("commander")
             self._commander()
             if self.status_published and self.ekf2.lpos.timestamp > 0 {
                 self.last_nav = _interval_advance(self.last_nav, 50000, now)
-                self.stage = "navigator"
+                self._stage("navigator")
                 self._navigator()
             }
         }
@@ -486,9 +495,23 @@ pub class FlightStack {
             wakes < 8 {
             wakes += 1
             self.last_nav = _interval_advance(self.last_nav, 50000, now)
-            self.stage = "navigator"
+            self._stage("navigator")
             self._navigator()
         }
+        self._stage("")
+    }
+
+    #: Enter stage `name` (for error reports); with `profile` the time since the last switch goes to the old stage.
+    fn _stage(self, name: str) -> void {
+        if self.profile {
+            let t = monotonic_ns()
+            if self.stage != "" {
+                self.profile_ns[self.stage] = (self.profile_ns.get(self.stage) ?? 0) + t -
+                    self.stage_t
+            }
+            self.stage_t = t
+        }
+        self.stage = name
     }
 
     #: Messages (severity, text) queued for MAVLink since the last call, cleared.

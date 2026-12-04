@@ -16,6 +16,16 @@ from .flightlog import FlightLog
 from .metadata import install
 from std.datetime import datetime
 from .commander import custom_mode
+#: The parts of `Sitl.step` that `profile` times.
+pub let PROFILE_PARTS: list[str] = [
+    "sensors",
+    "rate_loop",
+    "estimate_and_control",
+    "sim",
+    "mavlink",
+    "log",
+]
+
 from .topics import VehicleCommand, MissionItem, TrajectorySetpoint, NAV_AUTO_TAKEOFF, NAV_AUTO_LAND, NAV_DESCEND, NAV_AUTO_RTL
 
 fn _euler(q: list[float]) -> list[float] {
@@ -433,6 +443,9 @@ pub class Sitl {
     #: MAVLink receive every this many steps (a socket poll costs more than a step on a loaded machine).
     pub var io_every: int
     pub var root: str
+    #: Wall nanoseconds per part of `step` (PROFILE_PARTS) when `profile` is set.
+    pub var profile: bool
+    pub var profile_ns: list[int]
     var parser: zmav.Parser
     var vehicle: StackVehicle
 
@@ -471,6 +484,14 @@ pub class Sitl {
         self.logging = false
         self.steps = 0
         self.io_every = 5
+        self.profile = false
+        self.profile_ns = [0] * PROFILE_PARTS.len()
+    }
+
+    fn _lap(self, part: int, t: int) -> int {
+        let u = monotonic_ns()
+        self.profile_ns[part] += u - t
+        return u
     }
 
     fn _sensors(self) -> void {
@@ -520,12 +541,18 @@ pub class Sitl {
     #: One 4 ms step: sensors, rate loop, motors, estimator and control, physics, MAVLink, log.
     pub fn step(self) -> void {
         let now = self.sim.time_us
+        let prof = self.profile
+        var t = if prof { monotonic_ns() } else { 0 }
         self._sensors()
+        if prof { t = self._lap(0, t) }
         let st = self.stack
         st.rate_loop()
+        if prof { t = self._lap(1, t) }
         self.sim.set_controls(st.motors, st.armed())
         st.estimate_and_control(now)
+        if prof { t = self._lap(2, t) }
         self.sim.step()
+        if prof { t = self._lap(3, t) }
         self.steps += 1
         if not self.logging and now >= self.logger_at {
             self.logging = true
@@ -552,11 +579,13 @@ pub class Sitl {
             for a in acks { link.ack(a.command, a.result, a.target_system, a.target_component) }
             link.update(now)
         }
+        if prof { t = self._lap(4, t) }
         let lg = self.log
         if lg is not null {
             for (sev, text) in msgs { lg.message(sev, text, now) }
             lg.step(st, self._truth())
         }
+        if prof { t = self._lap(5, t) }
     }
 
     #: Close the links and the log.
