@@ -18,6 +18,7 @@ TOPICS = [
     "vehicle_command",
     "vehicle_status",
     "vehicle_land_detected",
+    "trajectory_setpoint",
 ]
 
 # Tolerances fixed before measuring, from Phase 2's gz-vs-gz spread: positions within 0.3 m RMS per phase, attitude
@@ -85,7 +86,7 @@ class Run:
         w, x, y, z = q.T
         roll = np.arctan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y))
         pitch = np.arcsin(np.clip(2 * (w * y - z * x), -1, 1))
-        yaw = np.arctan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
+        yaw = np.unwrap(np.arctan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)))
         return t, np.degrees(np.stack([roll, pitch, yaw], axis=1))
 
 
@@ -130,6 +131,84 @@ def phase(a, b, start, end):
     return out
 
 
+def step_times(r):
+    """Instants in the offboard phase where the trajectory setpoint jumps (position, yaw or velocity steps)."""
+    d = r.data["trajectory_setpoint"]
+    t = d["timestamp"].astype(np.int64)
+    sel = (t >= r.events["offboard"]) & (t < r.events["land"])
+    cols = ["position[0]", "position[1]", "position[2]", "yaw", "velocity[0]", "velocity[1]", "velocity[2]"]
+    v = np.stack([np.nan_to_num(d[c][sel].astype(float), nan=1e6) for c in cols], axis=1)
+    ts = t[sel]
+    jumps = np.nonzero(np.max(np.abs(np.diff(v, axis=0)), axis=1) > 0.5)[0]
+    out = []
+    for j in jumps:
+        if not out or ts[j + 1] - out[-1] > 2_000_000:
+            out.append(int(ts[j + 1]))
+    return out
+
+
+def steps_aligned(a, b, window=5.5, search=0.3):
+    """Each offboard step compared on its own: windows start at the setpoint jumps (PX4 logs trajectory_setpoint
+    at 5 Hz, so these anchors are only good to 0.2 s) and the second run's window is shifted by the time offset
+    (within `search` seconds) that minimises the position-plus-yaw error, separating the response from input timing."""
+    sa = step_times(a)
+    sb = step_times(b)
+    n = min(len(sa), len(sb))
+    pos = []
+    att = []
+    yaw = []
+    shifts = []
+    grid = np.arange(0.0, window, 0.02)
+    ta, pa = a.series("vehicle_local_position", ["x", "y", "z"], 0)
+    tb, pb = b.series("vehicle_local_position", ["x", "y", "z"], 0)
+    tea, ea = a.euler(0)
+    teb, eb = b.euler(0)
+    for k in range(n):
+        t0a = sa[k] / 1e6
+        ga = resample(ta, pa, grid + t0a)
+        ya = resample(tea, ea, grid + t0a)
+        best = None
+        for sh in np.arange(-search, search + 1e-9, 0.004):
+            t0b = sb[k] / 1e6 + sh
+            gb = resample(tb, pb, grid + t0b)
+            d = (ga - ga[0]) - (gb - gb[0])
+            yb = resample(teb, eb, grid + t0b)
+            de = ya - yb
+            de[:, 2] = (de[:, 2] + 180.0) % 360.0 - 180.0
+            cost = np.mean(np.sum(d * d, axis=1)) + np.mean((np.radians(de[:, 2])) ** 2)
+            if best is None or cost < best[0]:
+                best = (cost, sh, np.sum(d * d, axis=1), (de[:, 0] ** 2 + de[:, 1] ** 2) / 2, de[:, 2] ** 2)
+        shifts.append(round(float(best[1]), 3))
+        pos.append(best[2])
+        att.append(best[3])
+        yaw.append(best[4])
+    return {
+        "steps": n,
+        "pos_rms_m": float(np.sqrt(np.mean(np.concatenate(pos)))),
+        "roll_pitch_rms_deg": float(np.sqrt(np.mean(np.concatenate(att)))),
+        "yaw_rms_deg": float(np.sqrt(np.mean(np.concatenate(yaw)))),
+        "shifts_s": shifts,
+        "per_step_yaw_rms_deg": [round(float(np.sqrt(np.mean(y))), 3) for y in yaw],
+        "per_step_pos_rms_m": [round(float(np.sqrt(np.mean(q))), 3) for q in pos],
+    }
+
+
+def phase_shifted(a, b, start, end, search=0.5):
+    """`phase`, with the second run's start moved by the offset (within `search` seconds) that minimises the
+    position error: the path and attitude history with the scheduling offset of the phase's start removed."""
+    best = None
+    for sh in np.arange(-search, search + 1e-9, 0.01):
+        b.events["_shifted"] = b.events[start] + int(sh * 1e6)
+        a.events["_shifted"] = a.events[start]
+        b.events["_end"] = b.events[end] + int(sh * 1e6)
+        a.events["_end"] = a.events[end]
+        r = phase(a, b, "_shifted", "_end")
+        if best is None or r["pos_rms_m"] < best["pos_rms_m"]:
+            best = r
+            best["shift_s"] = round(float(sh), 3)
+    return best
+
+
 def hover_motor(r):
     t, m = r.series(
         "actuator_motors", [f"control[{k}]" for k in range(4)], r.events["hover"]
@@ -168,9 +247,11 @@ def compare(a, b):
     }
     if a.scenario == "steps":
         out["offboard_steps"] = phase(a, b, "offboard", "land")
+        out["offboard_steps_aligned"] = steps_aligned(a, b)
         out["landing"] = phase(a, b, "land", "touchdown")
     else:
         out["mission"] = phase(a, b, "mission", "touchdown")
+        out["mission_shifted"] = phase_shifted(a, b, "mission", "touchdown")
     da = describe(a)
     db = describe(b)
     checks = []

@@ -130,6 +130,7 @@ pub class Gcs {
         if seq < 0 or seq >= self.mission.len() { return }
         let it = self.mission[seq]
         let p2: float = it[4]
+        let frame: int = if it.len() > 5 { it[5] } else { 6 }
         self.send(
             "MISSION_ITEM_INT",
             {
@@ -144,7 +145,7 @@ pub class Gcs {
                 "command": it[0],
                 "target_system": self.sysid,
                 "target_component": 1,
-                "frame": 6,
+                "frame": frame,
                 "current": 0,
                 "autocontinue": 1,
                 "mission_type": self.mission_type,
@@ -331,6 +332,18 @@ pub class Gcs {
 
     #: Close the UDP socket.
     pub fn close(self) -> void { self.sock.close() }
+}
+
+#: QGroundControl's plan for the protocol check: a takeoff item to 5 m, three waypoints of a 10 m square at 5 m
+#: (acceptance from NAV_ACC_RAD, as QGC leaves param2 at 0) and Return to launch, which QGC sends in the mission frame.
+pub fn qgc_plan(home_lat: int, home_lon: int) -> list[list[any]] {
+    let sq = square_mission(home_lat, home_lon, 10.0, 5.0, 1.0)
+    let takeoff: list[any] = [MAV_CMD_TAKEOFF, home_lat, home_lon, 5.0, 0.0, 6]
+    let out: list[list[any]] = [takeoff]
+    for k in 0..3 { out.push(sq[k]) }
+    let rtl: list[any] = [MAV_CMD_RTL, 0, 0, 0.0, 0.0, 2]
+    out.push(rtl)
+    return out
 }
 
 #: `[command, lat_e7, lon_e7, rel_alt, acceptance]` items for a square of `side` metres at `alt`, then a landing.

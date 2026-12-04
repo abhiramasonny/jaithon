@@ -37,6 +37,8 @@ pub fn fly_scenario(scenario: str, gcs: Gcs, pump: fn() -> void) -> Scenario {
     try {
         if scenario == "steps" {
             let _ok = s.steps()
+        } elif scenario == "qgc" {
+            let _ok = s.qgc()
         } else {
             let _ok = s.mission()
         }

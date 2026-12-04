@@ -3,7 +3,7 @@
 #: and velocity steps, then a landing) and `wind` (the mission in a 5 m/s east, 2 m/s north wind).
 import std.math as math
 from std.time import monotonic_ns
-from .gcs import Gcs, square_mission, MAV_CMD_ARM, MAV_CMD_TAKEOFF, MAV_CMD_LAND, MAV_CMD_SET_MODE, AUTO_LOITER, OFFBOARD
+from .gcs import Gcs, square_mission, qgc_plan, MAV_CMD_RTL, MAV_CMD_ARM, MAV_CMD_TAKEOFF, MAV_CMD_LAND, MAV_CMD_SET_MODE, AUTO_LOITER, OFFBOARD
 
 #: Runs a scenario, advancing the simulation through `pump` and recording phase times (vehicle milliseconds).
 pub class Scenario {
@@ -102,6 +102,26 @@ pub class Scenario {
         if not self._command(MAV_CMD_SET_MODE, [1.0, 4.0, 4.0], "mission start", 3) { return false }
         self._mark("mission")
         if not self._until(|| not g.armed, 300.0, "landing") { return false }
+        self._mark("landed")
+        self._wait(2.0)
+        self.ok = true
+        return true
+    }
+
+    #: QGroundControl's flow: upload a plan with a takeoff item and Return, arm, MISSION_START, until disarmed.
+    pub fn qgc(self) -> bool {
+        let g = self.gcs
+        if not self._ready() { return false }
+        g.upload(qgc_plan(g.lat, g.lon))
+        if not self._until(|| g.mission_acked >= 0, 30.0, "mission upload") { return false }
+        if g.mission_acked != 0 { return false }
+        self._mark("ready")
+        if not self._command(MAV_CMD_ARM, [1.0], "arming") { return false }
+        self._mark("armed")
+        if not self._command(300, [0.0, 4.0], "mission start", 3) { return false }
+        self._mark("mission")
+        if not self._until(|| g.armed and g.landed_state == 2, 60.0, "the climb") { return false }
+        if not self._until(|| not g.armed, 300.0, "the return landing") { return false }
         self._mark("landed")
         self._wait(2.0)
         self.ok = true

@@ -13,6 +13,7 @@ from .hover_thrust import MulticopterHoverThrustEstimator
 from .commander import Commander, CommanderInputs, CommandAck
 from .navigator import Navigator
 from .trajectory import AutoTrajectory
+import .auto as auto
 from .topics import TrajectorySetpoint, VehicleConstraints, VehicleControlMode, VehicleLandDetected, HoverThrustEstimate, VehicleAttitudeSetpoint, VehicleCommand, PositionSetpointTriplet, MissionResult, MissionItem, NAV_OFFBOARD
 
 const ONE_G: float = 9.80665
@@ -55,6 +56,8 @@ pub class FlightStack {
     pub var gcs_heartbeat_time: int
     pub var lpos_updated: bool
     pub var status_published: bool
+    #: The module running now (for error reports).
+    pub var stage: str
     var cinp: CommanderInputs
     var trajectory_new: bool
     var hte_new: bool
@@ -102,6 +105,7 @@ pub class FlightStack {
         self.gcs_heartbeat_time = 0
         self.lpos_updated = false
         self.status_published = false
+        self.stage = ""
         self.cinp = CommanderInputs()
         self.trajectory_new = false
         self.hte_new = false
@@ -254,7 +258,6 @@ pub class FlightStack {
 
     fn _flight_task(self) -> void {
         let nav = self.commander.status.nav_state
-        if nav == NAV_OFFBOARD { return }
         let tr: any = self.triplet
         let lp: any = self.ekf2.lpos
         let home: any = self.commander.home
@@ -266,6 +269,7 @@ pub class FlightStack {
             home,
             self.pos.takeoff.state()
         )
+        if self.flight_task.task() == auto.TASK_NONE { return }
         let out = TrajectorySetpoint()
         out.timestamp = sp.timestamp
         out.position = sp.position
@@ -336,15 +340,19 @@ pub class FlightStack {
                 self.land.at_rest,
                 self.land.in_ground_effect
             )
+            self.stage = "ekf2"
             if e.run(s) {
                 self.lpos_updated = true
+                self.stage = "land_detector_hte"
                 self._land_and_hte()
                 if now - self.last_nav >= 50000 {
                     self.last_nav = now
+                    self.stage = "navigator"
                     self._navigator()
                 }
                 if now - self.last_fmm >= 20000 {
                     self.last_fmm = now
+                    self.stage = "flight_task"
                     self._flight_task()
                 }
                 let hte: HoverThrustEstimate? = if self.hte_new { self.hte } else { null }
@@ -355,6 +363,7 @@ pub class FlightStack {
                 }
                 self.hte_new = false
                 self.trajectory_new = false
+                self.stage = "mc_pos_control"
                 self.pos.run(
                     e.lpos,
                     self.commander.control_mode,
@@ -365,10 +374,12 @@ pub class FlightStack {
                 )
                 if self.pos.published { self.att_sp = self.pos.att_sp }
             }
+            self.stage = "mc_att_control"
             self.att.run(e.att, self.commander.control_mode, self.att_sp)
         }
         if now >= self.next_commander {
             self.next_commander = now + 10000
+            self.stage = "commander"
             self._commander()
         }
     }
