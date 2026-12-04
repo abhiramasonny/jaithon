@@ -309,7 +309,7 @@ static bool nRenderGrassMesh(int argc, Value *args, Value *out) {
     }
     Builder b = {0};
     double near = g.nearRadius < g.radius ? g.nearRadius : g.radius;
-    bool ok = scatter(&b, &t, &g, ex, el->count / 3, 0.0, near, g.nearDensity, 1.0, 11u, 3) &&
+    bool ok = scatter(&b, &t, &g, ex, el->count / 3, 0.0, near, g.nearDensity, 1.0, 11u, near > 3.0 ? 2 : 3) &&
               scatter(&b, &t, &g, ex, el->count / 3, near, g.radius, g.farDensity,
                       sqrt(g.nearDensity / g.farDensity) * 0.5, 23u, 2);
     free(ex);

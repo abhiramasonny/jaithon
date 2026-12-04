@@ -471,10 +471,18 @@ kernel void aoTrace(texture2d<float> depth [[texture(0)]], texture2d<float> nr [
                     device const RtMat *mats [[buffer(3)]], device const TexRef *texs [[buffer(4)]],
                     uint2 g [[thread_position_in_grid]]) {
     uint w = out.get_width(), h = out.get_height();
-    if (g.x >= w || g.y >= h) return;
+    uint2 blk = g * 2;
+    if (blk.x >= w || blk.y >= h) return;
+    uint fr = uint(f.viewport.w);
+    uint2 sub = uint2(fr & 1u, (fr >> 1) & 1u);
+    uint2 b1 = min(blk + uint2(1, 1), uint2(w - 1, h - 1));
+    g = min(blk + sub, uint2(w - 1, h - 1));
     float z = depth.read(g).r;
     if (z >= 1.0) {
-        out.write(float4(1.0), g);
+        out.write(float4(1.0), blk);
+        out.write(float4(1.0), uint2(b1.x, blk.y));
+        out.write(float4(1.0), uint2(blk.x, b1.y));
+        out.write(float4(1.0), b1);
         return;
     }
     float2 ndc = (float2(g) + 0.5 - f.jitter.xy) / float2(w, h) * float2(2.0, -2.0) + float2(-1.0, 1.0);
@@ -493,5 +501,10 @@ kernel void aoTrace(texture2d<float> depth [[texture(0)]], texture2d<float> nr [
         float occ = x.hit ? 1.0 - smoothstep(0.0, radius, x.distance) : 0.0;
         vis += 1.0 - occ;
     }
-    out.write(float4(pow(vis / N, f.fx2.y)), g);
+    float a = pow(vis / N, f.fx2.y);
+    for (uint y = blk.y; y <= b1.y; y++)
+        for (uint x = blk.x; x <= b1.x; x++) {
+            float zz = depth.read(uint2(x, y)).r;
+            out.write(float4(zz >= 1.0 ? 1.0 : a), uint2(x, y));
+        }
 }

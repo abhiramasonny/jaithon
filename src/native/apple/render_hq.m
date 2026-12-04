@@ -770,7 +770,7 @@ static bool rasterMain(JaiRTarget *t, JaiRScene *s, const JaiRenderView *v) {
         [c setBuffer:hs->matBuf offset:0 atIndex:3];
         [c setBuffer:hs->texBuf offset:0 atIndex:4];
         useRt(c, hs, false);
-        dispatch2(c, (NSUInteger)q->w, (NSUInteger)q->h, 1);
+        dispatch2(c, (NSUInteger)(q->w + 1) / 2, (NSUInteger)(q->h + 1) / 2, 1);
         [c setComputePipelineState:kb];
         [c setTexture:q->aoRaw atIndex:0];
         [c setTexture:q->depth atIndex:1];

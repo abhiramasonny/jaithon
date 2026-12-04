@@ -127,9 +127,9 @@ pub class Terrain {
 pub fn grass(
     scene: Scene,
     terrain: Terrain,
-    radius: float = 36.0,
-    near_radius: float = 8.0,
-    near_density: float = 900.0,
+    radius: float = 30.0,
+    near_radius: float = 6.0,
+    near_density: float = 700.0,
     far_density: float = 80.0,
     blade_height: float = 0.1,
     blade_width: float = 0.012,

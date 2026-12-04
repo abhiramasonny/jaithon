@@ -590,7 +590,7 @@ static void drawNodes(id<MTLRenderCommandEncoder> e, JaiRFrame *f, JaiRScene *s,
         bool shadowing = mode == DRAW_SHADOW || mode == DRAW_SHADOW_MASK;
         if ((shadowing || mode == DRAW_IDS) && !tri) continue;
         if (shadowing && !n->mat.castShadows) continue;
-        if (shadowing && n->mat.translucency > 0 && gShadowCascade >= 2) continue;
+        if (shadowing && n->mat.translucency > 0 && gShadowCascade >= 1) continue;
         if (shadowing && masked(n) != (mode == DRAW_SHADOW_MASK)) continue;
         bindNode(e, f, n, i);
         if (mode != DRAW_SHADOW)
