@@ -100,3 +100,11 @@ pub trait GlobalPlanner {
 
     fn create_plan(self, start: any, goal: any, cancel_checker: any) -> any
 }
+
+pub class InvalidPlanner extends PlannerException {
+    pub fn init(self, message: str) { super(message) }
+}
+
+pub class InvalidController extends ControllerException {
+    pub fn init(self, message: str) { super(message) }
+}

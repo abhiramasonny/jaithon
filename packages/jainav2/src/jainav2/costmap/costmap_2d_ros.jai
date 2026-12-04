@@ -2,6 +2,7 @@
 #: periodic update and publish, clear and get_cost services) plus Costmap2DPublisher and ClearCostmapService.
 #: The update loop is a wall timer at update_frequency instead of a thread.
 from std.math import atan2
+from std.time import monotonic_ns
 from jairos import QoS, Context, NodeOptions, TransitionCallbackReturn, LifecycleState, SetParametersResult, ParameterType
 from jairos.tf2 import BufferCore
 from jairos.tf2.ros import TransformListener
@@ -563,6 +564,8 @@ pub class Costmap2DROS extends Nav2LifecycleNode {
 
     pub fn get_transform_tolerance(self) -> float { return self.transform_tolerance }
 
+    pub fn get_use_radius(self) -> bool { return self.use_radius }
+
     pub fn get_tf_buffer(self) -> any { return self.tf_buffer }
 
     pub fn is_current(self) -> bool { return self.lc().is_current() }
@@ -844,9 +847,9 @@ pub class Costmap2DROS extends Nav2LifecycleNode {
     #: One iteration of mapUpdateLoop: update from the current pose, then publish at publish_frequency.
     pub fn map_update_cycle(self) -> void {
         if self.stopped { return }
-        let t0 = __prim__.time_ns()
+        let t0 = monotonic_ns()
         self.update_map()
-        self.update_times_ns.push(__prim__.time_ns() - t0)
+        self.update_times_ns.push(monotonic_ns() - t0)
         let lc = self.lc()
         if self.publish_cycle > 0.0 and lc.is_initialized() {
             let (x0, xn, y0, yn) = lc.get_bounds()

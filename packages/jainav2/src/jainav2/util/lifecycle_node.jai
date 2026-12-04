@@ -1,6 +1,6 @@
 #: nav2_util::LifecycleNode: a jaiROS LifecycleNode with Nav2's bond to the lifecycle manager, the
 #: bond_heartbeat_period and autostart_node parameters, and cleanups on destruction.
-from jairos import LifecycleNode, NodeOptions, Context, Parameter
+from jairos import LifecycleNode, NodeOptions, Context, Parameter, ParameterType
 from jairos.lifecycle import lifecycle_state
 from .bond import Bond
 from jainav2.msg.bond import Constants
@@ -70,7 +70,7 @@ pub class Nav2LifecycleNode extends LifecycleNode {
 
     #: Configure then activate from a zero-period timer (nav2_util's autostart).
     pub fn autostart(self) -> void {
-        self._autostart_timer = self.create_wall_timer(0.0, || self.run_autostart())
+        self._autostart_timer = self.create_wall_timer(0.000001, || self.run_autostart())
     }
 
     pub fn run_autostart(self) -> void {
@@ -120,4 +120,20 @@ pub class Nav2LifecycleNode extends LifecycleNode {
         self.destroy_bond()
         super.destroy_node()
     }
+}
+
+#: nav2_util::get_plugin_type_param: the `<name>.plugin` parameter of `node`, which must be set.
+pub fn get_plugin_type_param(node: any, name: str) -> str {
+    declare_parameter_if_not_declared(node, name + ".plugin", ParameterType.STRING)
+    var v: any = null
+    try {
+        v = node.get_parameter(name + ".plugin").value
+    } catch e: Error {
+        v = null
+    }
+    if v is null {
+        node.get_logger().fatal(f"Can not get 'plugin' param value for {name}")
+        throw RuntimeError(f"No 'plugin' param for param ns {name}!")
+    }
+    return v
 }
