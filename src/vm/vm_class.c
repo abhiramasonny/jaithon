@@ -494,6 +494,11 @@ bool valueIsTest(Value subject, Value target) {
     if (IS_CLASS(target) || IS_TRAIT(target) || IS_ENUM(target)) {
         return valueMatchesType(subject, target);
     }
+    if (IS_ENUM_CTOR(target)) {
+        ObjEnumCtor *ctor = AS_ENUM_CTOR(target);
+        return IS_ENUM_VAL(subject) && AS_ENUM_VAL(subject)->type == ctor->type &&
+               AS_ENUM_VAL(subject)->tag == ctor->tag;
+    }
     if (IS_NATIVE(target) && nativeNamesType(AS_NATIVE(target))) {
         return valueMatchesType(subject, OBJ_VAL(AS_NATIVE(target)->name));
     }
