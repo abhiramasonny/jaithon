@@ -25,7 +25,14 @@ pub class Talker extends Node {
     pub var on_deadline: any
     pub var on_incompatible: any
 
-    pub fn init(self, qos: QoS, topic: str, count: int = 0, period_ms: int = 500, assert_ms: int = 0) {
+    pub fn init(
+        self,
+        qos: QoS,
+        topic: str,
+        count: int = 0,
+        period_ms: int = 500,
+        assert_ms: int = 0
+    ) {
         super.init("talker")
         self.qos = qos
         self.topic = topic
@@ -53,7 +60,10 @@ pub class Talker extends Node {
         )
         self.publish_timer = self.create_wall_timer(ros.ms(self.period_ms), self.publish)
         if self.assert_ms != 0 {
-            self.assert_timer = self.create_wall_timer(ros.ms(self.assert_ms), self.assert_liveliness)
+            self.assert_timer = self.create_wall_timer(
+                ros.ms(self.assert_ms),
+                self.assert_liveliness
+            )
         }
     }
 
@@ -174,16 +184,16 @@ pub class DeadlineDemo extends Listener {
         let qos = QoS(10, deadline: ros.ms(deadline))
         let talker = Talker(qos, topic)
         talker.on_deadline = fn(e: any) -> void {
-            talker.get_logger().info(
-                f"Offered deadline missed - total {e.total_count} delta {e.total_count_change}"
-            )
+            talker.get_logger().info(f"Offered deadline missed - total {e.total_count} delta {e.total_count_change}")
         }
         super.init(qos, topic)
         self.talker = talker
         self.on_deadline = self.on_requested_deadline
         talker.initialize()
         self.initialize()
-        talker.create_wall_timer(ros.ms(publish_for), fn() -> void { talker.pause_publish_for(pause_for) })
+        talker.create_wall_timer(ros.ms(publish_for), fn() -> void {
+            talker.pause_publish_for(pause_for)
+        })
     }
 
     #: The listener missed its deadline.
@@ -250,7 +260,11 @@ pub class LivelinessDemo extends Listener {
         let assert_ms = _int_option(args, "--topic-assert-period", 0)
         let kill_after = _int_option(args, "--kill-publisher-after", 3000)
         let policy = _option(args, "--policy") ?? "AUTOMATIC"
-        let kind = if policy == "MANUAL_BY_TOPIC" { Liveliness.MANUAL_BY_TOPIC } else { Liveliness.AUTOMATIC }
+        let kind = if policy == "MANUAL_BY_TOPIC" {
+            Liveliness.MANUAL_BY_TOPIC
+        } else {
+            Liveliness.AUTOMATIC
+        }
         let topic = "qos_liveliness_chatter"
         let qos = QoS(10, liveliness: kind, lease: ros.ms(lease))
         let talker = Talker(qos, topic, 0, 500, assert_ms)
@@ -341,9 +355,7 @@ pub class IncompatibleQosDemo extends Listener {
         let topic = "qos_incompatible_qos_chatter"
         let talker = Talker(pub_qos, topic, 5)
         talker.on_incompatible = fn(e: any) -> void {
-            talker.get_logger().info(
-                f"Offered incompatible qos - total {e.total_count} delta {e.total_count_change} last_policy_kind: {_policy_number(e.last_policy_kind)}"
-            )
+            talker.get_logger().info(f"Offered incompatible qos - total {e.total_count} delta {e.total_count_change} last_policy_kind: {_policy_number(e.last_policy_kind)}")
         }
         super.init(sub_qos, topic)
         self.on_incompatible = self.on_requested
@@ -367,7 +379,9 @@ pub class IncompatibleQosDemo extends Listener {
 }
 
 fn _depth_at_most_10(q: QoS) -> QosCallbackResult {
-    if q.depth > 10 { return QosCallbackResult(false, "expected history depth less or equal than 10") }
+    if q.depth > 10 {
+        return QosCallbackResult(false, "expected history depth less or equal than 10")
+    }
     return QosCallbackResult(true)
 }
 
