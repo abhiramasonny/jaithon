@@ -68,3 +68,44 @@ fn unfilter(raw: list[int], out: list[int], rows: int, row_bytes: int, bpp: int)
     }
     return 0
 }
+
+@compile
+fn depth_to_inverse(
+    depth: list[float],
+    out: list[int],
+    qa: float,
+    qb: float,
+    depth_max: float
+) -> void {
+    for i in 0..depth.len() {
+        let d: float = depth[i]
+        var v: int = 0
+        if d < depth_max {
+            let q: float = qa / d + qb
+            if q >= 65535.0 {
+                v = 65535
+            } elif q > 0.0 {
+                v = int(q)
+            }
+        }
+        out[i] = v
+    }
+}
+
+@compile
+fn inverse_to_depth(inv: list[int], out: list[float], qa: float, qb: float, nan: float) -> void {
+    for i in 0..inv.len() {
+        if inv[i] != 0 {
+            out[i] = qa / (float(inv[i]) - qb)
+        } else {
+            out[i] = nan
+        }
+    }
+}
+
+@compile
+fn clip_depth16(values: list[int], limit: int) -> void {
+    for i in 0..values.len() {
+        if values[i] > limit { values[i] = 0 }
+    }
+}

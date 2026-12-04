@@ -271,3 +271,31 @@ fn test_load_model_extension_ignores_case() {
     assert_eq(load_model(copy.to_str()).triangle_count(), 4)
     dir.remove(true)
 }
+
+fn test_dae_diffuse_texture_loads_its_image_and_flips_v() {
+    let text = """<?xml version="1.0"?>
+<COLLADA><asset><up_axis>Z_UP</up_axis></asset>
+<library_images><image id="img"><init_from>cube.mtl</init_from></image></library_images>
+<library_effects><effect id="fx"><profile_COMMON>
+<newparam sid="surf"><surface type="2D"><init_from>img</init_from></surface></newparam>
+<newparam sid="samp"><sampler2D><source>surf</source></sampler2D></newparam>
+<technique sid="common"><phong><diffuse><texture texture="samp" texcoord="UV"/></diffuse>
+<shininess><float>50</float></shininess></phong></technique></profile_COMMON></effect></library_effects>
+<library_materials><material id="mat"><instance_effect url="#fx"/></material></library_materials>
+<library_geometries><geometry id="g"><mesh>
+<source id="p"><float_array count="9">0 0 0 1 0 0 0 1 0</float_array><technique_common><accessor count="3" stride="3"/></technique_common></source>
+<source id="t"><float_array count="6">0 0 1 0 0 1</float_array><technique_common><accessor count="3" stride="2"/></technique_common></source>
+<vertices id="v"><input semantic="POSITION" source="#p"/></vertices>
+<triangles material="m" count="1"><input semantic="VERTEX" source="#v" offset="0"/><input semantic="TEXCOORD" source="#t" offset="0"/><p>0 1 2</p></triangles>
+</mesh></geometry></library_geometries>
+<library_visual_scenes><visual_scene id="s"><node><instance_geometry url="#g"><bind_material><technique_common>
+<instance_material symbol="m" target="#mat"/></technique_common></bind_material></instance_geometry></node></visual_scene></library_visual_scenes>
+<scene><instance_visual_scene url="#s"/></scene></COLLADA>"""
+    let dir = Path(_fixture("cube.mtl")).parent().to_str()
+    let part = parse_dae(text, dir).parts[0]
+    assert_eq(part.material.base_color_texture, read_bytes(_fixture("cube.mtl")))
+    assert_eq(part.material.base_color, [1.0, 1.0, 1.0, 1.0])
+    assert_true(part.material.roughness < 0.25)
+    _near_all(part.mesh.uvs, [0.0, 1.0, 1.0, 1.0, 0.0, 0.0])
+    assert_true(parse_dae(text).parts[0].material.base_color_texture is null)
+}

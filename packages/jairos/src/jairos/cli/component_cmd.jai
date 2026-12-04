@@ -31,8 +31,8 @@ fn _ci() -> any { return __prim__.import_module("jairos.msg.composition_interfac
 
 fn _call(live: any, srv: any, name: str, request: any) -> any {
     let c = live.node.client(srv, name)
-    if not c.wait_for_service(10.0) { throw RuntimeError(f"no container service {name}") }
-    return c.call(request, 15.0)
+    if not c.wait_for_service(live.wait(10.0)) { throw RuntimeError(f"no container service {name}") }
+    return c.call(request, live.wait(15.0))
 }
 
 #: The module that registers package `package`'s components (from the package index), or the

@@ -10,7 +10,7 @@ from std.time import monotonic_ns
 from .time import ClockType, to_ns
 from .runtime import Context, Runtime, default_context
 from .endpoint import Publisher, Subscription
-from .entities import Timer, GuardCondition, CallbackGroup, Future, enter_callback, exit_callback, set_spin_until
+from .entities import Timer, GuardCondition, CallbackGroup, Future, enter_callback, exit_callback, set_spin_until, in_callback
 from .node import Node
 
 const KIND_TIMER: int = 0
@@ -46,6 +46,7 @@ pub class SingleThreadedExecutor {
     var canceled: bool
     var timers: list[Timer]
     var subs: list[any]
+    pub var sub_index: dict[int, int]
     var guards: list[GuardCondition]
     var carriers: list[any]
     pub var built_for: int
@@ -62,6 +63,7 @@ pub class SingleThreadedExecutor {
         self.canceled = false
         self.timers = []
         self.subs = []
+        self.sub_index = {}
         self.guards = []
         self.carriers = []
         self.built_for = -1
@@ -149,6 +151,9 @@ pub class SingleThreadedExecutor {
         }
         self.timers = timers
         self.subs = subs
+        var index: dict[int, int] = {}
+        for i in 0..subs.len() { index[id(subs[i])] = i }
+        self.sub_index = index
         self.guards = guards
         self.carriers = carriers
     }
@@ -161,15 +166,24 @@ pub class SingleThreadedExecutor {
         if due.len() > 1 { due = sorted(due, |t| t.next_call_ns()) }
         for t in due { out.push((KIND_TIMER, t)) }
         let rt = self.rt
-        if rt.backlog > 0 {
-            if self.by_arrival {
-                var ready: list[any] = []
-                for s in self.subs { if s.queued() > 0 { ready.push(s) } }
-                if ready.len() > 1 { ready = sorted(ready, |s| s.first_arrival()) }
-                for s in ready { out.push((KIND_SUB, s)) }
-            } else {
-                for s in self.subs { if s.queued() > 0 { out.push((KIND_SUB, s)) } }
+        if rt.backlog > 0 and rt.ready.len() > 0 {
+            var ready: list[any] = []
+            var others: list[any] = []
+            for s in rt.ready {
+                if s.queued() == 0 {
+                    s.listed = false
+                } elif self.sub_index.has(id(s)) {
+                    s.listed = false
+                    ready.push(s)
+                } else {
+                    others.push(s)
+                }
             }
+            rt.ready = others
+            if ready.len() > 1 {
+                ready = if self.by_arrival { sorted(ready, |s| s.first_arrival()) } else { sorted(ready, |s| self.sub_index[id(s)]) }
+            }
+            for s in ready { out.push((KIND_SUB, s)) }
         }
         for g in self.guards { if g.is_triggered() { out.push((KIND_GUARD, g)) } }
         if rt.event_backlog > 0 {
@@ -185,6 +199,7 @@ pub class SingleThreadedExecutor {
             return self.run_item(item)
         } finally {
             exit_callback()
+            if self.rt.port != null and not in_callback() { self.rt.port.flush_net() }
         }
     }
 

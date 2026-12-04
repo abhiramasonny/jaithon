@@ -1,7 +1,8 @@
 #: Security: keystores, enclaves and SROS2 policies, local access checks under Enforce and
 #: Permissive, encrypted links between processes, refused publishers and tampered samples.
 import jairos as ros
-from jairos import Context, Node, QoS, SingleThreadedExecutor
+from jairos.testing import claim_test_domain
+from jairos import Context, Node, QoS, SingleThreadedExecutor, NetConfig
 from jairos.msg.std_msgs import String, Empty
 from jairos.msg.geometry_msgs import Twist
 from jairos.security.keystore import SecurityError, create_keystore, create_enclave, create_permission
@@ -15,7 +16,7 @@ from std.os import environ, exe_path, pid, spawn, temp_dir, Process
 from std.time import monotonic_ns
 from std.test import assert_eq, assert_true, assert_false, assert_throws
 
-let DOMAIN: int = 101 + pid() % 59 * 2
+let DOMAIN: int = claim_test_domain()
 var _serial = 0
 
 let POLICY: str = "\n".join([
@@ -417,6 +418,23 @@ fn loans_on(signed: bool) -> void {
 fn test_loans_are_signed_in_place() -> void { loans_on(true) }
 
 fn test_loans_are_encrypted_in_place() -> void { loans_on(false) }
+
+#: The network transport is not secured yet: a secured context refuses it under Enforce and stays
+#: off it under Permissive, so protected topics never leave the host unprotected.
+fn test_secured_context_refuses_the_unsecured_network() -> void {
+    let cfg = NetConfig(address: "127.0.0.1", port: 0, peers: ["127.0.0.1:9"], tag: f"sn{pid() % 100000}")
+    var message = ""
+    try {
+        Context(args: [], domain_id: DOMAIN, net: cfg, security_env: env("/demo/listener"))
+    } catch e: SecurityError {
+        message = e.message
+    }
+    assert_true(message.contains("not secured"), message)
+    let lax_cfg = NetConfig(address: "127.0.0.1", port: 0, peers: ["127.0.0.1:9"], tag: f"sn{pid() % 100000}")
+    let lax = Context(args: [], domain_id: DOMAIN, net: lax_cfg, security_env: env("/demo/listener", "Permissive"))
+    assert_eq(lax.domain.net, null)
+    lax.shutdown()
+}
 
 fn test_zz_cleanup() -> void {
     for root in [_keystore, _sign_keystore] {

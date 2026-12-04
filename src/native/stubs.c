@@ -1050,11 +1050,51 @@ void *jaiRenderMeshNew(const float *vertices, uint32_t vertexCount, const uint32
     return NULL;
 }
 void jaiRenderMeshFree(void *mesh) { (void)mesh; }
-void *jaiRenderTextureNew(const void *data, size_t length) {
-    (void)data; (void)length;
+void *jaiRenderTextureNew(const void *data, size_t length, int flags) {
+    (void)data; (void)length; (void)flags;
     return NULL;
 }
+void *jaiRenderTextureHdr(const void *data, size_t length, float clipSun, float *info) {
+    (void)data; (void)length; (void)clipSun; (void)info;
+    return NULL;
+}
+bool jaiRenderTextureProcedural(int kind, int size, uint32_t seed, const float *params, void **out) {
+    (void)kind; (void)size; (void)seed; (void)params; (void)out;
+    return false;
+}
 void jaiRenderTextureFree(void *texture) { (void)texture; }
+#if !defined(__APPLE__)
+bool jaiPosixJpegEncode(const uint8_t *pixels, int width, int height, int channels, int bgr, double quality,
+                        uint8_t *out, size_t capacity, size_t *written);
+bool jaiPosixJpegSize(const uint8_t *data, size_t length, int *width, int *height, int *channels);
+bool jaiPosixJpegDecode(const uint8_t *data, size_t length, int channels, int bgr, uint8_t *out, size_t capacity);
+bool jaiImageEncode(const uint8_t *pixels, int width, int height, int channels, int bgr, int format,
+                    double quality, uint8_t *out, size_t capacity, size_t *written) {
+    if (format != 0) return false;
+    return jaiPosixJpegEncode(pixels, width, height, channels, bgr, quality, out, capacity, written);
+}
+bool jaiImageDecodeSize(const uint8_t *data, size_t length, int *width, int *height, int *channels) {
+    return jaiPosixJpegSize(data, length, width, height, channels);
+}
+bool jaiImageDecode(const uint8_t *data, size_t length, int channels, int bgr, uint8_t *out, size_t capacity) {
+    return jaiPosixJpegDecode(data, length, channels, bgr, out, capacity);
+}
+#else
+bool jaiImageEncode(const uint8_t *pixels, int width, int height, int channels, int bgr, int format,
+                    double quality, uint8_t *out, size_t capacity, size_t *written) {
+    (void)pixels; (void)width; (void)height; (void)channels; (void)bgr; (void)format; (void)quality;
+    (void)out; (void)capacity; (void)written;
+    return false;
+}
+bool jaiImageDecodeSize(const uint8_t *data, size_t length, int *width, int *height, int *channels) {
+    (void)data; (void)length; (void)width; (void)height; (void)channels;
+    return false;
+}
+bool jaiImageDecode(const uint8_t *data, size_t length, int channels, int bgr, uint8_t *out, size_t capacity) {
+    (void)data; (void)length; (void)channels; (void)bgr; (void)out; (void)capacity;
+    return false;
+}
+#endif
 void *jaiRenderSceneNew(void) { return NULL; }
 void jaiRenderSceneFree(void *scene) { (void)scene; }
 int jaiRenderNodeAdd(void *scene, void *mesh) {
@@ -1065,8 +1105,9 @@ bool jaiRenderNodeMatrix(void *scene, int node, const float *rowMajor16) {
     (void)scene; (void)node; (void)rowMajor16;
     return false;
 }
-bool jaiRenderNodeMaterial(void *scene, int node, const JaiRenderMaterial *m, void *texture) {
-    (void)scene; (void)node; (void)m; (void)texture;
+bool jaiRenderNodeMaterial(void *scene, int node, const JaiRenderMaterial *m,
+                           void *const *textures) {
+    (void)scene; (void)node; (void)m; (void)textures;
     return false;
 }
 bool jaiRenderNodeIds(void *scene, int node, uint32_t instanceId, uint32_t classId,
@@ -1096,7 +1137,9 @@ bool jaiRenderNodeRemove(void *scene, int node) {
 void jaiRenderSceneLights(void *scene, const float *lights, int count) {
     (void)scene; (void)lights; (void)count;
 }
-void jaiRenderSceneEnv(void *scene, const JaiRenderEnv *env) { (void)scene; (void)env; }
+void jaiRenderSceneEnv(void *scene, const JaiRenderEnv *env, void *map) {
+    (void)scene; (void)env; (void)map;
+}
 void *jaiRenderTargetLayer(void *layer) {
     (void)layer;
     return NULL;
@@ -1110,6 +1153,14 @@ void jaiRenderTargetSize(void *target, int *width, int *height) {
     (void)target;
     *width = 0;
     *height = 0;
+}
+void jaiRenderTargetSettings(void *target, const JaiRenderSettings *settings) {
+    (void)target; (void)settings;
+}
+void jaiRenderTargetReset(void *target) { (void)target; }
+int jaiRenderTargetSamples(void *target) {
+    (void)target;
+    return 0;
 }
 bool jaiRenderFrameBegin(void *target) {
     (void)target;

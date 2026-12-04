@@ -23,6 +23,7 @@ from .outline import Outliner, Region, region_source, call_source
 from .version import clone_func, has_fallback
 from .thread import thread
 from .f32 import native_f32
+from .ifconv import ifconv
 from std.os import run_checked, temp_dir, pid
 
 #: Parse and check `text`, then collect its functions, constants and math imports.
@@ -236,6 +237,7 @@ pub fn optimize(f: Func, strict: bool = true) -> Func {
     }
     guard_distinct(f)
     cleanup(f)
+    if ifconv(f) { cleanup(f) }
     by_lane(f)
     contract(f)
     return f
@@ -462,23 +464,25 @@ let _HELPERS: dict[str, str] = {
 #: `text` with `edits` applied: openings outermost first, closings innermost first.
 pub fn apply_edits(text: str, edits: list[tuple[int, int, int, str]]) -> str {
     var seen: set[str] = set()
-    var events: list[tuple[int, int, int, str, int]] = []
+    var events: list[tuple[int, int, int, str, int, int]] = []
     for (s, e, k, t) in edits {
         let key = f"{s}:{e}:{k}:{t}"
         if key in seen { continue }
         seen.add(key)
+        let n = events.len()
         if k == 0 {
-            events.push((s, 1, s - e, t, s))
+            events.push((s, 1, s - e, t, s, -n))
         } elif k == 1 {
-            events.push((s, 2, 0, t, e))
+            events.push((s, 2, 0, t, e, n))
         } else {
-            events.push((e, 0, e - s, t, e))
+            events.push((e, 0, e - s, t, e, n))
         }
     }
+    events.sort(|ev| ev[5])
     events.sort(|ev| ev[0] * 4000000000 + ev[1] * 1000000000 + ev[2] + 500000000)
     var out: list[str] = []
     var at = 0
-    for (pos, rank, _k, t, stop) in events {
+    for (pos, rank, _k, t, stop, _n) in events {
         if pos < at { continue }
         out.push(text[at:pos])
         out.push(t)
@@ -522,7 +526,7 @@ pub fn semantic_text(path: str, text: str) -> str {
     var used: list[str] = []
     for (_s, _e, _k, t) in EDITS {
         for (name, _src) in _HELPERS.items() {
-            if t.starts_with(name) and name not in used { used.push(name) }
+            if (t.starts_with(name) or f"{name}(" in t) and name not in used { used.push(name) }
         }
     }
     EDITS.clear()
