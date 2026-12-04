@@ -2,7 +2,9 @@
 #: and the saturation limiter the resource manager runs on commands (a typed-tier kernel per cycle).
 from ..node import Node
 from ..urdf.model import Joint
-from .kernels import limit_joints
+from std.math import fabs
+from .description import ComponentInfo, InterfaceInfo
+from .kernels import limit_joints, is_finite
 
 #: Hard limits of one joint, as joint_limits::JointLimits.
 pub class JointLimits {
@@ -108,6 +110,107 @@ pub fn limits_from_urdf(joint: Joint) -> JointLimits {
     return out
 }
 
+fn _min_max(itf: InterfaceInfo, lo: float, hi: float) -> (bool, float, float) {
+    if itf.min == "" and itf.max == "" { return (false, lo, hi) }
+    let a = if itf.min != "" { itf.min.to_float() } else { lo }
+    let b = if itf.max != "" { itf.max.to_float() } else { hi }
+    if a == null or b == null { return (false, lo, hi) }
+    return (true, a ?? lo, b ?? hi)
+}
+
+#: Apply the `min`/`max` of `joint`'s command interfaces over its URDF `limits` as Jazzy's component
+#: parser does (`update_interface_limits`): the most restrictive position, velocity and effort win,
+#: `acceleration` sets the deceleration and acceleration limits, `jerk` its `max`, and limits disabled
+#: with `<limits enable="false"/>` on the joint or an interface are switched off.
+pub fn apply_interface_limits(joint: ComponentInfo, limits: JointLimits) -> JointLimits {
+    let big = 1.7976931348623157e308
+    if not joint.enable_limits {
+        limits.has_position_limits = false
+        limits.has_velocity_limits = false
+        limits.has_acceleration_limits = false
+        limits.has_deceleration_limits = false
+        limits.has_jerk_limits = false
+        limits.has_effort_limits = false
+        limits.min_position = -big
+        limits.max_position = big
+        limits.max_velocity = big
+        limits.max_acceleration = big
+        limits.max_deceleration = big
+        limits.max_jerk = big
+        limits.max_effort = big
+        return limits
+    }
+    for itf in joint.command_interfaces {
+        if itf.name == "position" {
+            let keep = limits.has_position_limits and itf.enable_limits
+            limits.min_position = if keep { limits.min_position } else { -big }
+            limits.max_position = if keep { limits.max_position } else { big }
+            if itf.enable_limits {
+                let (ok, lo, hi) = _min_max(itf, limits.min_position, limits.max_position)
+                if ok {
+                    limits.min_position = max(lo, limits.min_position)
+                    limits.max_position = min(hi, limits.max_position)
+                    limits.has_position_limits = true
+                }
+            }
+            limits.has_position_limits = limits.has_position_limits and itf.enable_limits
+        } elif itf.name == "velocity" or itf.name == "effort" {
+            let vel = itf.name == "velocity"
+            let has = if vel { limits.has_velocity_limits } else { limits.has_effort_limits }
+            var m = if has {
+                if vel {
+                    limits.max_velocity
+                } else {
+                    limits.max_effort
+                }
+            } else {
+                big
+            }
+            var got = has
+            if itf.enable_limits {
+                let (ok, lo, hi) = _min_max(itf, -m, m)
+                if ok {
+                    m = min(min(fabs(lo), hi), m)
+                    got = true
+                }
+            }
+            got = got and itf.enable_limits
+            if vel {
+                limits.max_velocity = m
+                limits.has_velocity_limits = got
+            } else {
+                limits.max_effort = m
+                limits.has_effort_limits = got
+            }
+        } elif itf.name == "acceleration" {
+            let (ok, dec, acc) = _min_max(itf, float("nan"), float("nan"))
+            if ok {
+                if is_finite(dec) {
+                    limits.max_deceleration = fabs(dec)
+                    if not is_finite(acc) {
+                        limits.max_acceleration = fabs(limits.max_deceleration)
+                    }
+                    limits.has_deceleration_limits = itf.enable_limits
+                }
+                if is_finite(acc) {
+                    limits.max_acceleration = acc
+                    if not is_finite(limits.max_deceleration) {
+                        limits.max_deceleration = fabs(acc)
+                    }
+                    limits.has_acceleration_limits = itf.enable_limits
+                }
+            }
+        } elif itf.name == "jerk" {
+            let (ok, _lo, hi) = _min_max(itf, float("nan"), float("nan"))
+            if itf.max != "" and ok and is_finite(hi) {
+                limits.max_jerk = fabs(hi)
+                limits.has_jerk_limits = itf.enable_limits
+            }
+        }
+    }
+    return limits
+}
+
 #: The soft limits of URDF `joint` (its `<safety_controller>`), or null.
 pub fn soft_limits_from_urdf(joint: Joint) -> SoftJointLimits? {
     let s = joint.safety
@@ -170,16 +273,27 @@ pub fn declare_joint_limits(node: Node, joint: str, limits: JointLimits) -> Join
     return limits
 }
 
-#: The saturation limiter over many joints: position commands are kept inside the position limits and within
-#: one velocity step of the previous command, velocity commands inside the velocity limits (and what the
-#: position limits and acceleration allow), effort inside the effort limits, acceleration inside the
-#: acceleration or deceleration limits; soft limits tighten all of these near the soft bounds.
+#: A joint whose actual position is beyond its position limits (by more than 0.0087) while a position is
+#: commanded; Jazzy's limiters throw `std::runtime_error` with this message.
+pub class JointLimitsError extends RuntimeError {
+    pub fn init(self, message: str) { RuntimeError.init(self, message) }
+}
+
+#: The joint limiters the resource manager runs over many joints, ported from Jazzy's
+#: `JointSaturationLimiter<JointControlInterfacesData>` and, for joints with soft limits, `JointSoftLimiter`:
+#: position commands stay inside the position limits and one velocity step of the previous command,
+#: velocity inside the velocity limits and what the position limits and acceleration allow, effort inside
+#: the effort limits, acceleration inside the acceleration or deceleration limits and jerk inside `max_jerk`.
+#: Commands are clamped; an actual position out of bounds throws `JointLimitsError`.
 pub class JointSaturationLimiter {
     pub var names: list[str]
     pub var lim: list[float]
     pub var soft: list[float]
     pub var slots: list[int]
+    pub var active: list[int]
+    pub var commands: list[str]
     pub var prev: list[float]
+    pub var bounds: list[float]
     pub var limited: int
 
     pub fn init(self) {
@@ -187,13 +301,16 @@ pub class JointSaturationLimiter {
         self.lim = []
         self.soft = []
         self.slots = []
+        self.active = []
+        self.commands = []
         self.prev = []
+        self.bounds = [0.0, 0.0]
         self.limited = 0
     }
 
-    #: Add joint `name` with `limits` and optional `soft` limits, and the slots of its state and command
-    #: interfaces in the value list (-1 when absent): actual position and velocity, commanded position,
-    #: velocity, effort and acceleration.
+    #: Add joint `name` with `limits` and optional `soft` limits (which select the soft limiter), and the
+    #: slots of its interfaces in the value list (-1 when absent): actual position, velocity, effort,
+    #: acceleration and jerk, then commanded position, velocity, effort, acceleration and jerk.
     pub fn add_joint(
         self,
         name: str,
@@ -204,19 +321,47 @@ pub class JointSaturationLimiter {
         fn b(v: bool) -> float { return if v { 1.0 } else { 0.0 } }
         self.names.push(name)
         self.lim = self.lim +
-            [b(limits.has_position_limits), limits.min_position, limits.max_position, b(limits.has_velocity_limits), limits.max_velocity, b(limits.has_acceleration_limits), limits.max_acceleration, b(limits.has_deceleration_limits), limits.max_deceleration, b(limits.has_effort_limits), limits.max_effort, b(soft != null)]
-        let s = soft ?? SoftJointLimits()
+            [b(limits.has_position_limits), limits.min_position, limits.max_position, b(limits.has_velocity_limits), limits.max_velocity, b(limits.has_acceleration_limits), limits.max_acceleration, b(limits.has_deceleration_limits), limits.max_deceleration, b(limits.has_jerk_limits), limits.max_jerk, b(limits.has_effort_limits), limits.max_effort, b(soft != null)]
+        let s = soft ?? SoftJointLimits(float("nan"), float("nan"), float("nan"), float("nan"))
         self.soft = self.soft + [s.min_position, s.max_position, s.k_position, s.k_velocity]
         self.slots = self.slots + slots
-        self.prev = self.prev + [float("nan"), float("nan"), float("nan"), float("nan")]
+        self.active = self.active + slots
+        for k in ["position", "velocity", "effort", "acceleration", "jerk"] {
+            self.commands.push(name + "/" + k)
+        }
+        self.prev = self.prev + [0.0, 0.0, 0.0, 0.0, 0.0]
     }
 
-    #: Forget the previous commands (on activation).
-    pub fn reset(self) -> void { self.prev = self.prev.map(|x| float("nan")) }
+    #: Forget the previous commands.
+    pub fn reset(self) -> void { self.prev = self.prev.map(|x| 0.0) }
 
-    #: Clamp the commands in `values` for a cycle of `dt` seconds; returns how many were changed.
-    pub fn enforce(self, values: list[float], dt: float) -> int {
-        let n = limit_joints(values, self.lim, self.soft, self.slots, self.prev, dt)
+    #: Limit the commands in `values` for a cycle of `dt` seconds and return how many were out of limits.
+    #: With `claimed`, only claimed command interfaces are limited, as in the resource manager.
+    pub fn enforce(self, values: list[float], dt: float, claimed: dict[str, str]? = null) -> int {
+        var slots = self.slots
+        if claimed != null {
+            let c = claimed ?? {}
+            for j in 0..self.names.len() {
+                for k in 0..5 {
+                    let i = j * 10 + 5 + k
+                    self.active[i] = if c.has(self.commands[j * 5 + k]) {
+                        self.slots[i]
+                    } else {
+                        -1
+                    }
+                }
+            }
+            slots = self.active
+        }
+        let n = limit_joints(values, self.lim, self.soft, slots, self.prev, dt, self.bounds)
+        if n < 0 {
+            let j = -n - 1
+            let ap = values[slots[j * 10]]
+            let l = j * 14
+            throw JointLimitsError(
+                f"Joint position is out of bounds for the joint : '{self.names[j]}' actual position: {ap} limits: [{self.lim[l + 1]}, {self.lim[l + 2]}]. This could be due to a hardware failure (or) the physical limits of the joint being larger than the ones defined in the URDF. Please recheck the URDF and the hardware to verify the joint limits."
+            )
+        }
         self.limited += n
         return n
     }
