@@ -3,6 +3,7 @@
 import jairos as ros
 from jairos import Context, Node, QoS, TimeSource, Future, Reliability, SingleThreadedExecutor, MultiThreadedExecutor
 from jairos import Service, Client, RequestHeader, ServiceIntrospectionState, SyncCallError, ServiceTimeoutError, TypeMismatchError
+from jairos.service import ServiceFrame
 from jairos import QoSIncompatibleError
 from jairos.msg.example_interfaces import AddTwoInts, AddTwoInts_Event
 from jairos.msg.std_srvs import Trigger, SetBool
@@ -377,5 +378,31 @@ fn test_held_requests_and_a_late_server_use_the_direct_path() -> void {
     var want: list[int] = []
     for i in 0..25 { want.push(i) }
     assert_eq(sums, want)
+    ctx.shutdown()
+}
+
+fn test_lean_frames_round_trip_and_ignore_other_clients() -> void {
+    let ctx = fresh()
+    let n = quiet(ctx, "framer")
+    let cli = n.client(AddTwoInts, "framed_add")
+    let other = n.client(AddTwoInts, "framed_add")
+    let frame = ServiceFrame(2, cli.gid, 9, 1234, AddTwoInts.Response(sum: 42))
+    let raw = frame.to_native()
+    assert_eq(raw[0], 0xEE)
+    let back = cli.reply_sub.framed(raw)
+    assert_eq(back.kind, 2)
+    assert_eq(back.gid, cli.gid)
+    assert_eq(back.seq, 9)
+    assert_eq(back.stamp, 1234)
+    assert_eq(back.body.sum, 42)
+    let f = cli.call_async(AddTwoInts.Request(a: 1, b: 2))
+    let reply = ServiceFrame(2, cli.gid, 1, 5, AddTwoInts.Response(sum: 3)).to_native()
+    let entry: list[any] = [0, cli.reply_sub.id, reply, 0, 0, 1, 1, 0, null, 0]
+    assert_true(other.reply_sub.intercept(entry), "another client's reply is consumed and ignored")
+    assert_false(f.done())
+    assert_true(cli.reply_sub.intercept(entry))
+    assert_true(f.done())
+    assert_eq(f.result().sum, 3)
+    assert_false(cli.reply_sub.intercept([0, 0, bytes([1, 2, 3]), 0, 0, 1, 1, 0, null, 0]))
     ctx.shutdown()
 }

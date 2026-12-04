@@ -30,6 +30,7 @@
 #  include <sys/syscall.h>
 #endif
 
+#include "runtime/builtins/text/builtins_str.h"
 #include "runtime/runtime.h"
 #include "vm/gc.h"
 
@@ -460,6 +461,17 @@ static bool nShmWriteF64(int argc, Value *args, Value *out) {
     if (!jaiArgNumber(args[2], 3, "shm_write_f64", &v)) return false;
     memcpy(p, &v, sizeof v);
     *out = NULL_VAL;
+    return true;
+}
+
+bool jaiShmRange(Value handle, int64_t offset, int64_t count, const char *fnName, uint8_t **ptr) {
+    Segment *seg;
+    if (!segmentArg(handle, fnName, &seg)) return false;
+    if (offset < 0 || count < 0 || (uint64_t)offset > seg->size ||
+        (uint64_t)count > seg->size - (uint64_t)offset)
+        return jaiThrow(vm.cIndexError, "%s(): range %lld+%lld is outside a segment of %zu bytes", fnName,
+                        (long long)offset, (long long)count, seg->size);
+    *ptr = seg->base + HEADER_BYTES + offset;
     return true;
 }
 

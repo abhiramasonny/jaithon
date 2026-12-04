@@ -1,0 +1,49 @@
+{
+ "scenario": "even_parameters",
+ "procs": {
+  "node": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [even_parameters_node]: This example node shows a parameter callback that rejects",
+    "[INFO] [T] [even_parameters_node]: all parameter updates except for those that set an even integer.",
+    "[INFO] [T] [even_parameters_node]: Try running 'ros2 param set /even_parameters_node myint 2' to",
+    "[INFO] [T] [even_parameters_node]: successfully set a parameter.",
+    "[INFO] [T] [even_parameters_node]: parameter 'myint' has changed and is now: 2",
+    "[INFO] [T] [even_parameters_node]: Requested value '3' for parameter 'myint' is not an even number: rejecting change...",
+    "[INFO] [T] [even_parameters_node]: only integer parameters can be set",
+    "requested value for parameter 'mystr' is not an even number, rejecting change...",
+    "[INFO] [T] [even_parameters_node]: parameter 'myint' deleted successfully",
+    "[INFO] [T] [rclcpp]: signal_handler(SIGINT/SIGTERM)"
+   ],
+   "exit": null
+  },
+  "set_even": {
+   "stdout": [
+    "Set parameter successful"
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "set_odd": {
+   "stdout": [],
+   "stderr": [
+    "Setting parameter failed: only even integers can be set"
+   ],
+   "exit": 0
+  },
+  "set_str": {
+   "stdout": [],
+   "stderr": [
+    "Setting parameter failed: only integer parameters can be set"
+   ],
+   "exit": 0
+  },
+  "delete": {
+   "stdout": [
+    "Deleted parameter successfully"
+   ],
+   "stderr": [],
+   "exit": 0
+  }
+ }
+}

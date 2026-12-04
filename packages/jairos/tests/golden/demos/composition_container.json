@@ -1,0 +1,51 @@
+{
+ "scenario": "composition_container",
+ "procs": {
+  "container": {
+   "stdout": [],
+   "stderr": [
+    "[INFO] [T] [ComponentManager]: Load Library: <LIB>",
+    "[INFO] [T] [ComponentManager]: Found class: rclcpp_components::NodeFactoryTemplate<composition::Listener>",
+    "[INFO] [T] [ComponentManager]: Instantiate class: rclcpp_components::NodeFactoryTemplate<composition::Listener>",
+    "[INFO] [T] [ComponentManager]: Load Library: <LIB>",
+    "[INFO] [T] [ComponentManager]: Found class: rclcpp_components::NodeFactoryTemplate<composition::Talker>",
+    "[INFO] [T] [ComponentManager]: Instantiate class: rclcpp_components::NodeFactoryTemplate<composition::Talker>",
+    "[INFO] [T] [talker]: Publishing: 'Hello World: 1'",
+    "[INFO] [T] [listener]: I heard: [Hello World: 1]",
+    "[INFO] [T] [talker]: Publishing: 'Hello World: 2'",
+    "[INFO] [T] [listener]: I heard: [Hello World: 2]"
+   ],
+   "exit": null
+  },
+  "load_listener": {
+   "stdout": [
+    "Loaded component 1 into '/ComponentManager' container node as '/listener'"
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "load_talker": {
+   "stdout": [
+    "Loaded component 2 into '/ComponentManager' container node as '/talker'"
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "list": {
+   "stdout": [
+    "/ComponentManager",
+    "  1  /listener",
+    "  2  /talker"
+   ],
+   "stderr": [],
+   "exit": 0
+  },
+  "unload": {
+   "stdout": [
+    "Unloaded component 1 from '/ComponentManager' container node"
+   ],
+   "stderr": [],
+   "exit": 0
+  }
+ }
+}

@@ -239,6 +239,8 @@ pub class Runtime {
     pub var ready: list[any]
     #: QoS event callbacks queued on this isolate's endpoints.
     pub var event_backlog: int
+    #: Samples consumed on arrival by an `intercept` (completed service calls).
+    pub var completions: int
     var shut: bool
     var refreshing: bool
     var timed: list[any]
@@ -269,6 +271,7 @@ pub class Runtime {
         self.backlog = 0
         self.ready = []
         self.event_backlog = 0
+        self.completions = 0
         self.shut = false
         self.refreshing = false
         self.timed = []

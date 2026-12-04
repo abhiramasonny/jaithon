@@ -214,6 +214,7 @@ fn cmd_types(args: list[str]) -> int {
         var mine: list[str] = []
         for exe in pkg.executables.values() {
             if exe.kind == "component" and
+                pkg.modules.contains(exe.target) and
                 not exe.plugin.is_empty() and
                 not mine.contains(exe.plugin) {
                 mine.push(exe.plugin)
