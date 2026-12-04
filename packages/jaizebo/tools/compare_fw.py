@@ -116,6 +116,65 @@ def features(d):
         gs = np.hypot(gp["vx"], gp["vy"])
         sel = (gt > lo) & (gt < hi)
         f["cruise_groundspeed"] = float(np.mean(gs[sel]))
+    # Offboard aero phase (fw_scenario.aero_phases): markers 1..6 then 7 in vehicle_command 31010.
+    marks = {}
+    for i in np.flatnonzero(cmd["command"] == 31010):
+        marks.setdefault(int(round(cmd["param1"][i])), cmd["timestamp"][i] / 1e6)
+    if all(k in marks for k in range(1, 8)):
+        at_ = d["vehicle_attitude_groundtruth"]
+        att = at_["timestamp"] / 1e6
+        roll, pitch = euler(at_)
+        alt = -z + z[i0]
+        q0, q1, q2, q3 = (at_[f"q[{i}]"] for i in range(4))
+        vn = np.interp(att, gt, gp["vx"])
+        ve = np.interp(att, gt, gp["vy"])
+        vd = np.interp(att, gt, gp["vz"])
+        # body x and z axes (FRD) of the NED attitude quaternion
+        bx = np.stack([1 - 2 * (q2 * q2 + q3 * q3), 2 * (q1 * q2 + q0 * q3), 2 * (q1 * q3 - q0 * q2)])
+        bz = np.stack([2 * (q1 * q3 + q0 * q2), 2 * (q2 * q3 - q0 * q1), 1 - 2 * (q1 * q1 + q2 * q2)])
+        u = bx[0] * vn + bx[1] * ve + bx[2] * vd
+        w = bz[0] * vn + bz[1] * ve + bz[2] * vd
+        alpha = np.degrees(np.arctan2(w, u))
+        speed = np.sqrt(vn * vn + ve * ve + vd * vd)
+
+        def win(a, b, lead=0.0):
+            return (att > marks[a] + lead) & (att < marks[b])
+
+        def alt_at(t):
+            return float(np.interp(t, gt, alt))
+
+        sel = win(2, 3, 4.0)
+        f["aero_bank_roll_deg"] = float(np.mean(np.abs(roll[sel])))
+        f["aero_bank_alt_change_m"] = alt_at(marks[3]) - alt_at(marks[2])
+        sv = d["actuator_servos"]
+        svt = sv["timestamp"] / 1e6
+        ssel = (svt > marks[2] + 4.0) & (svt < marks[3])
+        f["aero_bank_aileron"] = float(np.mean(np.abs(sv["control[0]"][ssel])))
+        sel = win(4, 5)
+        f["aero_pullup_peak_pitch_deg"] = float(np.max(pitch[sel]))
+        f["aero_pullup_peak_alpha_deg"] = float(np.max(alpha[sel]))
+        f["aero_pullup_min_speed"] = float(np.min(speed[sel]))
+        gsel = (gt > marks[4]) & (gt < marks[5])
+        f["aero_pullup_alt_gain_m"] = float(np.max(alt[gsel])) - alt_at(marks[4])
+        gsel = (gt > marks[5]) & (gt < marks[7])
+        f["aero_recover_alt_loss_m"] = alt_at(marks[5]) - float(np.min(alt[gsel]))
+    # VTOL: transitions from vehicle_status, hover motor command over the first 3 s of the takeoff climb.
+    tr = st["in_transition_mode"].astype(bool)
+    if tr.any():
+        stt = st["timestamp"] / 1e6
+        edges = np.flatnonzero(np.diff(tr.astype(int)) != 0) + 1
+        starts = [stt[i] for i in edges if tr[i]]
+        ends = [stt[i] for i in edges if not tr[i]]
+        if starts:
+            f["vtol_front_start_s"] = starts[0] - t0
+            f["vtol_front_dur_s"] = min([e for e in ends if e > starts[0]] or [np.nan]) - starts[0]
+        if len(starts) > 1:
+            f["vtol_back_start_s"] = starts[1] - t0
+            f["vtol_back_dur_s"] = min([e for e in ends if e > starts[1]] or [np.nan]) - starts[1]
+        m = d["actuator_motors"]
+        mt = m["timestamp"] / 1e6
+        sel = (mt > liftoff + 1.0) & (mt < liftoff + 4.0)
+        f["vtol_climb_motor"] = float(np.mean([np.mean(m[f"control[{i}]"][sel]) for i in range(4)]))
     # Post hoc (added after the gate was set): the turn at waypoint 1, 2 s before to 6 s after reaching it.
     if a is not None:
         lo = t0 + a - 2.0
@@ -207,8 +266,22 @@ def path_errors(ref, run):
     return out
 
 
-# Margins added to the gz min-to-max spread per feature, fixed before any jaiZebo run was compared.
+# Margins added to the gz min-to-max spread per feature, fixed before any jaiZebo run was compared. The VTOL entries
+# were added (before any VTOL comparison) with the standard VTOL.
 MARGINS = {
+    "vtol_front_start_s": 1.0,
+    "vtol_front_dur_s": 1.0,
+    "vtol_back_start_s": 3.0,
+    "vtol_back_dur_s": 1.0,
+    "vtol_climb_motor": 0.02,
+    "aero_bank_roll_deg": 2.0,
+    "aero_bank_alt_change_m": 3.0,
+    "aero_bank_aileron": 0.05,
+    "aero_pullup_peak_pitch_deg": 3.0,
+    "aero_pullup_peak_alpha_deg": 3.0,
+    "aero_pullup_min_speed": 1.0,
+    "aero_pullup_alt_gain_m": 3.0,
+    "aero_recover_alt_loss_m": 3.0,
     "liftoff_s": 0.5,
     "to_10m_s": 0.5,
     "ground_roll_m": 2.0,
