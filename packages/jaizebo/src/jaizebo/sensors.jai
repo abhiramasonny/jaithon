@@ -145,11 +145,11 @@ fn _ecef(lat: float, lon: float, h: float) -> list[float] {
 }
 
 #: Geodetic latitude and longitude (degrees) and height (m) of a point `(east, north, up)` metres
-#: from the home origin, through an exact WGS84 ECEF round trip as gz-sim's `LOCAL2` transform does.
-pub fn geodetic(east: float, north: float, up: float) -> list[float] {
+#: from the home origin at `elevation`, through an exact WGS84 ECEF round trip as gz-sim's `LOCAL2` transform does.
+pub fn geodetic(east: float, north: float, up: float, elevation: float = HOME_ALT) -> list[float] {
     let lat0 = math.radians(HOME_LAT)
     let lon0 = math.radians(HOME_LON)
-    let o = _ecef(lat0, lon0, HOME_ALT)
+    let o = _ecef(lat0, lon0, elevation)
     let sl = math.sin(lat0)
     let cl = math.cos(lat0)
     let so = math.sin(lon0)

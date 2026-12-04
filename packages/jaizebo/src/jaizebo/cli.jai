@@ -90,14 +90,24 @@ pub fn prime(out: str, seed: int = 1) -> bool {
             print(f"priming failed: {e}")
         }
     }
-    px4.stop(proc, "jaizebo")
+    px4.stop(proc, "jaizebo", out)
     bridge.close()
     gcs.close()
     return ok
 }
 
-#: Fly the scenario with PX4 on `simulator` (`jaizebo` or `gz`), writing results into `out`.
-pub fn fly(simulator: str, out: str, seed: int = 1) -> bool {
+#: Fly `scenario` (`mission` or `steps`) with PX4 on `simulator` (`jaizebo` or `gz`) in the PX4 gz
+#: world `world` (`default` or `windy`), writing results into `out`.
+pub fn fly(
+    simulator: str,
+    out: str,
+    seed: int = 1,
+    scenario_name: str = "mission",
+    world: str = "default"
+) -> bool {
+    if scenario_name != "mission" and scenario_name != "steps" {
+        throw ValueError(f"unknown scenario {scenario_name}: expected mission or steps")
+    }
     let _rm = os.run(["rm", "-rf", out])
     let _mk = os.run_checked(["mkdir", "-p", out])
     if simulator == "jaizebo" and not prime(out, seed) {
@@ -105,12 +115,12 @@ pub fn fly(simulator: str, out: str, seed: int = 1) -> bool {
     }
     let gcs = Gcs()
     var bridge: Bridge? = null
-    let sim = Sim(seed)
+    let sim = Sim(seed, world)
     if simulator == "jaizebo" {
         for _k in 0..SETTLE_STEPS { sim.step() }
         bridge = Bridge(sim)
     }
-    let proc = px4.launch(simulator, out)
+    let proc = px4.launch(simulator, out, world)
     let wall0 = monotonic_ns()
     var ok = false
     var pump: fn() -> void = || gcs.poll(0.002)
@@ -118,23 +128,26 @@ pub fn fly(simulator: str, out: str, seed: int = 1) -> bool {
     if simulator == "jaizebo" {
         let b = bridge ?? (throw ValueError("unreachable"))
         if not b.accept(60.0) {
-            px4.stop(proc, simulator)
+            px4.stop(proc, simulator, out)
             throw OSError("PX4 did not connect to jaiZebo")
         }
         pump = _paced(b, gcs, free)
     }
     let scenario = Scenario(gcs, pump)
     try {
-        ok = scenario.run()
+        ok = if scenario_name == "steps" { scenario.run_steps() } else { scenario.run() }
         free[2] = monotonic_ns()
         free[3] = sim.steps
     } catch e {
         print(f"scenario failed: {e}")
     }
     let wall = (monotonic_ns() - wall0) / 1e9
-    px4.stop(proc, simulator)
+    px4.stop(proc, simulator, out)
     let summary: dict[str, any] = {
         "simulator": simulator,
+        "scenario": scenario_name,
+        "world": world,
+        "seed": seed,
         "ok": ok,
         "events_ms": scenario.events,
         "wall_s": wall,
@@ -299,7 +312,9 @@ fn main() {
         let simulator = if args.len() > 1 { args[1] } else { "jaizebo" }
         let out = if args.len() > 2 { args[2] } else { f"{os.temp_dir()}/jaizebo-{simulator}" }
         let seed = if args.len() > 3 { args[3].to_int() ?? 1 } else { 1 }
-        if not fly(simulator, out, seed) { os.exit(1) }
+        let scenario_name = if args.len() > 4 { args[4] } else { "mission" }
+        let world = if args.len() > 5 { args[5] } else { "default" }
+        if not fly(simulator, out, seed, scenario_name, world) { os.exit(1) }
     } elif cmd == "prime" {
         let out = if args.len() > 1 { args[1] } else { f"{os.temp_dir()}/jaizebo-px4" }
         if not prime(out) { os.exit(1) }
@@ -309,7 +324,7 @@ fn main() {
         _run_args(args)
     } else {
         print(
-            "usage: jaizebo [serve | prime [px4-dir] | fly jaizebo|gz [out-dir] [seed] | bench [seconds] | run <file> [--headless] [--ros] [--seconds S] [--record out.mp4] [--rtf (pace headless runs to real time)]]"
+            "usage: jaizebo [serve | prime [px4-dir] | fly jaizebo|gz [out-dir] [seed] [mission|steps] [default|windy] | bench [seconds] | run <file> [--headless] [--ros] [--seconds S] [--record out.mp4] [--rtf (pace headless runs to real time)]]"
         )
         os.exit(2)
     }

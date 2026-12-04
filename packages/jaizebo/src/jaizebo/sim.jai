@@ -20,6 +20,10 @@ pub class Sim {
     pub var time_us: int
     pub var steps: int
     pub var armed: bool
+    pub var world: str
+    pub var wind: list[float]
+    pub var elevation: float
+    var wind_magnitude: float
     var noise: list[int]
     var imu_out: list[float]
     var mag_clock: Schedule
@@ -30,9 +34,14 @@ pub class Sim {
     var last_mag: list[float]
     var last_baro: float
 
-    pub fn init(self, seed: int = 1) {
+    pub fn init(self, seed: int = 1, world: str = "default") {
         self.state = physics.initial_state()
         self.params = x500.params()
+        self.world = world
+        let (wind, elevation) = x500.world_settings(world)
+        self.wind = wind
+        self.elevation = elevation
+        self.wind_magnitude = 0.0
         self.cmd = [0.0, 0.0, 0.0, 0.0]
         self.time_us = 0
         self.steps = 0
@@ -54,8 +63,16 @@ pub class Sim {
         for i in 0..4 { self.cmd[i] = x500.motor_speed(controls[i], armed) }
     }
 
-    #: Advance physics by one step.
+    #: Advance physics by one step. The wind ramps up as gz's WindEffects does: its horizontal speed
+    #: follows the world's `<wind>` through a first-order filter with a 1 s time constant from rest.
     pub fn step(self) -> void {
+        let seed = math.sqrt(self.wind[0] * self.wind[0] + self.wind[1] * self.wind[1])
+        if seed > 0.0 {
+            let k = x500.DT / 1.0
+            self.wind_magnitude = (1.0 - k) * self.wind_magnitude + k * seed
+            self.params[x500.P_WIND] = self.wind_magnitude * self.wind[0] / seed
+            self.params[x500.P_WIND + 1] = self.wind_magnitude * self.wind[1] / seed
+        }
         physics.step(self.state, self.params, self.cmd)
         self.time_us += 4000
         self.steps += 1
@@ -113,7 +130,7 @@ pub class Sim {
         let p = sensors.sensor_position(self.state)
         let v = sensors.sensor_velocity(self.state)
         let n = self.gps_noise.next(self.noise)
-        let geo = sensors.geodetic(p[0], p[1], p[2])
+        let geo = sensors.geodetic(p[0], p[1], p[2], self.elevation)
         let lat = geo[0] + math.degrees(n[0] / 6371000.0)
         let lon = geo[1] + math.degrees(n[1] / 6371000.0)
         let alt = geo[2] + n[2]
@@ -155,7 +172,7 @@ pub class Sim {
         let q = _quat_of(n00, n01, n02, n10, n11, n12, n20, n21, n22)
         let p = sensors.sensor_position(s)
         let v = sensors.sensor_velocity(s)
-        let geo = sensors.geodetic(p[0], p[1], p[2])
+        let geo = sensors.geodetic(p[0], p[1], p[2], self.elevation)
         let acc: list[float] = [
             s[17] / 9.80665 * 1000.0,
             -s[18] / 9.80665 * 1000.0,

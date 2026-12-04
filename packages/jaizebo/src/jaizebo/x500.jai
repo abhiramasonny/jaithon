@@ -59,7 +59,8 @@ pub const P_MAX_ERV: int = 18
 pub const P_ROTORS: int = 20
 pub const P_CONTACTS: int = 40
 pub const N_CONTACTS: int = 4
-pub const P_SIZE: int = 52
+pub const P_WIND: int = 52
+pub const P_SIZE: int = 55
 
 #: Height of the composite centre of mass above the `base_link` origin (rotors included).
 pub fn com_height() -> float {
@@ -124,6 +125,13 @@ pub fn params() -> list[float] {
         p[P_CONTACTS + 3 * j + 2] = -SKID_DEPTH - c
     }
     return p
+}
+
+#: Wind (ENU, m/s) and ground elevation (m) of the PX4 gz world `name`: `default` or `windy`.
+pub fn world_settings(name: str) -> (list[float], float) {
+    if name == "default" { return ([0.0, 0.0, 0.0], 488.0) }
+    if name == "windy" { return ([5.0, 2.0, 0.0], 0.0) }
+    throw ValueError(f"unknown world {name}: expected default or windy")
 }
 
 #: Rotor speed command (rad/s) for a normalized PX4 motor output `m`, as `SIM_GZ_EC_MIN/MAX` map it.
