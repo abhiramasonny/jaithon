@@ -43,6 +43,7 @@ pub class ControllerInterface {
     pub var reference_names: list[str]
     pub var reference_slots: list[int]
     pub var values: list[float]
+    pub var robot_description: str
 
     pub fn init(self) { self.base_setup() }
 
@@ -62,6 +63,7 @@ pub class ControllerInterface {
         self.reference_names = []
         self.reference_slots = []
         self.values = []
+        self.robot_description = ""
     }
 
     #: Declare parameters here; FAILURE or ERROR keeps the controller from loading.

@@ -43,3 +43,11 @@ from .description import TransmissionEndInfo
 export { JointLimits, SoftJointLimits, JointSaturationLimiter, limits_from_urdf, soft_limits_from_urdf, declare_joint_limits }
 export { Transmission, SimpleTransmission, DifferentialTransmission, FourBarLinkageTransmission, TransmissionError, load_transmission }
 export { TransmissionEndInfo }
+from .controllers.steering import SteeringKinematics, SteeringController, AckermannSteeringController, BicycleSteeringController
+from .controllers.steering import TricycleSteeringController, BICYCLE_CONFIG, TRICYCLE_CONFIG, ACKERMANN_CONFIG
+from .controllers.mecanum import MecanumDriveController, MecanumOdometry
+from .controllers.admittance import AdmittanceController, jacobian, damped_pseudo_inverse
+
+export { SteeringKinematics, SteeringController, AckermannSteeringController, BicycleSteeringController }
+export { TricycleSteeringController, BICYCLE_CONFIG, TRICYCLE_CONFIG, ACKERMANN_CONFIG }
+export { MecanumDriveController, MecanumOdometry, AdmittanceController, jacobian, damped_pseudo_inverse }

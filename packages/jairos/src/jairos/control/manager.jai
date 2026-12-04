@@ -255,6 +255,7 @@ pub class ControllerManager extends Node {
         let c = make_controller(t)
         c.name = name
         c.values = self.resource_manager.values
+        c.robot_description = self.robot_description
         let n = ControllerNode(c, name, self.get_namespace(), self.context, args)
         c.node = n
         if not n.has_parameter("update_rate") { n.declare_parameter("update_rate", self.rate_hz) }
