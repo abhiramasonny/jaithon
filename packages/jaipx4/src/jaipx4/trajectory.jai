@@ -3,6 +3,7 @@
 import std.math as math
 from std.linalg import f32, zeros32
 import .auto as auto
+import .manual as manual
 from .takeoff import Takeoff
 
 let _NAN = math.NAN
@@ -39,6 +40,37 @@ let AUTO_DEFAULTS: dict[str, float] = {
     "MPC_Z_VEL_P_ACC": 4.0,
     "COM_SPOOLUP_TIME": 1.0,
     "WV_EN": 0.0,
+    "CP_DIST": -1.0,
+    "MPC_POS_MODE": 4.0,
+    "MAN_DEADZONE": 0.1,
+    "MPC_MAN_TILT_MAX": 35.0,
+    "MC_MAN_TILT_TAU": 0.0,
+    "MPC_MAN_Y_MAX": 150.0,
+    "MPC_MAN_Y_TAU": 0.08,
+    "MPC_HOLD_MAX_Z": 0.6,
+    "MPC_HOLD_MAX_XY": 0.8,
+    "MPC_ALT_MODE": 2.0,
+    "MPC_Z_P": 1.0,
+    "MPC_JERK_MAX": 8.0,
+    "MPC_VEL_MANUAL": 10.0,
+    "MPC_VEL_MAN_SIDE": -1.0,
+    "MPC_VEL_MAN_BACK": -1.0,
+}
+
+let _MANUAL_SLOTS: dict[str, int] = {
+    "MAN_DEADZONE": manual.P_DEADZONE,
+    "MPC_MAN_TILT_MAX": manual.P_MAN_TILT_MAX,
+    "MC_MAN_TILT_TAU": manual.P_MAN_TILT_TAU,
+    "MPC_MAN_Y_MAX": manual.P_MAN_Y_MAX,
+    "MPC_MAN_Y_TAU": manual.P_MAN_Y_TAU,
+    "MPC_HOLD_MAX_Z": manual.P_HOLD_MAX_Z,
+    "MPC_HOLD_MAX_XY": manual.P_HOLD_MAX_XY,
+    "MPC_Z_P": manual.P_Z_P,
+    "MPC_JERK_MAX": manual.P_JERK_MAX,
+    "MPC_VEL_MANUAL": manual.P_VEL_MANUAL,
+    "MPC_VEL_MAN_SIDE": manual.P_VEL_MAN_SIDE,
+    "MPC_VEL_MAN_BACK": manual.P_VEL_MAN_BACK,
+    "MPC_LAND_ALT1": manual.P_LAND_ALT1_RAW,
 }
 
 let _SLOTS: dict[str, int] = {
@@ -355,9 +387,9 @@ pub class AutoTrajectory {
 
     pub fn init(self, params: dict[str, float] = {}) {
         let p = auto_params(params)
-        if p["MPC_AUTO_NUDGING"] != 0.0 or p["WV_EN"] != 0.0 {
+        if p["MPC_AUTO_NUDGING"] != 0.0 or p["WV_EN"] != 0.0 or p["CP_DIST"] > 0.0 {
             throw ValueError(
-                "AutoTrajectory: stick nudging (MPC_AUTO_NUDGING) and weathervane (WV_EN) are not ported"
+                "AutoTrajectory: stick nudging (MPC_AUTO_NUDGING), weathervane (WV_EN) and collision prevention (CP_DIST) are not ported"
             )
         }
         self.f = zeros32(auto.F_SIZE)
@@ -369,6 +401,52 @@ pub class AutoTrajectory {
         self.iv[auto.I_YAW_MODE] = int(p["MPC_YAW_MODE"])
         self.iv[auto.I_TASK] = auto.TASK_NONE
         self.iv[auto.I_GEAR_OUT] = auto.GEAR_KEEP
+        for name in _MANUAL_SLOTS.keys() { self.f[_MANUAL_SLOTS[name]] = p[name] }
+        self.iv[manual.I_POS_MODE] = int(p["MPC_POS_MODE"])
+        self.iv[manual.I_ALT_MODE] = int(p["MPC_ALT_MODE"])
+        self.iv[manual.I_LPSP_TS] = -1
+        manual.man_init_params(self.f)
+        for k in 0..4 { self.f[manual.F_STICKS + k] = _NAN }
+    }
+
+    #: The latest `manual_control_setpoint`; `generation` counts its publications (0: never published).
+    pub fn set_manual_control(
+        self,
+        timestamp: int,
+        roll: float,
+        pitch: float,
+        yaw: float,
+        throttle: float,
+        valid: bool,
+        generation: int
+    ) -> void {
+        let f = self.f
+        f[manual.F_STICKS] = roll
+        f[manual.F_STICKS + 1] = pitch
+        f[manual.F_STICKS + 2] = yaw
+        f[manual.F_STICKS + 3] = throttle
+        self.b[manual.B_STICK_VALID] = valid
+        self.iv[manual.I_STICK_GEN] = generation
+    }
+
+    #: The latest `failsafe_flags` publication (number `generation`) and its `manual_control_signal_lost`.
+    pub fn set_failsafe_flags(self, generation: int, manual_control_signal_lost: bool) -> void {
+        self.iv[manual.I_FS_GEN] = generation
+        self.b[manual.B_FS_LOST] = manual_control_signal_lost
+    }
+
+    #: The latest `vehicle_local_position_setpoint` velocity (the velocity controller's feedback).
+    pub fn set_lpos_setpoint(self, timestamp: int, vx: float, vy: float, vz: float) -> void {
+        self.iv[manual.I_LPSP_TS] = timestamp
+        self.f[manual.F_LPSP_V] = vx
+        self.f[manual.F_LPSP_V + 1] = vy
+        self.f[manual.F_LPSP_V + 2] = vz
+    }
+
+    #: The latest `takeoff_status` publication (number `generation`) and its `tilt_limit` (rad).
+    pub fn set_takeoff_status(self, generation: int, tilt_limit: float) -> void {
+        self.iv[manual.I_TKO_GEN] = generation
+        self.f[manual.F_TILT_LIMIT] = tilt_limit
     }
 
     #: One cycle at `now_us` for `nav_state`; returns the published setpoint and constraints.
@@ -425,6 +503,11 @@ pub class AutoTrajectory {
         f[auto.F_DELTA_DIST_BOTTOM] = lp.delta_dist_bottom
         f[auto.F_DIST_BOTTOM] = lp.dist_bottom
         f[auto.F_REF_ALT] = lp.ref_alt
+        f[manual.F_UNAIDED] = lp.unaided_heading
+        f[manual.F_HAGL_MIN] = lp.hagl_min
+        f[manual.F_HAGL_MAX_Z] = lp.hagl_max_z
+        f[manual.F_HAGL_MAX_XY] = lp.hagl_max_xy
+        f[manual.F_VXY_MAX] = lp.vxy_max
         d[auto.D_REF_LAT] = lp.ref_lat
         d[auto.D_REF_LON] = lp.ref_lon
         f[auto.F_HOME] = home.x

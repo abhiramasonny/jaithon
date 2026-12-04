@@ -108,6 +108,9 @@ pub class Vehicle {
     pub fn gcs_heartbeat(self, now: int) -> void { }
 
     pub fn offboard(self, msg: Message) -> void { }
+
+    #: MANUAL_CONTROL from link `instance` (MavlinkReceiver::handle_message_manual_control).
+    pub fn manual_control(self, msg: Message, instance: int) -> void { }
 }
 
 class Stream {
@@ -129,6 +132,8 @@ pub class MavlinkLink {
     pub var remote_port: int
     pub var mode: int
     pub var sysid: int
+    #: The MAVLink instance number (the `manual_control_setpoint` data source offset).
+    pub var instance: int
     pub var compid: int
     pub var received: int
     pub var sent: int
@@ -188,6 +193,7 @@ pub class MavlinkLink {
         self.remote_port = remote_port
         self.mode = mode
         self.sysid = 1
+        self.instance = 0
         self.compid = 1
         self.received = 0
         self.sent = 0
@@ -457,6 +463,9 @@ pub class MavlinkLink {
                     }
                 )
             }
+        } elif n == "MANUAL_CONTROL" {
+            let target = m.int_of("target")
+            if target == 0 or target == self.sysid { self.vehicle.manual_control(m, self.instance) }
         } elif n == "SET_POSITION_TARGET_LOCAL_NED" or
             n == "SET_POSITION_TARGET_GLOBAL_INT" or
             n == "SET_ATTITUDE_TARGET" {

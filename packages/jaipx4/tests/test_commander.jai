@@ -1,9 +1,12 @@
 #: The commander against PX4's Commander.cpp behaviour: boot into Hold, arming checks and their messages, command
 #: acknowledgements, DO_SET_MODE custom modes, disarm refused in the air, auto-disarm after landing and after
-#: COM_DISARM_PRFLT of inaction, GCS loss, the custom mode encoding and vehicle_control_mode per nav state.
+#: COM_DISARM_PRFLT of inaction, GCS loss, the custom mode encoding, vehicle_control_mode per nav state, and the manual control paths (stick arming and its
+#: throttle check, stick takeover, RC mode actions, manual control loss).
 from std.test import assert_eq, assert_true, assert_false
 from jaipx4.paramstore import ParamStore
 from jaipx4.commander import Commander, CommanderInputs, custom_mode, nav_state_from_mode, control_mode_for, RESULT_ACCEPTED, RESULT_TEMPORARILY_REJECTED, RESULT_DENIED
+from jaipx4.manual_control import ActionRequest
+import jaipx4.manual_control as mc
 from jaipx4.topics import VehicleCommand, VehicleControlMode, NAV_AUTO_LOITER, NAV_AUTO_MISSION, NAV_AUTO_TAKEOFF, NAV_AUTO_RTL, NAV_POSCTL, NAV_OFFBOARD, NAV_DESCEND
 
 fn _inputs(t: int) -> CommanderInputs {
@@ -287,4 +290,114 @@ fn test_offboard_needs_a_signal_to_arm_and_switch() -> void {
     let _a = c.take_acks()
     t = _run(c, i, t, t + 100000, [_cmd(401, [])])
     assert_eq(c.take_acks().pop().result, RESULT_ACCEPTED)
+}
+
+fn _sticks(
+    c: Commander,
+    i: CommanderInputs,
+    t0: int,
+    t1: int,
+    thr: float,
+    moving: bool,
+    valid: bool = true
+) -> int {
+    var t = t0
+    while t < t1 {
+        i.manual.valid = valid
+        i.manual.throttle = thr
+        i.manual.sticks_moving = moving
+        i.manual.timestamp = t
+        i.manual_updated = valid
+        i.health.manual_control_valid = valid
+        if valid { i.health.manual_control_time = t }
+        t = _run(c, i, t, t + 10000, [])
+        i.actions = []
+    }
+    return t
+}
+
+fn _said(c: Commander, text: str) -> bool {
+    var found = false
+    for (_sev, m) in c.take_messages() {
+        if m == text + "\t" { found = true }
+    }
+    return found
+}
+
+#: Commander::executeActionRequest and arm(): a stick gesture arms in Position mode with the throttle low ("Armed by
+#: stick gesture"); a throttle above 0.2 in a climb-rate mode refuses arming ("throttle not in safe position").
+fn test_stick_arming_and_throttle_check() -> void {
+    let c = Commander(ParamStore())
+    let i = _inputs(1000000)
+    var t = _sticks(c, i, 1000000, 3000000, 0.5, false)
+    t = _run(c, i, t, t + 100000, [_cmd(176, [1.0, 3.0, 0.0])])
+    assert_eq(c.status.nav_state, NAV_POSCTL)
+    t = _sticks(c, i, t, t + 100000, 0.5, false)
+    let _m = c.take_messages()
+    t = _run(c, i, t, t + 20000, [_cmd(400, [1.0])])
+    assert_false(c.armed())
+    assert_true(_said(c, "Arming denied: throttle not in safe position"))
+    t = _sticks(c, i, t, t + 100000, -1.0, false)
+    i.actions = [ActionRequest(t, mc.ACTION_ARM, mc.SOURCE_STICK_GESTURE, -1)]
+    t = _run(c, i, t, t + 10000, [])
+    i.actions = []
+    assert_true(c.armed())
+    assert_true(_said(c, "Armed by stick gesture"))
+    i.actions = [ActionRequest(t, mc.ACTION_DISARM, mc.SOURCE_STICK_GESTURE, -1)]
+    t = _run(c, i, t, t + 10000, [])
+    i.actions = []
+    assert_false(c.armed())
+}
+
+#: Commander::manualControlCheck: moving sticks in an auto mode while armed switch to Position ("Pilot took over
+#: using sticks"); an RC mode slot action changes the user intention.
+fn test_stick_takeover_and_mode_switch_action() -> void {
+    let c = Commander(ParamStore())
+    let i = _inputs(1000000)
+    var t = _sticks(c, i, 1000000, 3000000, 0.0, false)
+    t = _run(c, i, t, t + 100000, [_cmd(400, [1.0])])
+    assert_true(c.armed())
+    assert_eq(c.status.nav_state, NAV_AUTO_LOITER)
+    let _m = c.take_messages()
+    t = _sticks(c, i, t, t + 30000, 0.0, true)
+    assert_eq(c.status.nav_state, NAV_POSCTL)
+    assert_true(_said(c, "Pilot took over using sticks"))
+    i.actions = [ActionRequest(t, mc.ACTION_SWITCH_MODE, mc.SOURCE_RC_MODE_SLOT, NAV_AUTO_LOITER)]
+    t = _run(c, i, t, t + 20000, [])
+    i.actions = []
+    assert_eq(c.status.nav_state, NAV_AUTO_LOITER)
+}
+
+#: Commander::manualControlLossModeSwitch and the failsafe: with NAV_RCL_ACT 7 losing manual control while flying
+#: Position switches to Hold as a plain mode change; with the default NAV_RCL_ACT 2 the failsafe holds for COM_FAIL_ACT_T, then takes Return.
+fn test_manual_control_loss() -> void {
+    for act in [7.0, 2.0] {
+        let p = ParamStore()
+        let _s = p.set("NAV_RCL_ACT", act)
+        let c = Commander(p)
+        let i = _inputs(1000000)
+        var t = _sticks(c, i, 1000000, 3000000, 0.0, false)
+        t = _run(c, i, t, t + 100000, [_cmd(176, [1.0, 3.0, 0.0])])
+        t = _sticks(c, i, t, t + 100000, 0.0, false)
+        t = _run(c, i, t, t + 20000, [_cmd(400, [1.0])])
+        assert_true(c.armed())
+        i.land.timestamp = t
+        i.land.landed = false
+        i.land.maybe_landed = false
+        t = _sticks(c, i, t, t + 500000, 0.0, false)
+        assert_eq(c.status.nav_state, NAV_POSCTL)
+        let _m = c.take_messages()
+        t = _sticks(c, i, t, t + 1500000, 0.0, false, false)
+        assert_true(c.flags.manual_control_signal_lost)
+        if act == 7.0 {
+            assert_eq(c.status.nav_state, NAV_AUTO_LOITER)
+            assert_false(c.status.failsafe)
+            assert_true(_said(c, "Manual control lost: switching to Hold"))
+        } else {
+            assert_eq(c.status.nav_state, NAV_AUTO_LOITER)
+            assert_true(c.status.failsafe)
+            t = _sticks(c, i, t, t + 5000000, 0.0, false, false)
+            assert_eq(c.status.nav_state, NAV_AUTO_RTL)
+        }
+    }
 }

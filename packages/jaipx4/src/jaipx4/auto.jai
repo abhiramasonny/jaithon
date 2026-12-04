@@ -6,6 +6,7 @@ from jaipx4.fmath import finite as _finite, fmin as _min, fmax as _max, nan as _
 from jaipx4.outer import acosf, wrap_pi
 from jaipx4.motion import hs_reset, hs_update, ps_force, ps_generate, ps_reset, ps_state
 from jaipx4.geo import map_init, map_project
+from jaipx4.manual import man_reset, man_base_inputs, man_update_initialize, man_activate, man_update
 
 const FLT_EPS: f32 = 1.1920928955078125e-07
 const ONE_G: f32 = 9.80665
@@ -55,10 +56,18 @@ pub const NAVIGATION_STATE_AUTO_LAND: int = 18
 pub const NAVIGATION_STATE_AUTO_PRECLAND: int = 20
 pub const NAVIGATION_STATE_AUTO_VTOL_TAKEOFF: int = 22
 
-#: Running task: none, FlightTaskAuto, FlightTaskDescend (FlightModeManager's `FlightTaskIndex`).
+pub const NAVIGATION_STATE_ALTCTL: int = 1
+pub const NAVIGATION_STATE_POSCTL: int = 2
+
+#: Running task: none, FlightTaskAuto, FlightTaskDescend, ManualAltitude, ManualAltitudeSmoothVel, ManualPosition,
+#: ManualAcceleration (FlightModeManager's `FlightTaskIndex`).
 pub const TASK_NONE: int = -1
 pub const TASK_AUTO: int = 0
 pub const TASK_DESCEND: int = 1
+pub const TASK_MANUAL_ALTITUDE: int = 2
+pub const TASK_MANUAL_ALTITUDE_SMOOTH_VEL: int = 3
+pub const TASK_MANUAL_POSITION: int = 4
+pub const TASK_MANUAL_ACCELERATION: int = 5
 
 #: `landing_gear` values.
 pub const GEAR_UP: int = 1
@@ -160,7 +169,9 @@ const T_REF_ALT: int = 143
 const T_PS: int = 144
 const T_HS: int = 202
 const T_PIO: int = 219
-pub const F_SIZE: int = 250
+const T_END: int = 250
+#: The manual tasks' slots follow (`jaipx4.manual`).
+pub const F_SIZE: int = 346
 
 #: Float64 slots: `ref_lat`, `ref_lon`, the triplet's latitudes and longitudes, the task's
 #: projection reference and its MapProjection.
@@ -200,7 +211,9 @@ const T_BRAKE_TS: int = 28
 const T_GEAR: int = 29
 const T_CRUISE_TS: int = 30
 pub const I_YAW_MODE: int = 31
-pub const I_SIZE: int = 32
+pub const I_POS_MODE: int = 32
+pub const I_ALT_MODE: int = 33
+pub const I_SIZE: int = 43
 
 #: Bool slots: `vehicle_local_position` and `home_position` flags, triplet `valid`, want_takeoff out.
 pub const B_XY_VALID: int = 0
@@ -224,7 +237,8 @@ const T_BRAKING: int = 18
 const T_WANT: int = 19
 const T_YAW_LOCK: int = 20
 const T_CON_WANT: int = 21
-pub const B_SIZE: int = 22
+const T_B_END: int = 22
+pub const B_SIZE: int = 29
 
 @ieee
 fn _v(f: list[f32], o: int) -> vec3 {
@@ -285,7 +299,7 @@ fn _sign(x: f32) -> f32 {
 @ieee
 fn _reset_task(f: list[f32], d: list[float], iv: list[int], b: list[bool]) -> void {
     let n = _nan()
-    for k in T_START..F_SIZE { f[k] = 0.0 }
+    for k in T_START..T_END { f[k] = 0.0 }
     for k in T_POS_SP..T_CON_DN + 1 { f[k] = n }
     f[T_CRUISE] = n
     f[T_YAW_SP_PREV] = n
@@ -298,7 +312,8 @@ fn _reset_task(f: list[f32], d: list[float], iv: list[int], b: list[bool]) -> vo
     for k in T_I_START..I_YAW_MODE { iv[k] = 0 }
     iv[T_TYPE] = SETPOINT_TYPE_IDLE
     iv[T_TYPE_PREV] = SETPOINT_TYPE_IDLE
-    for k in T_B_START..B_SIZE { b[k] = false }
+    for k in T_B_START..T_B_END { b[k] = false }
+    man_reset(f, iv, b)
 }
 
 @ieee
@@ -349,6 +364,7 @@ fn _base_update_initialize(f: list[f32], iv: list[int], b: list[bool]) -> bool {
     f[T_DT] = df / us
     iv[T_TIME_LAST] = now
     _evaluate_local_position(f, iv, b)
+    man_base_inputs(f, iv)
     let db: f32 = f[T_DIST_BOTTOM]
     let z: f32 = f[T_POS + 2]
     if _finite(db) {
@@ -469,9 +485,12 @@ fn _auto_activate(f: list[f32], d: list[float], iv: list[int], b: list[bool]) ->
 fn _activate(f: list[f32], d: list[float], iv: list[int], b: list[bool]) -> void {
     if iv[I_TASK] == TASK_AUTO {
         _auto_activate(f, d, iv, b)
-    } else {
+    } elif iv[I_TASK] == TASK_DESCEND {
         _base_activate(f, iv, b)
         iv[T_GEAR] = GEAR_DOWN
+    } else {
+        _base_activate(f, iv, b)
+        man_activate(f, iv, b, iv[I_TASK])
     }
 }
 
@@ -998,8 +1017,11 @@ fn _descend_update(f: list[f32], iv: list[int]) -> bool {
 
 @ieee
 fn _update_initialize(f: list[f32], d: list[float], iv: list[int], b: list[bool]) -> bool {
-    if iv[I_TASK] == TASK_AUTO { return _auto_update_initialize(f, d, iv, b) }
-    return _base_update_initialize(f, iv, b)
+    let task = iv[I_TASK]
+    if task == TASK_AUTO { return _auto_update_initialize(f, d, iv, b) }
+    let ret = _base_update_initialize(f, iv, b)
+    if task == TASK_DESCEND { return ret }
+    return man_update_initialize(f, iv, b, task) and ret
 }
 
 @ieee
@@ -1025,9 +1047,9 @@ fn _switch_task(f: list[f32], d: list[float], iv: list[int], b: list[bool], idx:
     return true
 }
 
-#: One FlightModeManager cycle on the inputs in the buffers: choose the task for `I_NAV_STATE`
-#: (FlightTaskAuto for the auto states, FlightTaskDescend for DESCEND or when the auto task cannot
-#: start), run it, write `trajectory_setpoint` and `vehicle_constraints` to the `O_*` slots, and
+#: One FlightModeManager cycle on the inputs in the buffers: choose the task for `I_NAV_STATE` as
+#: `start_flight_task` does (FlightTaskAuto for the auto states; on POSCTL or a failure the MPC_POS_MODE
+#: position task, then on ALTCTL or a failure the altitude task, then FlightTaskDescend), run it, write `trajectory_setpoint` and `vehicle_constraints` to the `O_*` slots, and
 #: re-activate the task while the takeoff state is below ramp-up.
 @compile
 @ieee
@@ -1049,6 +1071,20 @@ pub fn manager_step(f: list[f32], d: list[float], iv: list[int], b: list[bool]) 
         found = true
         failure = not _switch_task(f, d, iv, b, TASK_AUTO)
     }
+    if nav == NAVIGATION_STATE_POSCTL or failure {
+        found = true
+        let idx = if iv[I_POS_MODE] == 0 { TASK_MANUAL_POSITION } else { TASK_MANUAL_ACCELERATION }
+        failure = not _switch_task(f, d, iv, b, idx)
+    }
+    if nav == NAVIGATION_STATE_ALTCTL or failure {
+        found = true
+        let idx = if iv[I_POS_MODE] == 0 {
+            TASK_MANUAL_ALTITUDE
+        } else {
+            TASK_MANUAL_ALTITUDE_SMOOTH_VEL
+        }
+        failure = not _switch_task(f, d, iv, b, idx)
+    }
     if descend or failure {
         found = true
         failure = not _switch_task(f, d, iv, b, TASK_DESCEND)
@@ -1064,8 +1100,10 @@ pub fn manager_step(f: list[f32], d: list[float], iv: list[int], b: list[bool]) 
     if ok {
         if task == TASK_AUTO {
             ok = _auto_update(f, d, iv, b)
-        } else {
+        } elif task == TASK_DESCEND {
             ok = _descend_update(f, iv)
+        } else {
+            ok = man_update(f, iv, b, task)
         }
     }
     if ok {

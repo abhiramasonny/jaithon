@@ -15,6 +15,7 @@ from .hover_thrust import MulticopterHoverThrustEstimator
 from .commander import Commander, CommanderInputs, CommandAck
 from .battery import BatterySimulator
 from .navigator import Navigator
+from .manual_control import ManualControl, ManualControlSetpoint
 from .trajectory import AutoTrajectory
 import .auto as auto
 from .failure_injection import Config, FailureInjectionManager, FailureInjectionTopic, VEHICLE_CMD_INJECT_FAILURE
@@ -50,6 +51,7 @@ pub class FlightStack {
     pub var commander: Commander
     pub var battery_sim: BatterySimulator
     pub var navigator: Navigator
+    pub var manual: ManualControl
     pub var flight_task: AutoTrajectory
     pub var land: VehicleLandDetected
     pub var hte: HoverThrustEstimate
@@ -87,6 +89,14 @@ pub class FlightStack {
     pub var profile_ns: dict[str, int]
     var stage_t: int
     var nav_commands: list[VehicleCommand]
+    var manual_gen: int
+    var manual_sticks: list[float]
+    var acro_gen: int
+    var acro_sp: list[float]
+    var tko_gen: int
+    var tko_state: int
+    var tko_tilt: float
+    var hte_att_new: bool
     var pversion: int
 
     pub fn init(self, params: ParamStore) {
@@ -117,6 +127,7 @@ pub class FlightStack {
         self.battery_sim = BatterySimulator(params)
         self.commander.failure_config = Config(self.failure_topic)
         self.navigator = Navigator(params)
+        self.manual = ManualControl(params)
         self.flight_task = AutoTrajectory(pd)
         self.land = VehicleLandDetected()
         self.hte = HoverThrustEstimate()
@@ -149,6 +160,14 @@ pub class FlightStack {
         self.profile_ns = {}
         self.stage_t = 0
         self.nav_commands = []
+        self.manual_gen = 0
+        self.manual_sticks = [0.0, 0.0, 0.0, 0.0]
+        self.acro_gen = 0
+        self.acro_sp = [0.0, 0.0, 0.0, 0.0]
+        self.tko_gen = 0
+        self.tko_state = 0
+        self.tko_tilt = 0.0
+        self.hte_att_new = false
     }
 
     #: True when armed.
@@ -185,16 +204,52 @@ pub class FlightStack {
     #: A ground station heartbeat at `now`.
     pub fn gcs_heartbeat(self, now: int) -> void { self.gcs_heartbeat_time = now }
 
+    #: A `manual_control_input` sample (MAVLink MANUAL_CONTROL on link `instance`); manual_control runs at once when
+    #: it is the chosen input, otherwise on its next 200 ms timeout run.
+    pub fn manual_control_input(self, m: ManualControlSetpoint, instance: int) -> void {
+        if self.manual.input(instance, m) { self._manual_control(self.now) }
+    }
+
+    fn _manual_control(self, now: int) -> void {
+        let mc = self.manual
+        mc.armed = self.armed()
+        mc.process(now)
+        for a in mc.take_actions() { self.cinp.actions.push(a) }
+        if mc.generation == self.manual_gen { return }
+        self.manual_gen = mc.generation
+        let s = mc.setpoint
+        self.cinp.manual = s
+        self.cinp.manual_updated = true
+        self.manual_sticks = [s.roll, s.pitch, s.yaw, s.throttle]
+        self.flight_task.set_manual_control(
+            s.timestamp,
+            s.roll,
+            s.pitch,
+            s.yaw,
+            s.throttle,
+            s.valid,
+            mc.generation
+        )
+    }
+
     #: The rate loop on each new `vehicle_angular_velocity` sample: rate control and allocation.
     pub fn rate_loop(self) -> void {
         let s = self.sensors
         let landed = self.land.maybe_landed or self.land.landed
         let mode = self.commander.control_mode
-        let rsp = self.att.rates_sp
+        var rsp = self.att.rates_sp
         self.thrust_sp = if mode.flag_control_rates_enabled {
             self.att.thrust_body
         } else {
             [0.0, 0.0, 0.0]
+        }
+        if mode.flag_control_manual_enabled and not mode.flag_control_attitude_enabled {
+            if s.rates_new and self.acro_gen != self.manual_gen {
+                self.acro_gen = self.manual_gen
+                self.acro_sp = self.att.acro(self.manual_sticks)
+            }
+            rsp = [self.acro_sp[0], self.acro_sp[1], self.acro_sp[2]]
+            self.thrust_sp = [0.0, 0.0, self.acro_sp[3]]
         }
         if s.rates_new {
             self.rate.run_filtered(
@@ -207,7 +262,11 @@ pub class FlightStack {
                 landed
             )
         }
-        self.motors = if self.armed() { self.rate.motors.copy() } else { [0.0, 0.0, 0.0, 0.0] }
+        self.motors = if self.armed() and not self.commander.kill {
+            self.rate.motors.copy()
+        } else {
+            [0.0, 0.0, 0.0, 0.0]
+        }
     }
 
     fn _land_and_hte(self) -> void {
@@ -276,6 +335,7 @@ pub class FlightStack {
             o.accel_noise_var = h.accel_noise_var
             o.valid = h.valid
             self.hte_new = true
+            self.hte_att_new = true
         }
     }
 
@@ -339,6 +399,17 @@ pub class FlightStack {
         self.constraints = c
     }
 
+    fn _takeoff_status(self) -> void {
+        let state = self.pos.takeoff.state()
+        let tilt = self.pos.tilt_limit
+        if state != self.tko_state or abs(tilt - self.tko_tilt) > 1.1920928955078125e-07 {
+            self.tko_state = state
+            self.tko_tilt = tilt
+            self.tko_gen += 1
+            self.flight_task.set_takeoff_status(self.tko_gen, tilt)
+        }
+    }
+
     fn _commander(self) -> void {
         let ci = self.cinp
         let e = self.ekf2
@@ -376,6 +447,16 @@ pub class FlightStack {
         let cmds = self.commands
         self.commands = []
         self.status_published = self.commander.run(self.now, ci, cmds)
+        ci.manual_updated = false
+        ci.actions = []
+        self.flight_task.set_failsafe_flags(
+            self.commander.flags.timestamp,
+            self.commander.flags.manual_control_signal_lost
+        )
+        if self.status_published {
+            let st = self.commander.status
+            self.att.vehicle_status(self.armed(), st.armed_time, self.now)
+        }
         for a in self.commander.take_acks() { self.acks.push(a) }
         for m in self.commander.take_messages() { self.messages.push(m) }
         self.sensors.set_vehicle_state(self.armed(), not self.land.landed, self.land.at_rest)
@@ -425,6 +506,8 @@ pub class FlightStack {
             h.accel_bias_var[k] = st[ekf.ST_AB_VAR + k]
         }
         h.esc_count = 4
+        h.manual_control_valid = self.manual.setpoint.valid
+        h.manual_control_time = self.manual.setpoint.timestamp
         self.cinp.att_sp = self.att_sp
         let fd = self.cinp.fd
         fd.lpos_sp_z = self.pos.local_pos_sp[2]
@@ -436,6 +519,11 @@ pub class FlightStack {
     pub fn estimate_and_control(self, now: int) -> void {
         self._stage("glue")
         self.now = now
+        if now >= self.manual.next_run {
+            self._stage("manual_control")
+            self._manual_control(now)
+            self._stage("glue")
+        }
         self.lpos_updated = false
         let s = self.sensors
         if s.imu_new {
@@ -479,10 +567,29 @@ pub class FlightStack {
                     sp,
                     self.constraints
                 )
-                if self.pos.published { self.att_sp = self.pos.att_sp }
+                if self.pos.published {
+                    self.att_sp = self.pos.att_sp
+                    let v = self.pos.local_pos_sp
+                    self.flight_task.set_lpos_setpoint(now, v[3], v[4], v[5])
+                }
+                self._takeoff_status()
             }
             self._stage("mc_att_control")
-            self.att.run(e.att, self.commander.control_mode, self.att_sp)
+            if self.hte_att_new {
+                self.hte_att_new = false
+                self.att.hover_thrust_estimate(self.hte.hover_thrust, self.hte.valid)
+            }
+            self.att.run(
+                now,
+                e.att,
+                self.commander.control_mode,
+                self.att_sp,
+                self.manual_sticks,
+                self.land.landed,
+                e.lpos.unaided_heading
+            )
+            let g = self.att.generated
+            if g is not null { self.att_sp = g }
         }
         if self.battery_sim.due(now) {
             self._stage("battery_simulator")
