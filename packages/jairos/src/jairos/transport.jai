@@ -3,6 +3,7 @@
 from std.isolate import Channel, Policy
 from std.time import monotonic_ns
 from .host import HostRegistry, LARGE_GENS, shm_open_handle, unlink_segments
+from .security.crypto import nonce as seq_nonce, gcm_seal_shm, gcm_open_shm
 
 const SEG_MAGIC: int = 0x4A525432
 const SG_MAGIC: int = 0
@@ -436,14 +437,32 @@ pub class TopicWriter {
         steady: int,
         timeout_ns: int
     ) -> int {
-        let ref = self.alloc(data.len(), timeout_ns)
+        let extra = if self.mode > 0 { 16 } else { 0 }
+        let ref = self.alloc(data.len() + extra, timeout_ns)
         if ref < 0 { return -1 }
         let p = self.pools.pool_of(ref)
         let at = p.base + (ref & 0xFFFFFF) * p.stride
-        __prim__.shm_write_bytes(p.handle, at + CH_HEAD, data)
+        if self.mode > 0 {
+            let aad = bytes(f"{self.name}|{seq}|{ts}")
+            gcm_seal_shm(p.handle, at + CH_HEAD, data.len(), self.key, seq_nonce(seq), aad, self.mode == 2, data)
+        } else {
+            __prim__.shm_write_bytes(p.handle, at + CH_HEAD, data)
+        }
         self.copied += data.len()
-        self.stamp(ref, data.len(), ts, seq, expires, steady)
+        self.stamp(ref, data.len() + extra, ts, seq, expires, steady)
         return ref
+    }
+
+    #: Protect the `length` bytes a loan wrote into slot `ref` in place (tag after them); returns the
+    #: slot's new length, or -1 when the tag does not fit the slot.
+    pub fn protect_slot(self, ref: int, length: int, seq: int, ts: int) -> int {
+        let p = self.pools.pool_of(ref)
+        if length + 16 > p.stride - CH_HEAD { return -1 }
+        let at = p.base + (ref & 0xFFFFFF) * p.stride
+        let aad = bytes(f"{self.name}|{seq}|{ts}")
+        gcm_seal_shm(p.handle, at + CH_HEAD, length, self.key, seq_nonce(seq), aad, self.mode == 2)
+        __prim__.shm_store_u32(p.handle, at + CH_LEN, length + 16)
+        return length + 16
     }
 
     #: Fill in the header of slot `ref` before it is pushed.
@@ -788,6 +807,20 @@ pub class TopicReader {
             length
         )
     }
+
+    #: Copy slot `ref` (`length` bytes then a tag, protected with `mode` under `key`) out once and
+    #: verify the copy: the data (decrypted for ENCRYPT), or null when it does not verify. The slot
+    #: stays held.
+    pub fn verify(self, ref: int, length: int, mode: int, key: bytes, seq: int, ts: int) -> bytes? {
+        let p = self.pools.pool_of(ref)
+        let at = p.base + (ref & 0xFFFFFF) * p.stride + CH_HEAD
+        let aad = bytes(f"{self.name}|{seq}|{ts}")
+        self.copied += length
+        return gcm_open_shm(p.handle, at, length, key, seq_nonce(seq), aad, mode == 2)
+    }
+
+    #: Give a popped slot back without reading it.
+    pub fn drop(self, ref: int) -> void { self.pools.release(ref) }
 
     #: Give slot `ref` back.
     pub fn release(self, ref: int) -> void {

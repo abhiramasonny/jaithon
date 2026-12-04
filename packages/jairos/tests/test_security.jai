@@ -3,6 +3,7 @@
 import jairos as ros
 from jairos import Context, Node, QoS, SingleThreadedExecutor
 from jairos.msg.std_msgs import String, Empty
+from jairos.msg.geometry_msgs import Twist
 from jairos.security.keystore import SecurityError, create_keystore, create_enclave, create_permission
 from jairos.security.keystore import list_enclaves, load_enclave, generate_artifacts, enclave_dir
 from jairos.security.guard import AccessDeniedError, seal_payload, open_payload, PROTECT_SIGN, PROTECT_ENCRYPT
@@ -68,10 +69,24 @@ fn keystore() -> str {
     return root
 }
 
-fn env(enclave: str, strategy: str = "Enforce") -> dict[str, str] {
+var _sign_keystore = ""
+
+fn sign_keystore() -> str {
+    if _sign_keystore != "" { return _sign_keystore }
+    let root = f"{temp_dir()}/jairos_ks_sign_{pid()}"
+    if Path(root).exists() { Path(root).remove(recursive: true) }
+    let policy = root + "_policy.xml"
+    write_file(policy, POLICY)
+    create_keystore(root, "SIGN")
+    generate_artifacts(root, [], [policy])
+    _sign_keystore = root
+    return root
+}
+
+fn env(enclave: str, strategy: str = "Enforce", signed: bool = false) -> dict[str, str] {
     return {
         "ROS_SECURITY_ENABLE": "true",
-        "ROS_SECURITY_KEYSTORE": keystore(),
+        "ROS_SECURITY_KEYSTORE": if signed { sign_keystore() } else { keystore() },
         "ROS_SECURITY_ENCLAVE_OVERRIDE": enclave,
         "ROS_SECURITY_STRATEGY": strategy,
     }
@@ -137,8 +152,8 @@ fn topic() -> str {
     return f"/chatter_{pid()}_{_serial}"
 }
 
-fn listener(strategy: str = "Enforce") -> (Context, Node, SingleThreadedExecutor) {
-    let ctx = Context(args: [], domain_id: DOMAIN, host: true, security_env: env("/demo/listener", strategy))
+fn listener(strategy: str = "Enforce", signed: bool = false) -> (Context, Node, SingleThreadedExecutor) {
+    let ctx = Context(args: [], domain_id: DOMAIN, host: true, security_env: env("/demo/listener", strategy, signed))
     let node = Node("listener", context: ctx, enable_rosout: false, start_parameter_services: false)
     let ex = SingleThreadedExecutor(ctx)
     ex.add_node(node)
@@ -364,10 +379,45 @@ fn test_forged_and_malformed_identity_records_are_refused_without_raising() -> v
     other.shutdown()
 }
 
+fn loans_on(signed: bool) -> void {
+    let t = topic()
+    let talker = start("loan_talker", t, env("/demo/talker", signed: signed))
+    talker.wait_ready()
+    let (ctx, node, ex) = listener(signed: signed)
+    var got: list[float] = []
+    var kinds: list[str] = []
+    let s = node.subscribe(Twist, t, fn(m: any) -> void {
+        kinds.push(type_of(m))
+        got.push(if m is Twist { m.linear.x } else { m.f64(0, 1)[0] })
+    }, qos: QoS(depth: 100))
+    s.receive_loans()
+    assert_true(spin_for(ex, 15000, || got.len() >= 10), f"got {got.len()}")
+    for x in got { assert_true(x >= 0.0, f"{x}") }
+    let link = ros.topic_info(node, t)[0]
+    assert_eq(link.rejected, 0)
+    var seg = ""
+    for e in ctx.domain.snapshot()["endpoints"].values() {
+        if e["topic"] == t and e["kind"] == "pub" { seg = e["seg"] }
+    }
+    let h = __prim__.shm_open(seg, 0, 0)
+    assert_eq(__prim__.shm_load_u32(h, SG_PROTECT), if signed { PROTECT_SIGN } else { PROTECT_ENCRYPT })
+    __prim__.shm_close(h)
+    assert_eq(kinds[0], "Twist", "a protected sample is verified on a private copy, so it arrives as a message")
+    quit(node, ex, t)
+    talker.stop()
+    ctx.shutdown()
+}
+
+fn test_loans_are_signed_in_place() -> void { loans_on(true) }
+
+fn test_loans_are_encrypted_in_place() -> void { loans_on(false) }
+
 fn test_zz_cleanup() -> void {
-    if _keystore != "" {
-        Path(_keystore).remove(recursive: true)
-        Path(_keystore + "_policy.xml").remove()
+    for root in [_keystore, _sign_keystore] {
+        if root != "" {
+            Path(root).remove(recursive: true)
+            Path(root + "_policy.xml").remove()
+        }
     }
     __prim__.shm_unlink(f"/jairos.{DOMAIN}.registry")
 }

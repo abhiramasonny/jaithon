@@ -10,7 +10,6 @@ from .transport import SG_HEADER, READERS, RD_BYTES, RD_STATE, RD_PID, RD_SUB, R
 from .transport import RD_TAKEN, RD_AGE_SUM, RD_AGE_MAX, RD_FIRST, RD_LAST, RD_REJECTED
 from .qos import QoS, History, Reliability, check_compatible, policy_name
 from .security.crypto import random_bytes
-from .security.guard import seal_payload, open_payload
 
 const DATA: int = 0
 const SPIN_START_NS: int = 20_000
@@ -373,9 +372,7 @@ pub class HostPort {
         } else {
             if held != null { w.release(held[1]) }
             self.staged.remove(p.id)
-            let data = msg.to_native()
-            let payload = if w.mode > 0 { seal_payload(w.mode, w.key, w.name, seq, ts, data) } else { data }
-            ref = w.stage(payload, ts, seq, expires, monotonic_ns(), timeout)
+            ref = w.stage(msg.to_native(), ts, seq, expires, monotonic_ns(), timeout)
             if ref < 0 { return if w.keep_all(slot) { PUSH_FULL } else { PUSH_DROPPED } }
             self.staged[p.id] = (seq, ref)
         }
@@ -386,6 +383,9 @@ pub class HostPort {
     pub fn stage_loan(self, p: any, loan: Loan, ts: int, seq: int, expires: int) -> void {
         let w = self.writer(p)
         w.stamp(loan.ref, loan.length, ts, seq, expires, monotonic_ns())
+        if w.mode > 0 and w.protect_slot(loan.ref, loan.length, seq, ts) < 0 {
+            throw RuntimeError(f"{p.topic} is signed or encrypted, which needs 16 bytes after the {loan.length} written; loan_slot(size) a slot at least 16 bytes larger")
+        }
         w.loans += 1
         self.staged[p.id] = (seq, loan.ref)
     }
@@ -393,8 +393,8 @@ pub class HostPort {
     #: A slot of publisher `p`'s segment to fill in place.
     pub fn loan(self, p: any, size: int) -> Loan {
         let w = self.writer(p)
-        if w.mode > 0 { throw RuntimeError(f"{p.topic} is signed or encrypted by its governance, and loans are written in place without protection; publish messages instead") }
-        return w.loan(size, max(p.qos.keep_all_timeout_ns, 0))
+        let extra = if w.mode > 0 { 16 } else { 0 }
+        return w.loan(size + extra, max(p.qos.keep_all_timeout_ns, 0))
     }
 
     #: Finish `p`'s publish: drop the writer's reference and ring the subscribers' doorbells.
@@ -525,11 +525,12 @@ pub class HostPort {
                     var payload: any = null
                     var enc = ENC_NATIVE_BYTES
                     if a.mode > 0 or a.need > 0 {
-                        payload = self.unprotect(a, r.take_bytes(ref, hd[0]), hd)
-                        if payload == null {
+                        let got = self.unprotect(a, r, ref, hd, loaned)
+                        if got == null {
                             r.reject()
                             continue
                         }
+                        payload = got
                     } elif loaned {
                         payload = r.take_loan(ref, hd[0])
                         enc = ENC_LOAN
@@ -563,18 +564,24 @@ pub class HostPort {
         return n
     }
 
-    fn unprotect(self, a: _Attached, raw: bytes, hd: list[int]) -> bytes? {
+    fn unprotect(self, a: _Attached, r: TopicReader, ref: int, hd: list[int], loaned: bool) -> any {
         let sec = self.rt.ctx.security
-        if a.mode < a.need and (sec == null or sec.enforcing()) { return null }
-        if a.mode == 0 { return raw }
-        if a.key == null {
-            if sec == null or a.peer_x == null { return null }
-            let (state, wrapped, gen) = a.reader.wrapped_key()
-            if state != 1 { return null }
-            a.key = sec.unwrap(a.peer_x, a.reader.name, a.reader.slot, gen, wrapped)
-            if a.key == null { return null }
+        if a.mode < a.need and (sec == null or sec.enforcing()) or a.mode > 0 and hd[0] < 16 {
+            r.drop(ref)
+            return null
         }
-        return open_payload(a.mode, a.key, a.reader.name, hd[2], hd[1], raw)
+        if a.mode == 0 { return if loaned { r.take_loan(ref, hd[0]) } else { r.take_bytes(ref, hd[0]) } }
+        if a.key == null and sec != null and a.peer_x != null {
+            let (state, wrapped, gen) = r.wrapped_key()
+            if state == 1 { a.key = sec.unwrap(a.peer_x, r.name, r.slot, gen, wrapped) }
+        }
+        if a.key == null {
+            r.drop(ref)
+            return null
+        }
+        let out = r.verify(ref, hd[0] - 16, a.mode, a.key, hd[2], hd[1])
+        r.drop(ref)
+        return out
     }
 
     fn any_ready(self) -> bool {

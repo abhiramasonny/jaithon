@@ -2,6 +2,7 @@
 #: local endpoints and on peers, signed identity records, and the keys that sign or encrypt links.
 from std.json import parse
 from .crypto import random_bytes, ed25519_sign, ed25519_verify, x25519, x25519_base, seal, open, derive, nonce, unhex
+from .crypto import gcm_seal, gcm_open, gcm_tag, same
 from .keystore import SecurityError, Identity, load_enclave, load_permissions, verify_cert
 from .policy import Permissions, classify
 from ..log import get_logger
@@ -33,26 +34,28 @@ pub class Peer {
     }
 }
 
-fn _aad(segment: str, seq: int, ts: int) -> bytes { return bytes(f"{segment}|{seq}|{ts}") }
+#: The additional data that binds a protected sample to its segment, sequence number and stamp.
+pub fn payload_aad(segment: str, seq: int, ts: int) -> bytes { return bytes(f"{segment}|{seq}|{ts}") }
 
-#: Protect `data` published as sample `seq` at `ts` on `segment`: an appended tag (SIGN) or
-#: encryption with a tag (ENCRYPT), under the publisher's data `key`.
+#: Protect `data` published as sample `seq` at `ts` on `segment` with AES-256-GCM under the
+#: publisher's data `key`: the data then a tag (SIGN) or the encrypted data then a tag (ENCRYPT).
+#: Shared memory links do the same in place in the slot.
 pub fn seal_payload(mode: int, key: bytes, segment: str, seq: int, ts: int, data: bytes) -> bytes {
-    let aad = _aad(segment, seq, ts)
-    if mode == PROTECT_SIGN { return data.concat(seal(key, nonce(seq), aad.concat(data), bytes([]))) }
-    return seal(key, nonce(seq), aad, data)
+    let aad = payload_aad(segment, seq, ts)
+    if mode == PROTECT_SIGN { return data.concat(gcm_tag(key, nonce(seq), aad, data)) }
+    return gcm_seal(key, nonce(seq), aad, data)
 }
 
 #: The data inside `payload`, or null when it was changed or protected under another key.
 pub fn open_payload(mode: int, key: bytes, segment: str, seq: int, ts: int, payload: bytes) -> bytes? {
-    let aad = _aad(segment, seq, ts)
+    if payload.len() < 16 { return null }
+    let aad = payload_aad(segment, seq, ts)
     if mode == PROTECT_SIGN {
-        if payload.len() < 16 { return null }
         let data = payload.slice(0, payload.len() - 16)
-        if open(key, nonce(seq), aad.concat(data), payload.slice(payload.len() - 16, payload.len())) == null { return null }
+        if not same(gcm_tag(key, nonce(seq), aad, data), payload.slice(payload.len() - 16, payload.len())) { return null }
         return data
     }
-    return open(key, nonce(seq), aad, payload)
+    return gcm_open(key, nonce(seq), aad, payload)
 }
 
 fn _truthy(v: str?) -> bool { return v != null and v.lower() == "true" }
