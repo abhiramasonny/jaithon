@@ -361,6 +361,8 @@ pub class InferenceRouter {
     var sampled: list[float]
     #: What the compile and load took, in milliseconds, once one has landed.
     pub var prepare_ms: float
+    #: How many times a call waited for a background compile to finish.
+    pub var compile_waits: int
     #: How many more calls the owner expects before the weights change, or
     #: -1 to let the calls seen so far stand for it.
     pub var expected_calls: int
@@ -378,6 +380,7 @@ pub class InferenceRouter {
         self.probe_ms = -1.0
         self.sampled = []
         self.prepare_ms = -1.0
+        self.compile_waits = 0
         self.expected_calls = -1
         self.program = program
         self.kind = kind
@@ -574,6 +577,7 @@ pub class InferenceRouter {
                 self.preparing.push(job)
                 continue
             }
+            if not job.ready() { self.compile_waits += 1 }
             try {
                 let (runner, path, seconds) = job.take()
                 let device = if job.units == CPU_ONLY { "cpu" } else { "ane" }

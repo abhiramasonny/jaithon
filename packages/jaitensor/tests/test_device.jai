@@ -266,19 +266,16 @@ fn test_an_auto_router_compiles_in_the_background_and_switches_when_ready() -> v
     if fresh is null { return }
     let router = InferenceRouter(fresh, "test-background", warm: 0, structure: structure)
     let x = random([32, 64], 3)
-    var worst = 0.0
     var calls = 0
     let clock = Instant.now()
     while router.choice == "" and clock.elapsed().to_seconds() < 20.0 {
-        let one = Instant.now()
         for t in router.run([x], gpu_path, "auto") { t.free() }
-        if router.choice == "" { worst = max(worst, one.elapsed().to_seconds()) }
         calls += 1
     }
     assert_eq(router.route(), "cpu", "the structure's timings pick the CPU program once it has loaded")
     assert_true(served[0] >= 1, f"the GPU path served the {served[0]} calls made while it compiled")
     assert_true(router.prepare_ms > 0.0, "the compile and load were timed")
-    assert_lt(worst * 1000.0, max(router.prepare_ms, 50.0), "no call served while compiling waited for the compile")
+    assert_eq(router.compile_waits, 0, "no call waited for the compile")
     router.free()
     exact.close()
     program.free()
