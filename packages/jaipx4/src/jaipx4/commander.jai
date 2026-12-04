@@ -111,6 +111,7 @@ pub const SUB_AUTO_RTL: int = 5
 pub const SUB_AUTO_LAND: int = 6
 pub const SUB_AUTO_FOLLOW_TARGET: int = 8
 pub const SUB_AUTO_PRECLAND: int = 9
+pub const SUB_AUTO_DESCEND: int = 20
 
 fn _reason_str(r: int) -> str {
     if r == REASON_COMMAND_INTERNAL { return "internal command" }
@@ -157,7 +158,7 @@ pub fn custom_mode(nav_state: int) -> int {
         main = MAIN_ACRO
     } elif nav_state == NAV_DESCEND {
         main = MAIN_AUTO
-        sub = SUB_AUTO_LAND
+        sub = SUB_AUTO_DESCEND
     } elif nav_state == NAV_TERMINATION {
         main = MAIN_MANUAL
     } elif nav_state == NAV_OFFBOARD {
