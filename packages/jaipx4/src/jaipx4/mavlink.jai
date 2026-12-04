@@ -28,7 +28,7 @@ pub fn crc_x25(data: bytes, start: int = 0, stop: int = -1, crc: int = 0xFFFF) -
 
 #: One byte into an X.25 CRC.
 pub fn crc_accumulate(byte: int, crc: int) -> int {
-    var tmp = byte ^ (crc & 0xFF)
+    var tmp = byte ^ crc & 0xFF
     tmp = (tmp ^ tmp << 4) & 0xFF
     return (crc >> 8 ^ tmp << 8 ^ tmp << 3 ^ tmp >> 4) & 0xFFFF
 }
@@ -195,7 +195,13 @@ pub fn frame_v1(msgid: int, payload: bytes, seq: int, sysid: int, compid: int) -
 }
 
 #: Encode message `name` from named fields as a v2 frame.
-pub fn encode(name: str, fields: dict[str, any], seq: int, sysid: int = 1, compid: int = 1) -> bytes {
+pub fn encode(
+    name: str,
+    fields: dict[str, any],
+    seq: int,
+    sysid: int = 1,
+    compid: int = 1
+) -> bytes {
     let s = NAMES[name]
     return frame(s.id, pack(s, fields), seq, sysid, compid)
 }

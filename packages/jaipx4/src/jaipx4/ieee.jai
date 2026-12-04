@@ -4,31 +4,45 @@ import std.math as math
 
 #: True when `x` is neither infinite nor NaN (`PX4_ISFINITE`).
 @ieee
-pub fn finite(x: float) -> bool { return x - x == 0.0 }
+pub fn finite(x: float) -> bool {
+    return x - x == 0.0
+}
 
 #: `a < b`, false when either is NaN.
 @ieee
-pub fn lt(a: float, b: float) -> bool { return a < b }
+pub fn lt(a: float, b: float) -> bool {
+    return a < b
+}
 
 #: `a > b`, false when either is NaN.
 @ieee
-pub fn gt(a: float, b: float) -> bool { return a > b }
+pub fn gt(a: float, b: float) -> bool {
+    return a > b
+}
 
 #: `a <= b`, false when either is NaN.
 @ieee
-pub fn le(a: float, b: float) -> bool { return a <= b }
+pub fn le(a: float, b: float) -> bool {
+    return a <= b
+}
 
 #: `a >= b`, false when either is NaN.
 @ieee
-pub fn ge(a: float, b: float) -> bool { return a >= b }
+pub fn ge(a: float, b: float) -> bool {
+    return a >= b
+}
 
 #: PX4 `math::min`: `a < b ? a : b`.
 @ieee
-pub fn fmin(a: float, b: float) -> float { return if lt(a, b) { a } else { b } }
+pub fn fmin(a: float, b: float) -> float {
+    return if lt(a, b) { a } else { b }
+}
 
 #: PX4 `math::max`: `a > b ? a : b`.
 @ieee
-pub fn fmax(a: float, b: float) -> float { return if gt(a, b) { a } else { b } }
+pub fn fmax(a: float, b: float) -> float {
+    return if gt(a, b) { a } else { b }
+}
 
 #: PX4 `math::constrain`.
 @ieee
@@ -47,8 +61,12 @@ pub fn sqrt(x: float) -> float {
 
 #: `a / b` with C's infinities and NaN on a zero divisor.
 @ieee
-pub fn div(a: float, b: float) -> float { return a / b }
+pub fn div(a: float, b: float) -> float {
+    return a / b
+}
 
 #: Euclidean norm of `(x, y)`, NaN when either is NaN.
 @ieee
-pub fn hypot(x: float, y: float) -> float { return sqrt(x * x + y * y) }
+pub fn hypot(x: float, y: float) -> float {
+    return sqrt(x * x + y * y)
+}

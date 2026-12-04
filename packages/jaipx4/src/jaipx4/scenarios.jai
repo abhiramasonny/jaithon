@@ -65,7 +65,9 @@ pub class Scenario {
 
     fn _ready(self) -> bool {
         let g = self.gcs
-        if not self._until(|| g.heard and g.lat != 0 and g.logging, 300.0, "the autopilot") { return false }
+        if not self._until(|| g.heard and g.lat != 0 and g.logging, 300.0, "the autopilot") {
+            return false
+        }
         self._mark("logging")
         self._wait(15.0)
         return true
@@ -76,7 +78,9 @@ pub class Scenario {
         if not self._command(MAV_CMD_ARM, [1.0], "arming") { return false }
         self._mark("armed")
         let nan = math.NAN
-        if not self._command(MAV_CMD_TAKEOFF, [0.0, 0.0, 0.0, nan, nan, nan, nan], "takeoff", 3) { return false }
+        if not self._command(MAV_CMD_TAKEOFF, [0.0, 0.0, 0.0, nan, nan, nan, nan], "takeoff", 3) {
+            return false
+        }
         self._mark("takeoff")
         if not self._until(|| g.custom_mode == AUTO_LOITER and g.position[2] < -4.0, 60.0, "takeoff to finish") {
             return false
@@ -164,7 +168,11 @@ pub class Scenario {
             for _k in 0..10 {
                 g.set_param(name, value, integer)
                 let start = g.time_ms
-                let _got = self._until(|| g.params.contains(name) or g.time_ms - start > 1000, 5.0, name)
+                let _got = self._until(
+                    || g.params.contains(name) or g.time_ms - start > 1000,
+                    5.0,
+                    name
+                )
                 if g.params.get(name) == value {
                     done = true
                     break

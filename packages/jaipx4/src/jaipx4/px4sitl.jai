@@ -65,7 +65,18 @@ pub fn launch(workdir: str, instance: int) -> Process {
     let bin = f"{px4.build_dir()}/bin/px4"
     let script = "ulimit -n 2048; exec \"$0\" \"$@\" > \"$JAIZEBO_PX4_LOG\" 2>&1 < /dev/null"
     return os.spawn(
-        ["/bin/sh", "-c", script, bin, "-d", "-i", f"{instance}", "-w", workdir, f"{px4.build_dir()}/etc"],
+        [
+            "/bin/sh",
+            "-c",
+            script,
+            bin,
+            "-d",
+            "-i",
+            f"{instance}",
+            "-w",
+            workdir,
+            f"{px4.build_dir()}/etc",
+        ],
         workdir,
         env
     )
@@ -78,7 +89,9 @@ fn _paced(sim: Sim, bridge: Bridge, gcs: Gcs) -> fn() -> void {
         bridge.step()
         if not gcs.logging {
             let ahead = (sim.time_us - sim_start) * 1000 - (monotonic_ns() - wall_start)
-            if ahead > 1000000 { let _late = sleep_until_ns(monotonic_ns() + ahead) }
+            if ahead > 1000000 {
+                let _late = sleep_until_ns(monotonic_ns() + ahead)
+            }
         }
     }
 }

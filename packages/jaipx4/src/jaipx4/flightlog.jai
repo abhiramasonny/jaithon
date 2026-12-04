@@ -43,7 +43,13 @@ pub class FlightLog {
         w.info("sys_toolchain", "Jaithon")
         w.info("sys_mcu", "jaiZebo x500")
         let p = stack.params
-        for i in 0..p.count() { w.param(p.names[i], if p.is_int[i] { int(p.values[i]) } else { p.values[i] }, p.is_int[i]) }
+        for i in 0..p.count() {
+            w.param(p.names[i], if p.is_int[i] {
+                int(p.values[i])
+            } else {
+                p.values[i]
+            }, p.is_int[i])
+        }
         self.ids = {}
         self.last = {}
         self.commands_logged = 0
@@ -65,7 +71,9 @@ pub class FlightLog {
     }
 
     #: A logged message (`L`) at `ts` with PX4's level digit.
-    pub fn message(self, severity: int, text: str, ts: int) -> void { self.w.log(severity, text, ts) }
+    pub fn message(self, severity: int, text: str, ts: int) -> void {
+        self.w.log(severity, text, ts)
+    }
 
     #: Log what changed in `s` this step, plus the simulator's ground truth `truth` (NED pos, vel, quaternion).
     pub fn step(self, s: FlightStack, truth: list[float]) -> void {
@@ -186,7 +194,11 @@ pub class FlightLog {
             "vehicle_attitude_groundtruth",
             now,
             10000,
-            {"timestamp": now, "timestamp_sample": now, "q": [truth[6], truth[7], truth[8], truth[9]]}
+            {
+                "timestamp": now,
+                "timestamp_sample": now,
+                "q": [truth[6], truth[7], truth[8], truth[9]],
+            }
         )
         let sn = s.sensors
         if sn.imu_new {
@@ -210,7 +222,20 @@ pub class FlightLog {
             {
                 "timestamp": now,
                 "timestamp_sample": sn.gyro_fifo_ts,
-                "control": [s.motors[0], s.motors[1], s.motors[2], s.motors[3], 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                "control": [
+                    s.motors[0],
+                    s.motors[1],
+                    s.motors[2],
+                    s.motors[3],
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                ],
             }
         )
         let r = s.rate
@@ -224,16 +249,37 @@ pub class FlightLog {
             "vehicle_rates_setpoint",
             now,
             20000,
-            {"timestamp": now, "roll": s.att.rates_sp[0], "pitch": s.att.rates_sp[1], "yaw": s.att.rates_sp[2], "thrust_body": s.thrust_sp}
+            {
+                "timestamp": now,
+                "roll": s.att.rates_sp[0],
+                "pitch": s.att.rates_sp[1],
+                "yaw": s.att.rates_sp[2],
+                "thrust_body": s.thrust_sp,
+            }
         )
-        self._put("vehicle_thrust_setpoint", now, 20000, {"timestamp": now, "timestamp_sample": now, "xyz": s.thrust_sp})
-        self._put("vehicle_torque_setpoint", now, 20000, {"timestamp": now, "timestamp_sample": now, "xyz": r.torque})
+        self._put(
+            "vehicle_thrust_setpoint",
+            now,
+            20000,
+            {"timestamp": now, "timestamp_sample": now, "xyz": s.thrust_sp}
+        )
+        self._put(
+            "vehicle_torque_setpoint",
+            now,
+            20000,
+            {"timestamp": now, "timestamp_sample": now, "xyz": r.torque}
+        )
         let sp = s.att_sp
         self._put(
             "vehicle_attitude_setpoint",
             sp.timestamp,
             0,
-            {"timestamp": sp.timestamp, "yaw_sp_move_rate": sp.yaw_sp_move_rate, "q_d": sp.q_d, "thrust_body": sp.thrust_body}
+            {
+                "timestamp": sp.timestamp,
+                "yaw_sp_move_rate": sp.yaw_sp_move_rate,
+                "q_d": sp.q_d,
+                "thrust_body": sp.thrust_body,
+            }
         )
         let t = s.trajectory
         self._put(
@@ -255,7 +301,12 @@ pub class FlightLog {
             "vehicle_constraints",
             c.timestamp,
             0,
-            {"timestamp": c.timestamp, "speed_up": c.speed_up, "speed_down": c.speed_down, "want_takeoff": c.want_takeoff}
+            {
+                "timestamp": c.timestamp,
+                "speed_up": c.speed_up,
+                "speed_down": c.speed_down,
+                "want_takeoff": c.want_takeoff,
+            }
         )
         let h = s.hte
         self._put(
@@ -350,7 +401,11 @@ pub class FlightLog {
                 "actuator_armed",
                 st.timestamp,
                 0,
-                {"timestamp": st.timestamp, "armed": st.armed(), "ready_to_arm": st.pre_flight_checks_pass or st.armed()}
+                {
+                    "timestamp": st.timestamp,
+                    "armed": st.armed(),
+                    "ready_to_arm": st.pre_flight_checks_pass or st.armed(),
+                }
             )
             self._put(
                 "battery_status",
@@ -392,7 +447,12 @@ pub class FlightLog {
             "position_setpoint_triplet",
             tr.timestamp,
             0,
-            {"timestamp": tr.timestamp, "previous": _sp(tr.previous), "current": _sp(tr.current), "next": _sp(tr.next)}
+            {
+                "timestamp": tr.timestamp,
+                "previous": _sp(tr.previous),
+                "current": _sp(tr.current),
+                "next": _sp(tr.next),
+            }
         )
         let mr = s.mission_result
         self._put(
@@ -414,7 +474,11 @@ pub class FlightLog {
             "takeoff_status",
             now,
             100000,
-            {"timestamp": now, "tilt_limit": s.pos.tilt_limit, "takeoff_state": s.pos.takeoff.state()}
+            {
+                "timestamp": now,
+                "tilt_limit": s.pos.tilt_limit,
+                "takeoff_state": s.pos.takeoff.state(),
+            }
         )
         while self.commands_logged < s.command_log.len() {
             let cmd: VehicleCommand = s.command_log[self.commands_logged]

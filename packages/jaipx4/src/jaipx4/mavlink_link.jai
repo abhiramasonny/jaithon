@@ -76,19 +76,33 @@ pub let ONBOARD_STREAMS: list[tuple[str, float]] = [
 #: What the link reads from and hands to the vehicle; the SITL runner implements it over a FlightStack.
 pub class Vehicle {
     pub fn now(self) -> int { return 0 }
+
     pub fn params(self) -> ParamStore { throw ValueError("not implemented") }
+
     #: Field values for stream or message `name`, or null when it has nothing to send.
     pub fn telemetry(self, name: str) -> dict[str, any]? { return null }
+
     pub fn command(self, cmd: VehicleCommand) -> void { }
+
     pub fn mission_items(self, mission_type: int) -> list[MissionItem] { return [] }
+
     #: Store a received list; returns the MAV_MISSION_RESULT.
-    pub fn store_mission(self, mission_type: int, items: list[MissionItem], current: int) -> int { return 0 }
+    pub fn store_mission(self, mission_type: int, items: list[MissionItem], current: int) -> int {
+        return 0
+    }
+
     pub fn set_mission_current(self, seq: int) -> bool { return false }
+
     pub fn mission_seq_current(self) -> int { return 0 }
+
     pub fn mission_seq_reached(self) -> int { return -1 }
+
     pub fn mission_finished(self) -> bool { return false }
+
     pub fn mission_state(self) -> list[int] { return [0, 0] }
+
     pub fn gcs_heartbeat(self, now: int) -> void { }
+
     pub fn offboard(self, msg: Message) -> void { }
 }
 
@@ -217,7 +231,12 @@ pub class MavlinkLink {
             let end = min(i + 50, text.len())
             self.send(
                 "STATUSTEXT",
-                {"severity": severity, "text": text[i:end], "id": self.statustext_id, "chunk_seq": chunk}
+                {
+                    "severity": severity,
+                    "text": text[i:end],
+                    "id": self.statustext_id,
+                    "chunk_seq": chunk,
+                }
             )
             chunk += 1
             i = end
@@ -262,10 +281,17 @@ pub class MavlinkLink {
         for s in self.streams {
             if s.interval <= 0 { continue }
             if s.last >= 0 and now - s.last < s.interval { continue }
-            s.last = if s.last < 0 { now } else { s.last + s.interval * ((now - s.last) // s.interval) }
+            s.last = if s.last < 0 {
+                now
+            } else {
+                s.last + s.interval * ((now - s.last) // s.interval)
+            }
             let name = if s.name == "SERVO_OUTPUT_RAW_0" { "SERVO_OUTPUT_RAW" } else { s.name }
             if name == "TIMESYNC" {
-                self.send("TIMESYNC", {"tc1": 0, "ts1": now * 1000, "target_system": 0, "target_component": 0})
+                self.send(
+                    "TIMESYNC",
+                    {"tc1": 0, "ts1": now * 1000, "target_system": 0, "target_component": 0}
+                )
                 continue
             }
             let fields = self.vehicle.telemetry(name)
@@ -305,7 +331,11 @@ pub class MavlinkLink {
         } elif n == "SET_MODE" {
             let cmd = VehicleCommand(
                 176,
-                [float(m.int_of("base_mode")), float(m.int_of("custom_mode") >> 16 & 0xFF), float(m.int_of("custom_mode") >> 24 & 0xFF)]
+                [
+                    float(m.int_of("base_mode")),
+                    float(m.int_of("custom_mode") >> 16 & 0xFF),
+                    float(m.int_of("custom_mode") >> 24 & 0xFF),
+                ]
             )
             cmd.target_system = m.int_of("target_system")
             cmd.target_component = 1
@@ -357,7 +387,9 @@ pub class MavlinkLink {
                     }
                 )
             }
-        } elif n == "SET_POSITION_TARGET_LOCAL_NED" or n == "SET_POSITION_TARGET_GLOBAL_INT" or n == "SET_ATTITUDE_TARGET" {
+        } elif n == "SET_POSITION_TARGET_LOCAL_NED" or
+            n == "SET_POSITION_TARGET_GLOBAL_INT" or
+            n == "SET_ATTITUDE_TARGET" {
             if self._targets_us(m) { self.vehicle.offboard(m) }
         }
     }
@@ -371,7 +403,15 @@ pub class MavlinkLink {
         let p5 = if is_int { float(m.int_of("x")) / 1e7 } else { m.float_of("param5") }
         let p6 = if is_int { float(m.int_of("y")) / 1e7 } else { m.float_of("param6") }
         let p7 = if is_int { m.float_of("z") } else { m.float_of("param7") }
-        let params = [m.float_of("param1"), m.float_of("param2"), m.float_of("param3"), m.float_of("param4"), p5, p6, p7]
+        let params = [
+            m.float_of("param1"),
+            m.float_of("param2"),
+            m.float_of("param3"),
+            m.float_of("param4"),
+            p5,
+            p6,
+            p7,
+        ]
         if c == 512 {
             self._request_message(int(params[0]), params, m)
             return
@@ -396,7 +436,13 @@ pub class MavlinkLink {
                 var found = false
                 for st in self.streams {
                     if st.name == name {
-                        st.interval = if interval < 0.0 { -1 } elif interval == 0.0 { st.interval } else { int(interval) }
+                        st.interval = if interval < 0.0 {
+                            -1
+                        } elif interval == 0.0 {
+                            st.interval
+                        } else {
+                            int(interval)
+                        }
                         found = true
                     }
                 }
@@ -449,14 +495,18 @@ pub class MavlinkLink {
         let p = self.vehicle.params()
         let is_int = p.is_int[i]
         let v = p.values[i]
-        let fields: dict[str, any] = {
-            "param_id": p.names[i],
-            "param_count": p.count(),
-            "param_index": i,
-            "param_type": if is_int { 6 } else { 9 },
-        }
+        let fields: dict[str, any] = {"param_id": p.names[i], "param_count": p.count(), "param_index": i, "param_type": if is_int {
+            6
+        } else {
+            9
+        }}
         if is_int {
-            let raw: list[any] = __prim__.bytes_unpack("f", __prim__.bytes_pack(0, "i", [int(v)]), 0, 0)
+            let raw: list[any] = __prim__.bytes_unpack(
+                "f",
+                __prim__.bytes_pack(0, "i", [int(v)]),
+                0,
+                0
+            )
             fields["param_value"] = raw[0]
         } else {
             fields["param_value"] = v
@@ -496,7 +546,9 @@ pub class MavlinkLink {
             }
             if self.param_cursor >= p.count() {
                 self.param_cursor = -1
-                if p.has("MAV_HASH_CHK_EN") and p.get_bool("MAV_HASH_CHK_EN") { self.hash_pending = true }
+                if p.has("MAV_HASH_CHK_EN") and p.get_bool("MAV_HASH_CHK_EN") {
+                    self.hash_pending = true
+                }
             }
         }
         if self.hash_pending and budget > 0 {
@@ -549,7 +601,14 @@ pub class MavlinkLink {
         self.param_pending.push(i)
     }
 
-    fn _mission_ack_send(self, sys: int, comp: int, result: int, mission_type: int, opaque: int = 0) -> void {
+    fn _mission_ack_send(
+        self,
+        sys: int,
+        comp: int,
+        result: int,
+        mission_type: int,
+        opaque: int = 0
+    ) -> void {
         self.send(
             "MISSION_ACK",
             {
@@ -669,7 +728,18 @@ pub class MavlinkLink {
     fn _item_crc(self, it: MissionItem, prev: int) -> int {
         let fx: list[any] = __prim__.bytes_unpack("f", __prim__.bytes_pack(0, "i", [it.x]), 0, 0)
         let fy: list[any] = __prim__.bytes_unpack("f", __prim__.bytes_pack(0, "i", [it.y]), 0, 0)
-        let values: list[any] = [it.frame, it.command, it.autocontinue, it.param1, it.param2, it.param3, it.param4, fx[0], fy[0], it.z]
+        let values: list[any] = [
+            it.frame,
+            it.command,
+            it.autocontinue,
+            it.param1,
+            it.param2,
+            it.param3,
+            it.param4,
+            fx[0],
+            fy[0],
+            it.z,
+        ]
         let raw = __prim__.bytes_pack(0, "BHBfffffff", values)
         return crc32part(raw.to_list(), prev)
     }
@@ -692,7 +762,13 @@ pub class MavlinkLink {
             if seq != self.wpm_seq { return }
         } elif self.wpm_state == WPM_IDLE {
             if self.wpm_seq == self.wpm_count and self.wpm_seq == seq + 1 {
-                self._mission_ack_send(self.wpm_sys, self.wpm_comp, MISSION_ACCEPTED, mt, self.wpm_crc)
+                self._mission_ack_send(
+                    self.wpm_sys,
+                    self.wpm_comp,
+                    MISSION_ACCEPTED,
+                    mt,
+                    self.wpm_crc
+                )
             } else {
                 self.statustext(2, "IGN MISSION_ITEM: No transfer\t")
                 self._mission_ack_send(self.wpm_sys, self.wpm_comp, MISSION_ERROR, mt)
@@ -704,7 +780,14 @@ pub class MavlinkLink {
             return
         }
         let it = self._item_from(m)
-        let frame_ok = it.frame == 0 or it.frame == 2 or it.frame == 3 or it.frame == 5 or it.frame == 6 or it.frame == 10 or it.frame == 11 or it.frame == 1
+        let frame_ok = it.frame == 0 or
+            it.frame == 2 or
+            it.frame == 3 or
+            it.frame == 5 or
+            it.frame == 6 or
+            it.frame == 10 or
+            it.frame == 11 or
+            it.frame == 1
         if not frame_ok {
             self.statustext(2, "IGN MISSION_ITEM: Invalid item\t")
             self._mission_ack_send(self.wpm_sys, self.wpm_comp, 1, mt)
@@ -730,7 +813,11 @@ pub class MavlinkLink {
             let r = self.vehicle.store_mission(mt, self.wpm_items, self.wpm_current)
             if r == MISSION_ACCEPTED { self.crc[mt] = self.wpm_crc }
             self._idle()
-            self._mission_ack_send(self.wpm_sys, self.wpm_comp, r, mt, if r == 0 { self.wpm_crc } else { 0 })
+            self._mission_ack_send(self.wpm_sys, self.wpm_comp, r, mt, if r == 0 {
+                self.wpm_crc
+            } else {
+                0
+            })
         } else {
             self._mission_request_send(self.wpm_seq)
         }
@@ -786,7 +873,11 @@ pub class MavlinkLink {
         if seq < items.len() {
             let it = items[seq]
             let int_mode = m.name == "MISSION_REQUEST_INT"
-            let current = if self.wpm_type == 0 and seq == self.vehicle.mission_seq_current() { 1 } else { 0 }
+            let current = if self.wpm_type == 0 and seq == self.vehicle.mission_seq_current() {
+                1
+            } else {
+                0
+            }
             let fields: dict[str, any] = {
                 "target_system": self.wpm_sys,
                 "target_component": self.wpm_comp,
@@ -864,18 +955,11 @@ pub class MavlinkLink {
     fn _mission_current_send(self) -> void {
         let st = self.vehicle.mission_state()
         let total = self.vehicle.mission_items(0).len()
-        self.send(
-            "MISSION_CURRENT",
-            {
-                "seq": self.last_current,
-                "total": if total > 0 { total } else { 65535 },
-                "mission_state": st[0],
-                "mission_mode": st[1],
-                "mission_id": self.crc[0],
-                "fence_id": self.crc[1],
-                "rally_points_id": self.crc[2],
-            }
-        )
+        self.send("MISSION_CURRENT", {"seq": self.last_current, "total": if total > 0 {
+            total
+        } else {
+            65535
+        }, "mission_state": st[0], "mission_mode": st[1], "mission_id": self.crc[0], "fence_id": self.crc[1], "rally_points_id": self.crc[2]})
     }
 
     fn _mission_out(self, now: int) -> void {
@@ -905,10 +989,14 @@ pub class MavlinkLink {
                 self.reached_sent += 1
             }
         }
-        if self.wpm_state != WPM_IDLE and self.wpm_last_recv > 0 and now - self.wpm_last_recv > MISSION_TIMEOUT {
+        if self.wpm_state != WPM_IDLE and
+            self.wpm_last_recv > 0 and
+            now - self.wpm_last_recv > MISSION_TIMEOUT {
             self.statustext(2, "Mission sync timeout\t")
             self._idle()
-        } elif self.wpm_state == WPM_GETLIST and self.wpm_last_sent > 0 and now - self.wpm_last_sent > MISSION_RETRY {
+        } elif self.wpm_state == WPM_GETLIST and
+            self.wpm_last_sent > 0 and
+            now - self.wpm_last_sent > MISSION_RETRY {
             self._mission_request_send(self.wpm_seq)
         } elif self.wpm_state == WPM_SENDLIST and
             self.wpm_last_sent > 0 and

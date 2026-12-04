@@ -40,7 +40,13 @@ fn test_pymavlink_frames_decode_and_reencode_byte_identical() -> void {
         let m = msgs[0]
         assert_eq(m.name, v[0])
         assert_true(m.v2, v[0])
-        let again = mav.frame(m.msgid, mav.pack(mav.SPECS[m.msgid], m.values), m.seq, m.sysid, m.compid)
+        let again = mav.frame(
+            m.msgid,
+            mav.pack(mav.SPECS[m.msgid], m.values),
+            m.seq,
+            m.sysid,
+            m.compid
+        )
         assert_eq(_hex(again), v[2], v[0])
         count += 1
     }

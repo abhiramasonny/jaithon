@@ -64,7 +64,9 @@ pub class StackVehicle extends Vehicle {
         return r
     }
 
-    pub fn set_mission_current(self, seq: int) -> bool { return self.stack.navigator.set_current(seq) }
+    pub fn set_mission_current(self, seq: int) -> bool {
+        return self.stack.navigator.set_current(seq)
+    }
 
     pub fn mission_seq_current(self) -> int { return self.stack.mission_result.seq_current }
 
@@ -93,10 +95,21 @@ pub class StackVehicle extends Vehicle {
         let ignore_acc = mask & 0x1C0 == 0x1C0
         if not ignore_pos { sp.position = [m.float_of("x"), m.float_of("y"), m.float_of("z")] }
         if not ignore_vel { sp.velocity = [m.float_of("vx"), m.float_of("vy"), m.float_of("vz")] }
-        if not ignore_acc { sp.acceleration = [m.float_of("afx"), m.float_of("afy"), m.float_of("afz")] }
+        if not ignore_acc {
+            sp.acceleration = [m.float_of("afx"), m.float_of("afy"), m.float_of("afz")]
+        }
         sp.yaw = if mask & 0x400 == 0 { m.float_of("yaw") } else { nan }
         sp.yawspeed = if mask & 0x800 == 0 { m.float_of("yaw_rate") } else { nan }
-        self.stack.offboard_setpoint(sp, [not ignore_pos, not ignore_vel and ignore_pos, not ignore_acc and ignore_pos and ignore_vel, false, false])
+        self.stack.offboard_setpoint(
+            sp,
+            [
+                not ignore_pos,
+                not ignore_vel and ignore_pos,
+                not ignore_acc and ignore_pos and ignore_vel,
+                false,
+                false,
+            ]
+        )
     }
 
     fn _base_mode(self) -> int {
@@ -139,18 +152,26 @@ pub class StackVehicle extends Vehicle {
             }
         }
         if name == "SYS_STATUS" {
-            let sensors = 0x1 | 0x2 | 0x4 | 0x8 | 0x20 | 0x400 | 0x800 | 0x1000 | 0x8000 | 0x200000 | 0x2000000
-            return {
-                "onboard_control_sensors_present": sensors,
-                "onboard_control_sensors_enabled": sensors,
-                "onboard_control_sensors_health": if st.pre_flight_checks_pass or s.armed() { sensors } else { sensors & ~0x200000 },
-                "load": 100,
-                "voltage_battery": int(s.commander.battery_voltage * 1000.0),
-                "current_battery": -1,
-                "battery_remaining": int(s.commander.battery_remaining * 100.0),
-            }
+            let sensors = 0x1 |
+                0x2 |
+                0x4 |
+                0x8 |
+                0x20 |
+                0x400 |
+                0x800 |
+                0x1000 |
+                0x8000 |
+                0x200000 |
+                0x2000000
+            return {"onboard_control_sensors_present": sensors, "onboard_control_sensors_enabled": sensors, "onboard_control_sensors_health": if st.pre_flight_checks_pass or s.armed() {
+                sensors
+            } else {
+                sensors & ~0x200000
+            }, "load": 100, "voltage_battery": int(s.commander.battery_voltage * 1000.0), "current_battery": -1, "battery_remaining": int(s.commander.battery_remaining * 100.0)}
         }
-        if name == "EXTENDED_SYS_STATE" { return {"vtol_state": 0, "landed_state": self._landed_state()} }
+        if name == "EXTENDED_SYS_STATE" {
+            return {"vtol_state": 0, "landed_state": self._landed_state()}
+        }
         if name == "ATTITUDE" or name == "ATTITUDE_QUATERNION" {
             if e.att.timestamp == 0 { return null }
             let r = s.rate.rates()
@@ -180,7 +201,15 @@ pub class StackVehicle extends Vehicle {
         }
         if name == "LOCAL_POSITION_NED" {
             if l.timestamp == 0 { return null }
-            return {"time_boot_ms": ms, "x": l.x, "y": l.y, "z": l.z, "vx": l.vx, "vy": l.vy, "vz": l.vz}
+            return {
+                "time_boot_ms": ms,
+                "x": l.x,
+                "y": l.y,
+                "z": l.z,
+                "vx": l.vx,
+                "vy": l.vy,
+                "vz": l.vz,
+            }
         }
         if name == "GLOBAL_POSITION_INT" {
             let g = e.gpos
@@ -339,12 +368,22 @@ pub class StackVehicle extends Vehicle {
             if e.gpos.lat_lon_valid { flags = flags | 16 }
             if l.z_valid { flags = flags | 32 | 64 }
             if e.cs(0) { flags = flags | 1 }
-            return {"time_usec": now, "flags": flags, "pos_horiz_accuracy": l.eph, "pos_vert_accuracy": l.epv}
+            return {
+                "time_usec": now,
+                "flags": flags,
+                "pos_horiz_accuracy": l.eph,
+                "pos_vert_accuracy": l.epv,
+            }
         }
         if name == "VIBRATION" { return {"time_usec": now} }
         if name == "PING" {
             self.ping_seq += 1
-            return {"time_usec": now, "seq": self.ping_seq, "target_system": 0, "target_component": 0}
+            return {
+                "time_usec": now,
+                "seq": self.ping_seq,
+                "target_system": 0,
+                "target_component": 0,
+            }
         }
         if name == "HIGHRES_IMU" {
             let sn = s.sensors
@@ -370,7 +409,9 @@ pub class StackVehicle extends Vehicle {
                 "uid": 1,
             }
         }
-        if name == "PROTOCOL_VERSION" { return {"version": 200, "min_version": 100, "max_version": 200} }
+        if name == "PROTOCOL_VERSION" {
+            return {"version": 200, "min_version": 100, "max_version": 200}
+        }
         return null
     }
 }

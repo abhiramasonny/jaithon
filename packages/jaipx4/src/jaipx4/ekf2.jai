@@ -45,7 +45,14 @@ pub class Ekf2 {
     }
 
     #: Queue the system flags (`UpdateSystemFlagsSample`): armed, in air, at rest, in ground effect at time `t`.
-    pub fn system_flags(self, t: int, armed: bool, in_air: bool, at_rest: bool, gnd_effect: bool) -> void {
+    pub fn system_flags(
+        self,
+        t: int,
+        armed: bool,
+        in_air: bool,
+        at_rest: bool,
+        gnd_effect: bool
+    ) -> void {
         let cur = [armed, in_air, at_rest, gnd_effect]
         var same = self.flags.len() > 0
         for k in 0..4 {

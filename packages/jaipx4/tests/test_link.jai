@@ -32,7 +32,9 @@ class FakeVehicle extends Vehicle {
 
     pub fn gcs_heartbeat(self, now: int) -> void { self.gcs_seen += 1 }
 
-    pub fn mission_items(self, mission_type: int) -> list[MissionItem] { return self.missions[mission_type] }
+    pub fn mission_items(self, mission_type: int) -> list[MissionItem] {
+        return self.missions[mission_type]
+    }
 
     pub fn store_mission(self, mission_type: int, items: list[MissionItem], current: int) -> int {
         self.missions[mission_type] = items
@@ -41,7 +43,14 @@ class FakeVehicle extends Vehicle {
 
     pub fn telemetry(self, name: str) -> dict[str, any]? {
         if name == "HEARTBEAT" {
-            return {"custom_mode": 0, "type": 2, "autopilot": 12, "base_mode": 1, "system_status": 3, "mavlink_version": 3}
+            return {
+                "custom_mode": 0,
+                "type": 2,
+                "autopilot": 12,
+                "base_mode": 1,
+                "system_status": 3,
+                "mavlink_version": 3,
+            }
         }
         return null
     }
@@ -115,7 +124,11 @@ fn _item(seq: int) -> dict[str, any] {
 
 fn test_param_list_with_hash_and_sets() -> void {
     let (link, v, gs) = _setup()
-    gs.send(link.local_port, "HEARTBEAT", {"type": 6, "autopilot": 8, "system_status": 4, "mavlink_version": 3})
+    gs.send(
+        link.local_port,
+        "HEARTBEAT",
+        {"type": 6, "autopilot": 8, "system_status": 4, "mavlink_version": 3}
+    )
     gs.send(link.local_port, "PARAM_REQUEST_LIST", {"target_system": 1, "target_component": 1})
     let msgs = _pump(link, v, gs, 40)
     assert_true(v.gcs_seen >= 1)
@@ -138,10 +151,34 @@ fn test_param_list_with_hash_and_sets() -> void {
     assert_eq(names["ADSB_CALLSIGN_1"], 0)
     assert_eq(hash, v.p.hash())
     assert_true(heartbeats >= 1)
-    gs.send(link.local_port, "PARAM_SET", {"target_system": 1, "target_component": 1, "param_id": "MPC_XY_CRUISE", "param_value": 7.5, "param_type": 9})
+    gs.send(
+        link.local_port,
+        "PARAM_SET",
+        {
+            "target_system": 1,
+            "target_component": 1,
+            "param_id": "MPC_XY_CRUISE",
+            "param_value": 7.5,
+            "param_type": 9,
+        }
+    )
     let raw: list[any] = __prim__.bytes_unpack("f", __prim__.bytes_pack(0, "i", [1]), 0, 0)
-    gs.send(link.local_port, "PARAM_SET", {"target_system": 1, "target_component": 1, "param_id": "NAV_DLL_ACT", "param_value": raw[0], "param_type": 6})
-    gs.send(link.local_port, "PARAM_REQUEST_READ", {"target_system": 1, "target_component": 1, "param_id": "", "param_index": 3})
+    gs.send(
+        link.local_port,
+        "PARAM_SET",
+        {
+            "target_system": 1,
+            "target_component": 1,
+            "param_id": "NAV_DLL_ACT",
+            "param_value": raw[0],
+            "param_type": 6,
+        }
+    )
+    gs.send(
+        link.local_port,
+        "PARAM_REQUEST_READ",
+        {"target_system": 1, "target_component": 1, "param_id": "", "param_index": 3}
+    )
     let echo = _pump(link, v, gs, 3)
     assert_eq(v.p.get("MPC_XY_CRUISE"), 7.5)
     assert_eq(v.p.get_int("NAV_DLL_ACT"), 1)
@@ -157,7 +194,11 @@ fn test_mission_upload_retries_a_lost_item() -> void {
     let (link, v, gs) = _setup()
     gs.send(link.local_port, "HEARTBEAT", {"type": 6})
     let _h = _pump(link, v, gs, 2)
-    gs.send(link.local_port, "MISSION_COUNT", {"target_system": 1, "target_component": 1, "count": 3, "mission_type": 0})
+    gs.send(
+        link.local_port,
+        "MISSION_COUNT",
+        {"target_system": 1, "target_component": 1, "count": 3, "mission_type": 0}
+    )
     var requests: list[int] = []
     var ack = -1
     var dropped = false
@@ -182,7 +223,11 @@ fn test_mission_upload_retries_a_lost_item() -> void {
     assert_eq(v.missions[0].len(), 3)
     assert_eq(v.missions[0][2].x, 473979910)
     assert_true(link.crc[0] != 0)
-    gs.send(link.local_port, "MISSION_REQUEST_LIST", {"target_system": 1, "target_component": 1, "mission_type": 0})
+    gs.send(
+        link.local_port,
+        "MISSION_REQUEST_LIST",
+        {"target_system": 1, "target_component": 1, "mission_type": 0}
+    )
     var count = -1
     var items: list[int] = []
     for _k in 0..20 {
@@ -190,21 +235,42 @@ fn test_mission_upload_retries_a_lost_item() -> void {
             if m.name == "MISSION_COUNT" {
                 count = m.int_of("count")
                 assert_eq(m.int_of("opaque_id"), link.crc[0])
-                gs.send(link.local_port, "MISSION_REQUEST_INT", {"target_system": 1, "target_component": 1, "seq": 0, "mission_type": 0})
+                gs.send(
+                    link.local_port,
+                    "MISSION_REQUEST_INT",
+                    {"target_system": 1, "target_component": 1, "seq": 0, "mission_type": 0}
+                )
             } elif m.name == "MISSION_ITEM_INT" {
                 let seq = m.int_of("seq")
                 items.push(m.int_of("x"))
                 if seq + 1 < count {
-                    gs.send(link.local_port, "MISSION_REQUEST_INT", {"target_system": 1, "target_component": 1, "seq": seq + 1, "mission_type": 0})
+                    gs.send(
+                        link.local_port,
+                        "MISSION_REQUEST_INT",
+                        {
+                            "target_system": 1,
+                            "target_component": 1,
+                            "seq": seq + 1,
+                            "mission_type": 0,
+                        }
+                    )
                 } else {
-                    gs.send(link.local_port, "MISSION_ACK", {"target_system": 1, "target_component": 1, "type": 0, "mission_type": 0})
+                    gs.send(
+                        link.local_port,
+                        "MISSION_ACK",
+                        {"target_system": 1, "target_component": 1, "type": 0, "mission_type": 0}
+                    )
                 }
             }
         }
     }
     assert_eq(count, 3)
     assert_eq(items, [473979710, 473979810, 473979910])
-    gs.send(link.local_port, "MISSION_CLEAR_ALL", {"target_system": 1, "target_component": 1, "mission_type": 0})
+    gs.send(
+        link.local_port,
+        "MISSION_CLEAR_ALL",
+        {"target_system": 1, "target_component": 1, "mission_type": 0}
+    )
     let cleared = _pump(link, v, gs, 2)
     assert_eq(v.missions[0].len(), 0)
     var clear_ack = false
@@ -220,9 +286,17 @@ fn test_cancelled_upload_keeps_the_old_mission_and_times_out() -> void {
     v.missions[0] = [MissionItem()]
     gs.send(link.local_port, "HEARTBEAT", {"type": 6})
     let _h = _pump(link, v, gs, 2)
-    gs.send(link.local_port, "MISSION_COUNT", {"target_system": 1, "target_component": 1, "count": 4, "mission_type": 0})
+    gs.send(
+        link.local_port,
+        "MISSION_COUNT",
+        {"target_system": 1, "target_component": 1, "count": 4, "mission_type": 0}
+    )
     let _r = _pump(link, v, gs, 3)
-    gs.send(link.local_port, "MISSION_ACK", {"target_system": 1, "target_component": 1, "type": 15, "mission_type": 0})
+    gs.send(
+        link.local_port,
+        "MISSION_ACK",
+        {"target_system": 1, "target_component": 1, "type": 15, "mission_type": 0}
+    )
     let after = _pump(link, v, gs, 200)
     assert_eq(v.missions[0].len(), 1)
     var requests = 0
@@ -230,7 +304,11 @@ fn test_cancelled_upload_keeps_the_old_mission_and_times_out() -> void {
         if m.name == "MISSION_REQUEST_INT" { requests += 1 }
     }
     assert_eq(requests, 0)
-    gs.send(link.local_port, "MISSION_COUNT", {"target_system": 1, "target_component": 1, "count": 2, "mission_type": 0})
+    gs.send(
+        link.local_port,
+        "MISSION_COUNT",
+        {"target_system": 1, "target_component": 1, "count": 2, "mission_type": 0}
+    )
     var timeouts = 0
     for m in _pump(link, v, gs, 1600) {
         if m.name == "STATUSTEXT" {
@@ -246,10 +324,33 @@ fn test_commands_reach_the_vehicle_and_set_mode_maps_to_do_set_mode() -> void {
     let (link, v, gs) = _setup()
     gs.send(link.local_port, "HEARTBEAT", {"type": 6})
     let _h = _pump(link, v, gs, 2)
-    gs.send(link.local_port, "COMMAND_LONG", {"target_system": 1, "target_component": 1, "command": 400, "param1": 1.0})
-    gs.send(link.local_port, "COMMAND_INT", {"target_system": 1, "target_component": 1, "command": 192, "x": 473979710, "y": 85461637, "z": 10.0})
-    gs.send(link.local_port, "SET_MODE", {"target_system": 1, "base_mode": 1, "custom_mode": 4 << 16 | 4 << 24})
-    gs.send(link.local_port, "COMMAND_LONG", {"target_system": 1, "target_component": 1, "command": 512, "param1": 300.0})
+    gs.send(
+        link.local_port,
+        "COMMAND_LONG",
+        {"target_system": 1, "target_component": 1, "command": 400, "param1": 1.0}
+    )
+    gs.send(
+        link.local_port,
+        "COMMAND_INT",
+        {
+            "target_system": 1,
+            "target_component": 1,
+            "command": 192,
+            "x": 473979710,
+            "y": 85461637,
+            "z": 10.0,
+        }
+    )
+    gs.send(
+        link.local_port,
+        "SET_MODE",
+        {"target_system": 1, "base_mode": 1, "custom_mode": 4 << 16 | 4 << 24}
+    )
+    gs.send(
+        link.local_port,
+        "COMMAND_LONG",
+        {"target_system": 1, "target_component": 1, "command": 512, "param1": 300.0}
+    )
     let msgs = _pump(link, v, gs, 3)
     assert_eq(v.commands.len(), 3)
     assert_eq(v.commands[0].command, 400)
@@ -261,7 +362,9 @@ fn test_commands_reach_the_vehicle_and_set_mode_maps_to_do_set_mode() -> void {
     assert_eq(v.commands[2].param3, 4.0)
     var unsupported = false
     for m in msgs {
-        if m.name == "COMMAND_ACK" and m.int_of("command") == 512 { unsupported = m.int_of("result") == 3 }
+        if m.name == "COMMAND_ACK" and m.int_of("command") == 512 {
+            unsupported = m.int_of("result") == 3
+        }
     }
     assert_true(unsupported)
     link.ack(400, 0, 255, 190)

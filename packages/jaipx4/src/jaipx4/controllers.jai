@@ -190,12 +190,16 @@ pub class PositionControlModule {
                     sp.position[0] = sp.position[0] + l.delta_xy[0]
                     sp.position[1] = sp.position[1] + l.delta_xy[1]
                 }
-                if l.z_reset_counter != self.counters[1] { sp.position[2] = sp.position[2] + l.delta_z }
+                if l.z_reset_counter != self.counters[1] {
+                    sp.position[2] = sp.position[2] + l.delta_z
+                }
                 if l.vxy_reset_counter != self.counters[2] {
                     sp.velocity[0] = sp.velocity[0] + l.delta_vxy[0]
                     sp.velocity[1] = sp.velocity[1] + l.delta_vxy[1]
                 }
-                if l.vz_reset_counter != self.counters[3] { sp.velocity[2] = sp.velocity[2] + l.delta_vz }
+                if l.vz_reset_counter != self.counters[3] {
+                    sp.velocity[2] = sp.velocity[2] + l.delta_vz
+                }
                 if l.heading_reset_counter != self.counters[4] {
                     sp.yaw = _wrap_pi(sp.yaw + l.delta_heading)
                 }
@@ -294,7 +298,9 @@ pub class PositionControlModule {
         if sp_new is not null { self.setpoint = sp_new.copy() }
         self._adjust_resets(l)
         let now = l.timestamp_sample
-        if pos_on and self.setpoint.timestamp < self.time_pos_enabled and now > self.time_pos_enabled {
+        if pos_on and
+            self.setpoint.timestamp < self.time_pos_enabled and
+            now > self.time_pos_enabled {
             self.setpoint = self._failsafe_setpoint(now, s)
         }
         if pos_on and self.setpoint.timestamp >= self.time_pos_enabled {
@@ -308,14 +314,19 @@ pub class PositionControlModule {
             if mode.flag_control_offboard_enabled {
                 let recent = mode.flag_armed and now < sp.timestamp + 1000000
                 want_takeoff = recent and
-                    (ie.lt(sp.position[2], s[2]) or
-                        ie.lt(sp.velocity[2], 0.0) or
-                        ie.lt(sp.acceleration[2], 0.0))
+                    (ie.lt(sp.position[2], s[2]) or ie.lt(sp.velocity[2], 0.0) or ie.lt(sp.acceleration[2], 0.0))
                 speed_up = up_max
                 speed_down = dn_max
             }
             let skip = self.p.get_bool("COM_THROW_EN")
-            self.takeoff.update_state(mode.flag_armed, land.landed, want_takeoff, speed_up, skip, now)
+            self.takeoff.update_state(
+                mode.flag_armed,
+                land.landed,
+                want_takeoff,
+                speed_up,
+                skip,
+                now
+            )
             let ts = self.takeoff.state()
             let not_taken_off = ts < TAKEOFF_RAMPUP
             let flying = ts >= TAKEOFF_FLIGHT
@@ -422,7 +433,9 @@ pub class PositionControlModule {
             self.vel_limit_down
         }
         if _finite(ramp) {
-            if now > self.time_vel_limit_reset + 1000000 { ramp = max(_r(ramp - _r(5.0 * dt)), 0.0) }
+            if now > self.time_vel_limit_reset + 1000000 {
+                ramp = max(_r(ramp - _r(5.0 * dt)), 0.0)
+            }
         } else {
             ramp = if _finite(measured) { max(measured, 0.0) } else { 0.0 }
         }
@@ -472,12 +485,21 @@ pub class AttitudeControlModule {
     }
 
     #: One `Run()`: attitude `att`, the latest attitude setpoint `sp`.
-    pub fn run(self, att: VehicleAttitude, mode: VehicleControlMode, sp: VehicleAttitudeSetpoint) -> void {
+    pub fn run(
+        self,
+        att: VehicleAttitude,
+        mode: VehicleControlMode,
+        sp: VehicleAttitudeSetpoint
+    ) -> void {
         self._params()
         self.published = false
         if not mode.flag_control_attitude_enabled { return }
         if sp.timestamp > self.last_sp {
-            let sdt = if self.last_sp > 0 { _r(float(sp.timestamp - self.last_sp) * 1e-6) } else { -1.0 }
+            let sdt = if self.last_sp > 0 {
+                _r(float(sp.timestamp - self.last_sp) * 1e-6)
+            } else {
+                -1.0
+            }
             for k in 0..4 { self.oo[outer.OO_QD + k] = sp.q_d[k] }
             self.oo[outer.OO_YAWSPEED_SP] = sp.yaw_sp_move_rate
             self.oo[outer.OI_SP_DT] = sdt

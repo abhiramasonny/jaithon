@@ -145,7 +145,11 @@ pub class FlightStack {
         let landed = self.land.maybe_landed or self.land.landed
         let mode = self.commander.control_mode
         let rsp = self.att.rates_sp
-        self.thrust_sp = if mode.flag_control_rates_enabled { self.att.thrust_body } else { [0.0, 0.0, 0.0] }
+        self.thrust_sp = if mode.flag_control_rates_enabled {
+            self.att.thrust_body
+        } else {
+            [0.0, 0.0, 0.0]
+        }
         self.rate.run(s.gyro_fifo_ts, g, rsp, self.thrust_sp, self.armed(), landed)
         self.motors = if self.armed() { self.rate.motors.copy() } else { [0.0, 0.0, 0.0, 0.0] }
     }
@@ -179,7 +183,9 @@ pub class FlightStack {
         ld.vehicle_control_mode(self.commander.control_mode.flag_control_climb_rate_enabled)
         ld.trajectory_setpoint(self.trajectory.velocity)
         ld.takeoff_status(self.pos.takeoff.state())
-        if self.hte.timestamp != 0 { ld.hover_thrust_estimate(self.hte.timestamp, self.hte.hover_thrust, self.hte.valid) }
+        if self.hte.timestamp != 0 {
+            ld.hover_thrust_estimate(self.hte.timestamp, self.hte.hover_thrust, self.hte.valid)
+        }
         if ld.update(self.now) {
             let o = self.land
             o.timestamp = self.now
@@ -240,7 +246,9 @@ pub class FlightStack {
             self.commands.push(c)
             self.command_log.push(c)
         }
-        for a in n.acks { self.acks.push(CommandAck(a.command, a.result, a.target_system, a.target_component)) }
+        for a in n.acks {
+            self.acks.push(CommandAck(a.command, a.result, a.target_system, a.target_component))
+        }
         for m in n.messages { self.messages.push(m) }
     }
 
@@ -340,10 +348,21 @@ pub class FlightStack {
                     self._flight_task()
                 }
                 let hte: HoverThrustEstimate? = if self.hte_new { self.hte } else { null }
-                let sp: TrajectorySetpoint? = if self.trajectory_new { self.trajectory } else { null }
+                let sp: TrajectorySetpoint? = if self.trajectory_new {
+                    self.trajectory
+                } else {
+                    null
+                }
                 self.hte_new = false
                 self.trajectory_new = false
-                self.pos.run(e.lpos, self.commander.control_mode, self.land, hte, sp, self.constraints)
+                self.pos.run(
+                    e.lpos,
+                    self.commander.control_mode,
+                    self.land,
+                    hte,
+                    sp,
+                    self.constraints
+                )
                 if self.pos.published { self.att_sp = self.pos.att_sp }
             }
             self.att.run(e.att, self.commander.control_mode, self.att_sp)

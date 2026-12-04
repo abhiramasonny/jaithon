@@ -431,7 +431,9 @@ pub class Commander {
     #: True when armed.
     pub fn armed(self) -> bool { return self.status.arming_state == ARMING_STATE_ARMED }
 
-    fn _prevents_arming(self, nav: int) -> bool { return self.flags.mode_req_prevent_arming & 1 << nav != 0 }
+    fn _prevents_arming(self, nav: int) -> bool {
+        return self.flags.mode_req_prevent_arming & 1 << nav != 0
+    }
 
     fn _change_intention(self, nav: int, force: bool) -> bool {
         var allow = force or not self.armed() or mode_can_run(self.flags, nav)
@@ -461,19 +463,29 @@ pub class Commander {
         if f.angular_velocity_invalid and f.mode_req_angular_velocity & m != 0 {
             out.push("No valid angular velocity")
         }
-        if f.local_position_invalid and f.mode_req_local_position & m != 0 { out.push("No valid local position") }
+        if f.local_position_invalid and f.mode_req_local_position & m != 0 {
+            out.push("No valid local position")
+        }
         if f.global_position_invalid and f.mode_req_global_position & m != 0 {
             out.push("No valid global position")
         }
-        if f.local_altitude_invalid and f.mode_req_local_alt & m != 0 { out.push("No valid altitude") }
-        if f.home_position_invalid and f.mode_req_home_position & m != 0 { out.push("No valid home position") }
+        if f.local_altitude_invalid and f.mode_req_local_alt & m != 0 {
+            out.push("No valid altitude")
+        }
+        if f.home_position_invalid and f.mode_req_home_position & m != 0 {
+            out.push("No valid home position")
+        }
         if f.auto_mission_missing and f.mode_req_mission & m != 0 { out.push("No valid mission") }
         if f.offboard_control_signal_lost and f.mode_req_offboard_signal & m != 0 {
             out.push("No offboard signal")
         }
         if f.mode_not_supported & m != 0 { out.push("Mode not supported") }
-        if not inp.ekf_tilt_align or not inp.ekf_yaw_align { out.push("Preflight Fail: ekf2 not aligned") }
-        if self.p.get_bool("COM_ARM_MIS_REQ") and f.auto_mission_missing { out.push("Mission required") }
+        if not inp.ekf_tilt_align or not inp.ekf_yaw_align {
+            out.push("Preflight Fail: ekf2 not aligned")
+        }
+        if self.p.get_bool("COM_ARM_MIS_REQ") and f.auto_mission_missing {
+            out.push("Mission required")
+        }
         if f.geofence_breached { out.push("Vehicle outside geofence") }
         return out
     }
@@ -488,7 +500,9 @@ pub class Commander {
                 return -1
             }
         }
-        if self.p.get_bool("COM_HOME_EN") and inp.land.landed and (not self.mission_in_progress or inp.mission.seq_current == 0) {
+        if self.p.get_bool("COM_HOME_EN") and
+            inp.land.landed and
+            (not self.mission_in_progress or inp.mission.seq_current == 0) {
             let _h = self._set_home(inp, false)
         }
         self.status.armed_time = self.now
@@ -529,7 +543,9 @@ pub class Commander {
     #: `Commander::handle_command`: returns whether the commander handled (and acknowledged) it.
     pub fn handle_command(self, cmd: VehicleCommand, inp: CommanderInputs) -> bool {
         if cmd.target_system != self.status.system_id and cmd.target_system != 0 { return false }
-        if cmd.target_component != self.status.component_id and cmd.target_component != 0 { return false }
+        if cmd.target_component != self.status.component_id and cmd.target_component != 0 {
+            return false
+        }
         var result = RESULT_UNSUPPORTED
         let c = cmd.command
         if c == CMD_DO_REPOSITION {
@@ -547,7 +563,11 @@ pub class Commander {
                 result = RESULT_DENIED
             }
         } elif c == CMD_DO_CHANGE_ALTITUDE {
-            result = if self.status.nav_state == NAV_AUTO_LOITER { RESULT_ACCEPTED } else { RESULT_TEMPORARILY_REJECTED }
+            result = if self.status.nav_state == NAV_AUTO_LOITER {
+                RESULT_ACCEPTED
+            } else {
+                RESULT_TEMPORARILY_REJECTED
+            }
         } elif c == CMD_DO_SET_MODE {
             let base = int(if ie.finite(cmd.param1) { cmd.param1 } else { 0.0 })
             let main = int(if ie.finite(cmd.param2) { cmd.param2 } else { 0.0 })
@@ -573,8 +593,16 @@ pub class Commander {
             if action != 0 and action != 1 {
                 self._say(SEV_CRITICAL, f"Unsupported ARM_DISARM param: {cmd.param1:.3f}")
             } else {
-                let forced = int(math.round(if ie.finite(cmd.param2) { cmd.param2 } else { 0.0 })) == 21196
-                let reason = if cmd.from_external { REASON_COMMAND_EXTERNAL } else { REASON_COMMAND_INTERNAL }
+                let forced = int(math.round(if ie.finite(cmd.param2) {
+                    cmd.param2
+                } else {
+                    0.0
+                })) == 21196
+                let reason = if cmd.from_external {
+                    REASON_COMMAND_EXTERNAL
+                } else {
+                    REASON_COMMAND_INTERNAL
+                }
                 let res = if action == 1 {
                     self._arm(reason, cmd.from_external or not forced, inp)
                 } else {
@@ -592,10 +620,14 @@ pub class Commander {
                 }
             }
         } elif c == CMD_DO_SET_HOME {
-            if not (abs(cmd.param1) < 1.1920929e-07) and not (abs(cmd.param1 - 1.0) < 1.1920929e-07) {
+            if not abs(cmd.param1) < 1.1920929e-07 and not abs(cmd.param1 - 1.0) < 1.1920929e-07 {
                 result = RESULT_DENIED
             } elif abs(cmd.param1 - 1.0) < 1.1920929e-07 {
-                result = if self._set_home(inp, true) { RESULT_ACCEPTED } else { RESULT_TEMPORARILY_REJECTED }
+                result = if self._set_home(inp, true) {
+                    RESULT_ACCEPTED
+                } else {
+                    RESULT_TEMPORARILY_REJECTED
+                }
             } elif ie.finite(cmd.param5) and ie.finite(cmd.param6) and ie.finite(cmd.param7) {
                 result = if self._set_home_manually(cmd.param5, cmd.param6, cmd.param7, cmd.param4, inp) {
                     RESULT_ACCEPTED
@@ -639,7 +671,9 @@ pub class Commander {
             result = RESULT_DENIED
             if not self.flags.auto_mission_missing {
                 let first = cmd.param1
-                if ie.finite(first) and ie.ge(first, -1.0) and ie.lt(first, float(inp.mission.seq_total)) {
+                if ie.finite(first) and
+                    ie.ge(first, -1.0) and
+                    ie.lt(first, float(inp.mission.seq_total)) {
                     if self._change_intention(NAV_AUTO_MISSION, false) {
                         result = RESULT_ACCEPTED
                     } else {
@@ -708,7 +742,14 @@ pub class Commander {
         return updated
     }
 
-    fn _set_home_manually(self, lat: float, lon: float, alt: float, yaw_deg: float, inp: CommanderInputs) -> bool {
+    fn _set_home_manually(
+        self,
+        lat: float,
+        lon: float,
+        alt: float,
+        yaw_deg: float,
+        inp: CommanderInputs
+    ) -> bool {
         let l = inp.lpos
         if not l.xy_global or not l.z_global { return false }
         let h = self.home
@@ -762,7 +803,9 @@ pub class Commander {
         let h = self.home
         let l = inp.lpos
         if l.heading_reset_counter != self.home_heading_counter {
-            if h.valid_hpos and set_auto and ie.finite(h.yaw) { h.yaw = _wrap_pi(h.yaw + l.delta_heading) }
+            if h.valid_hpos and set_auto and ie.finite(h.yaw) {
+                h.yaw = _wrap_pi(h.yaw + l.delta_heading)
+            }
             self.home_heading_counter = l.heading_reset_counter
         }
         if check and set_auto {
@@ -776,7 +819,16 @@ pub class Commander {
         }
     }
 
-    fn _validity(self, now: int, valid: bool, acc: float, req: float, ts: int, last_fail: int, was_valid: bool) -> list[any] {
+    fn _validity(
+        self,
+        now: int,
+        valid: bool,
+        acc: float,
+        req: float,
+        ts: int,
+        last_fail: int,
+        was_valid: bool
+    ) -> list[any] {
         var v = was_valid
         var lf = last_fail
         let stale = now > ts + 1000000 or ts == 0
@@ -799,7 +851,15 @@ pub class Commander {
         let thr = if fs_eph < 0.0 { math.INF } else { fs_eph }
         let g = inp.gpos
         let gvalid = g.lat_lon_valid and g.alt_valid
-        var r = self._validity(now, gvalid, g.eph, thr, g.timestamp, self.last_gpos_fail, not f.global_position_invalid)
+        var r = self._validity(
+            now,
+            gvalid,
+            g.eph,
+            thr,
+            g.timestamp,
+            self.last_gpos_fail,
+            not f.global_position_invalid
+        )
         f.global_position_invalid = not r[0]
         self.last_gpos_fail = r[1]
         r = self._validity(
@@ -814,7 +874,15 @@ pub class Commander {
         f.global_position_invalid_relaxed = not r[0]
         self.last_gpos_relaxed_fail = r[1]
         let l = inp.lpos
-        r = self._validity(now, l.xy_valid, l.eph, thr, l.timestamp, self.last_lpos_fail, not f.local_position_invalid)
+        r = self._validity(
+            now,
+            l.xy_valid,
+            l.eph,
+            thr,
+            l.timestamp,
+            self.last_lpos_fail,
+            not f.local_position_invalid
+        )
         f.local_position_invalid = not r[0]
         self.last_lpos_fail = r[1]
         r = self._validity(
@@ -865,7 +933,8 @@ pub class Commander {
         self.battery_remaining = max(self.battery_remaining, self.p.get("SIM_BAT_MIN_PCT") / 100.0)
         let ve = self.p.get("BAT1_V_EMPTY")
         let vc = self.p.get("BAT1_V_CHARGED")
-        self.battery_voltage = (ve + self.battery_remaining * (vc - ve)) * self.p.get("BAT1_N_CELLS")
+        self.battery_voltage = (ve + self.battery_remaining * (vc - ve)) *
+            self.p.get("BAT1_N_CELLS")
         self.last_bat = if self.armed() { now } else { 0 }
         let r = self.battery_remaining
         self.flags.battery_warning = if r < self.p.get("BAT_EMERGEN_THR") {
@@ -888,10 +957,14 @@ pub class Commander {
             self.status_changed = true
         }
         self._land_detector(inp)
-        self.mission_in_progress = self.status.nav_state == NAV_AUTO_MISSION and not inp.mission.finished
+        self.mission_in_progress = self.status.nav_state == NAV_AUTO_MISSION and
+            not inp.mission.finished
         self._estimator_flags(inp)
         self.flags.home_position_invalid = not self.home.valid_hpos
-        self._home_update(inp, not self.armed() and inp.land.landed and not self.mission_in_progress)
+        self._home_update(
+            inp,
+            not self.armed() and inp.land.landed and not self.mission_in_progress
+        )
         self.flags.home_position_invalid = not self.home.valid_hpos
         self._auto_disarm(inp)
         self._mission_update(inp)
@@ -906,7 +979,8 @@ pub class Commander {
         self._data_link(inp)
         self.flags.gcs_connection_lost = self.status.gcs_connection_lost
         let changed = self._mode_and_failsafe(inp)
-        self.status.pre_flight_checks_pass = self.arming_failures(self.status.nav_state, inp).len() == 0
+        self.status.pre_flight_checks_pass = self.arming_failures(self.status.nav_state, inp).len() ==
+            0
         for cmd in commands {
             if self.handle_command(cmd, inp) { self.status_changed = true }
         }
@@ -927,7 +1001,10 @@ pub class Commander {
         let r = inp.mission
         if r.timestamp == self.last_mission_ts { return }
         self.last_mission_ts = r.timestamp
-        if self.armed() and not inp.land.landed and r.timestamp >= self.status.nav_state_timestamp and r.finished {
+        if self.armed() and
+            not inp.land.landed and
+            r.timestamp >= self.status.nav_state_timestamp and
+            r.finished {
             let nav = self.status.nav_state
             if nav == NAV_AUTO_TAKEOFF or nav == 22 {
                 let _c = self._change_intention(NAV_AUTO_LOITER, true)
@@ -950,7 +1027,10 @@ pub class Commander {
                     self.status.takeoff_time = self.now
                     self.have_taken_off = true
                 }
-                if self.p.get_bool("COM_HOME_EN") and not self.mission_in_progress and not land.landed and was_landed {
+                if self.p.get_bool("COM_HOME_EN") and
+                    not self.mission_in_progress and
+                    not land.landed and
+                    was_landed {
                     let _h = self._set_home(inp, false)
                 }
             }
@@ -972,7 +1052,11 @@ pub class Commander {
                     h.update(true, self.now)
                 }
                 if h.state {
-                    let reason = if self.have_taken_off { REASON_LANDING } else { REASON_PREFLIGHT_INACTION }
+                    let reason = if self.have_taken_off {
+                        REASON_LANDING
+                    } else {
+                        REASON_PREFLIGHT_INACTION
+                    }
                     let _d = self._disarm(reason, false, inp)
                 }
             }
@@ -1007,7 +1091,14 @@ pub class Commander {
         state.mission_finished = inp.mission.finished
         let requested = self.had_mode_change
         self.had_mode_change = false
-        let nav = self.failsafe.update(self.now, state, self.user_intention, self.flags, false, requested)
+        let nav = self.failsafe.update(
+            self.now,
+            state,
+            self.user_intention,
+            self.flags,
+            false,
+            requested
+        )
         let intended = self.failsafe.user_intended_mode()
         if intended != self.user_intention {
             let _c = self._change_intention(intended, true)

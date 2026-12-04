@@ -8,7 +8,10 @@ from .gnss_checks import gnss_checks_state, gnss_checks_run, set_sample, sacc_pa
 const ONE_G: float = 9.80665
 #: simulator_mavlink's FIFO scales: `CONSTANTS_ONE_G / 2048.f` and `math::radians(2000.f / 32768.f)` in float32.
 pub let ACCEL_SCALE: float = round32(round32(ONE_G) / 2048.0)
-pub let GYRO_SCALE: float = round32(round32(2000.0 / 32768.0) * round32(round32(3.14159265358979) / 180.0))
+pub let GYRO_SCALE: float = round32(
+    round32(2000.0 / 32768.0) *
+        round32(round32(3.14159265358979) / 180.0)
+)
 const CLIP_LIMIT: int = 32735
 
 fn _r(x: float) -> float { return round32(x) }
@@ -90,7 +93,9 @@ class Integrator {
         }
     }
 
-    pub fn ready(self) -> bool { return self.samples >= self.reset_samples or self.dt >= self.reset_interval }
+    pub fn ready(self) -> bool {
+        return self.samples >= self.reset_samples or self.dt >= self.reset_interval
+    }
 
     #: The integral (with coning corrections) and its duration in microseconds; resets.
     pub fn take(self) -> tuple[list[float], int] {
@@ -205,7 +210,12 @@ pub class SensorFrontEnd {
     var in_air: bool
     var at_rest: bool
 
-    pub fn init(self, baro_rate_hz: float = 20.0, mag_rate_hz: float = 15.0, gps_delay_ms: int = 110) {
+    pub fn init(
+        self,
+        baro_rate_hz: float = 20.0,
+        mag_rate_hz: float = 15.0,
+        gps_delay_ms: int = 110
+    ) {
         self.gyro_fifo = [0.0, 0.0, 0.0]
         self.gyro_fifo_ts = 0
         self.gyro_fifo_dt = 0

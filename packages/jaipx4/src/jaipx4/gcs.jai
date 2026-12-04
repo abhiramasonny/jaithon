@@ -160,7 +160,9 @@ pub class Gcs {
             let armed = m.int_of("base_mode") & 128 != 0
             let mode = m.int_of("custom_mode")
             if armed != self.armed { self._note(if armed { "armed" } else { "disarmed" }) }
-            if mode != self.custom_mode { self._note(f"mode {(mode >> 16) & 0xFF}.{(mode >> 24) & 0xFF}") }
+            if mode != self.custom_mode {
+                self._note(f"mode {(mode >> 16) & 0xFF}.{(mode >> 24) & 0xFF}")
+            }
             self.armed = armed
             self.custom_mode = mode
         } elif n == "ATTITUDE" {
@@ -180,14 +182,20 @@ pub class Gcs {
                 self.last_track_ms = self.time_ms
                 let p = self.position
                 let a = self.attitude
-                self.track.push([self.time_ms / 1000.0, p[0], p[1], p[2], p[3], p[4], p[5], a[0], a[1], a[2]])
+                self.track.push(
+                    [self.time_ms / 1000.0, p[0], p[1], p[2], p[3], p[4], p[5], a[0], a[1], a[2]]
+                )
             }
         } elif n == "GLOBAL_POSITION_INT" {
             self.lat = m.int_of("lat")
             self.lon = m.int_of("lon")
             self.alt_mm = m.int_of("alt")
         } elif n == "HOME_POSITION" {
-            self.home = [float(m.int_of("latitude")), float(m.int_of("longitude")), float(m.int_of("altitude"))]
+            self.home = [
+                float(m.int_of("latitude")),
+                float(m.int_of("longitude")),
+                float(m.int_of("altitude")),
+            ]
         } elif n == "EXTENDED_SYS_STATE" {
             self.landed_state = m.int_of("landed_state")
         } elif n == "COMMAND_ACK" {
@@ -236,7 +244,14 @@ pub class Gcs {
             self.last_heartbeat_ms = self.time_ms
             self.send(
                 "HEARTBEAT",
-                {"custom_mode": 0, "type": 6, "autopilot": 8, "base_mode": 0, "system_status": 4, "mavlink_version": 3}
+                {
+                    "custom_mode": 0,
+                    "type": 6,
+                    "autopilot": 8,
+                    "base_mode": 0,
+                    "system_status": 4,
+                    "mavlink_version": 3,
+                }
             )
         }
     }
@@ -246,19 +261,19 @@ pub class Gcs {
         self.params.remove(name)
         var v = value
         if integer {
-            let raw: list[any] = __prim__.bytes_unpack("f", __prim__.bytes_pack(0, "i", [int(value)]), 0, 0)
+            let raw: list[any] = __prim__.bytes_unpack(
+                "f",
+                __prim__.bytes_pack(0, "i", [int(value)]),
+                0,
+                0
+            )
             v = raw[0]
         }
-        self.send(
-            "PARAM_SET",
-            {
-                "param_value": v,
-                "target_system": self.sysid,
-                "target_component": 1,
-                "param_id": name,
-                "param_type": if integer { 6 } else { 9 },
-            }
-        )
+        self.send("PARAM_SET", {"param_value": v, "target_system": self.sysid, "target_component": 1, "param_id": name, "param_type": if integer {
+            6
+        } else {
+            9
+        }})
     }
 
     #: Start uploading `items` (`[command, lat_e7, lon_e7, rel_alt, acceptance_radius]`); the vehicle requests each.
@@ -269,7 +284,12 @@ pub class Gcs {
         self.mission_acked = -1
         self.send(
             "MISSION_COUNT",
-            {"count": items.len(), "target_system": self.sysid, "target_component": 1, "mission_type": mission_type}
+            {
+                "count": items.len(),
+                "target_system": self.sysid,
+                "target_component": 1,
+                "mission_type": mission_type,
+            }
         )
     }
 
@@ -314,14 +334,26 @@ pub class Gcs {
 }
 
 #: `[command, lat_e7, lon_e7, rel_alt, acceptance]` items for a square of `side` metres at `alt`, then a landing.
-pub fn square_mission(home_lat: int, home_lon: int, side: float, alt: float, acceptance: float = 1.0) -> list[list[any]] {
+pub fn square_mission(
+    home_lat: int,
+    home_lon: int,
+    side: float,
+    alt: float,
+    acceptance: float = 1.0
+) -> list[list[any]] {
     let lat0 = home_lat / 1e7
     let corners = [[side, 0.0], [side, side], [0.0, side], [0.0, 0.0]]
     let out: list[list[any]] = []
     for c in corners {
         let lat = lat0 + math.degrees(c[0] / 6371000.0)
         let lon = home_lon / 1e7 + math.degrees(c[1] / (6371000.0 * math.cos(math.radians(lat0))))
-        let item: list[any] = [MAV_CMD_WAYPOINT, int(math.round(lat * 1e7)), int(math.round(lon * 1e7)), alt, acceptance]
+        let item: list[any] = [
+            MAV_CMD_WAYPOINT,
+            int(math.round(lat * 1e7)),
+            int(math.round(lon * 1e7)),
+            alt,
+            acceptance,
+        ]
         out.push(item)
     }
     let land: list[any] = [MAV_CMD_LAND, home_lat, home_lon, 0.0, 0.0]
