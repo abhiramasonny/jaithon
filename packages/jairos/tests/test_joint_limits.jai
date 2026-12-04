@@ -185,6 +185,36 @@ fn test_manager_enforces_command_limits() -> void {
     rig.close()
 }
 
+fn test_set_value_is_limited_at_set_time() -> void {
+    let urdf = arm_urdf(1, command: ["position"], state: ["position"]).replace(
+        "lower=\"-3.14\" upper=\"3.14\" effort=\"10\" velocity=\"2\"",
+        "lower=\"-0.5\" upper=\"0.5\" effort=\"10\" velocity=\"1\""
+    )
+    let rig = ControlRig(urdf, {"enforce_command_limits": true})
+    let rm = rig.cm.resource_manager
+    assert_true(rm.limit_on_set)
+    assert_near(rm.set_period, 0.01)
+    rm.values[rm.state_slots["joint1/position"]] = 0.0
+    let cmd = rm.claim_command_interface("joint1/position", "probe")
+    cmd.set_value(5.0)
+    assert_near(cmd.get_value(), 0.01)
+    assert_true(cmd.is_limited())
+    cmd.set_value(5.0)
+    assert_near(cmd.get_value(), 0.02)
+    cmd.set_value(0.015)
+    assert_near(cmd.get_value(), 0.015)
+    assert_true(not cmd.is_limited())
+    rm.values[rm.state_slots["joint1/position"]] = 0.6
+    assert_throws(JointLimitsError, || cmd.set_value(0.1))
+    rm.release_command_interface("joint1/position")
+    rig.close()
+    let free = ControlRig(urdf)
+    let raw = free.cm.resource_manager.claim_command_interface("joint1/position", "probe")
+    raw.set_value(5.0)
+    assert_eq(raw.get_value(), 5.0)
+    free.close()
+}
+
 fn test_transmissions_both_ways() -> void {
     let s = SimpleTransmission(10.0, 0.5)
     assert_eq(s.actuator_to_joint("position", [20.0]), [2.5])
