@@ -130,6 +130,11 @@ static uint64_t tierFingerprint(void) {
         }
     }
     h = mix(h, jaiTierHasSme() ? "sme" : "neon", 4);
+    const char *inl = getenv("JAITHON_TIER_INLINE");
+    if (inl != NULL) {
+        h = mix(h, "inline=", 7);
+        h = mix(h, inl, strlen(inl));
+    }
     cached = h == 0 ? 1 : h;
     return cached;
 }
