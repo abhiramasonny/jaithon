@@ -45,19 +45,19 @@ pub class Takeoff extends MissionBlock {
         let rep: PositionSetpointTriplet = nav.takeoff_triplet
         if rep.current.valid {
             self.set_takeoff_position()
-        } elif self.is_mission_item_reached_or_completed() and not nav.mission_result.finished {
-            nav.mission_result.finished = true
+        } elif self.is_mission_item_reached_or_completed() and not nav.mission_result_state.finished {
+            nav.mission_result_state.finished = true
             nav.set_mission_result_updated()
-            let current = nav.triplet.current
+            let current = nav.pos_sp_triplet.current
             if nav.land_detected.landed {
                 self.mission_item.nav_cmd = NAV_CMD_IDLE
             } elif current.valid and nav.status.vehicle_type == VEHICLE_TYPE_ROTARY_WING {
                 self.set_loiter_item_from_current_position_setpoint(self.mission_item, current)
             }
-            self.mission_item_to_position_setpoint(self.mission_item, nav.triplet.current)
+            self.mission_item_to_position_setpoint(self.mission_item, nav.pos_sp_triplet.current)
             nav.set_position_setpoint_triplet_updated()
         }
-        if nav.mission_result.finished { nav.mode_completed(self.state_id) }
+        if nav.mission_result_state.finished { nav.mode_completed(self.state_id) }
     }
 
     fn set_takeoff_position(self) -> void {
@@ -86,10 +86,10 @@ pub class Takeoff extends MissionBlock {
             }
         }
         self.set_takeoff_item(self.mission_item, takeoff_altitude_amsl)
-        nav.mission_result.finished = false
+        nav.mission_result_state.finished = false
         nav.set_mission_result_updated()
         self.reset_mission_item_reached()
-        let t = nav.triplet
+        let t = nav.pos_sp_triplet
         self.mission_item_to_position_setpoint(self.mission_item, t.current)
         t.previous.valid = false
         t.next.valid = false
@@ -120,7 +120,7 @@ pub class Loiter extends MissionBlock {
     }
 
     pub fn on_activation(self) -> void {
-        let previous = self.nav.triplet.current.copy()
+        let previous = self.nav.pos_sp_triplet.current.copy()
         self.nav.reset_triplets()
         self.reposition_yaw_timestamp = 0
         if self.reposition_pending() {
@@ -138,7 +138,7 @@ pub class Loiter extends MissionBlock {
             nav.status.failsafe and
             nav.status.gcs_connection_lost {
             if not self.loiter_at_last_link_position_executed {
-                self.set_loiter_position(nav.triplet.current.copy())
+                self.set_loiter_position(nav.pos_sp_triplet.current.copy())
                 self.loiter_at_last_link_position_executed = true
             }
         } else {
@@ -158,7 +158,7 @@ pub class Loiter extends MissionBlock {
             roi.mode != ROI_LOCATION {
             return
         }
-        let current = nav.triplet.current
+        let current = nav.pos_sp_triplet.current
         if not current.valid or current.type_ == SETPOINT_TYPE_IDLE { return }
         if self.reposition_yaw_timestamp > roi.timestamp { return }
         let lat: float = nav.gpos.lat
@@ -176,7 +176,7 @@ pub class Loiter extends MissionBlock {
     fn set_loiter_position(self, ref: any) -> void {
         let nav = self.nav
         if nav.status.arming_state != ARMING_STATE_ARMED and nav.land_detected.landed {
-            nav.triplet.current.type_ = SETPOINT_TYPE_IDLE
+            nav.pos_sp_triplet.current.type_ = SETPOINT_TYPE_IDLE
             nav.set_position_setpoint_triplet_updated()
             return
         }
@@ -207,7 +207,7 @@ pub class Loiter extends MissionBlock {
                 self.set_loiter_item_from_current_position(self.mission_item)
             }
         }
-        let t = nav.triplet
+        let t = nav.pos_sp_triplet
         t.previous.valid = false
         self.mission_item_to_position_setpoint(self.mission_item, t.current)
         t.next.valid = false
@@ -224,7 +224,7 @@ pub class Loiter extends MissionBlock {
             } else {
                 0
             }
-            let t = nav.triplet
+            let t = nav.pos_sp_triplet
             t.previous.yaw = nav.lpos.heading
             t.previous.lat = nav.gpos.lat
             t.previous.lon = nav.gpos.lon
@@ -247,7 +247,7 @@ pub class Land extends MissionBlock {
         let nav = self.nav
         nav.reset_triplets()
         self.set_land_item(self.mission_item)
-        nav.mission_result.finished = false
+        nav.mission_result_state.finished = false
         nav.set_mission_result_updated()
         self.reset_mission_item_reached()
         if nav.status.vehicle_type == VEHICLE_TYPE_ROTARY_WING and nav.lpos.xy_global {
@@ -255,7 +255,7 @@ pub class Land extends MissionBlock {
             self.mission_item.lat = lat
             self.mission_item.lon = lon
         }
-        let t = nav.triplet
+        let t = nav.pos_sp_triplet
         self.mission_item_to_position_setpoint(self.mission_item, t.current)
         t.previous.valid = false
         t.next.valid = false
@@ -267,12 +267,12 @@ pub class Land extends MissionBlock {
     pub fn on_active(self) -> void {
         let nav = self.nav
         if nav.land_detected.landed {
-            nav.mission_result.finished = true
+            nav.mission_result_state.finished = true
             nav.set_mission_result_updated()
             self.set_idle_item(self.mission_item)
-            self.mission_item_to_position_setpoint(self.mission_item, nav.triplet.current)
+            self.mission_item_to_position_setpoint(self.mission_item, nav.pos_sp_triplet.current)
             nav.set_position_setpoint_triplet_updated()
         }
-        if nav.mission_result.finished { nav.mode_completed(self.state_id) }
+        if nav.mission_result_state.finished { nav.mode_completed(self.state_id) }
     }
 }

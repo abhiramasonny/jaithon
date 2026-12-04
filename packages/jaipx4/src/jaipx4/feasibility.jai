@@ -433,7 +433,7 @@ pub class MissionFeasibilityChecker {
     #: `checkMissionFeasible` over the stored items; sets mission_result.warning.
     pub fn check_mission_feasible(self, items: list[NavItem]) -> bool {
         let nav = self.nav
-        nav.mission_result.warning = false
+        nav.mission_result_state.warning = false
         let home_valid: bool = nav.home_global_position_valid()
         if items.len() <= 0 { return false }
         if not nav.home_alt_valid() {
@@ -454,7 +454,7 @@ pub class MissionFeasibilityChecker {
         }
         failed = failed or self.checker.some_check_failed()
         failed = failed or not self.check_mission_against_geofence(items, nav.home.alt, home_valid)
-        nav.mission_result.warning = failed
+        nav.mission_result_state.warning = failed
         return not failed
     }
 

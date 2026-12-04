@@ -153,7 +153,7 @@ pub class NavigatorMode {
 
     pub fn on_inactive(self) -> void { }
 
-    pub fn on_activation(self) -> void { self.nav.triplet.current.valid = false }
+    pub fn on_activation(self) -> void { self.nav.pos_sp_triplet.current.valid = false }
 
     pub fn on_inactivation(self) -> void { }
 
@@ -265,7 +265,7 @@ pub class MissionBlock extends NavigatorMode {
                     self.waypoint_position_reached = true
                 }
             } elif c == NAV_CMD_LOITER_TO_ALT {
-                let curr = nav.triplet.current
+                let curr = nav.pos_sp_triplet.current
                 if ie.ge(math.fabs(curr.alt - alt_amsl), FLT_EPSILON) {
                     let (d1, dxy1, dz1) = geo.get_distance_to_point_global_wgs84(
                         item.lat,
@@ -288,7 +288,7 @@ pub class MissionBlock extends NavigatorMode {
                     self.waypoint_position_reached = true
                 }
             } elif c == NAV_CMD_CONDITION_GATE {
-                let curr = nav.triplet.current
+                let curr = nav.pos_sp_triplet.current
                 if curr.valid {
                     let proj = geo.MapProjection()
                     proj.init_reference(item.lat, item.lon)
@@ -344,8 +344,8 @@ pub class MissionBlock extends NavigatorMode {
             let time_inside_reached = ie.lt(time_inside, FLT_EPSILON) or
                 now >= int(time_inside * 1000000.0) + self.time_wp_reached
             if time_inside_reached {
-                let curr = nav.triplet.current
-                let next = nav.triplet.next
+                let curr = nav.pos_sp_triplet.current
+                let next = nav.pos_sp_triplet.next
                 let range = geo.get_distance_to_next_waypoint(
                     curr.lat,
                     curr.lon,
@@ -713,7 +713,7 @@ pub class MissionBlock extends NavigatorMode {
             ie.gt(lpos.vz, FLT_EPSILON) and
             ie.gt(nav.gpos.alt - self.abs_alt(item), 2.0) {
             nav.mavlink_log(2, "Terrain collision risk, descent is stopped")
-            nav.triplet.current.alt = nav.gpos.alt
+            nav.pos_sp_triplet.current.alt = nav.gpos.alt
             nav.set_position_setpoint_triplet_updated()
             self.mission_item.altitude = nav.gpos.alt
             self.mission_item.altitude_is_relative = false
@@ -722,7 +722,7 @@ pub class MissionBlock extends NavigatorMode {
 
     fn update_max_hagl_failsafe(self) -> void {
         let nav = self.nav
-        let target_alt: float = nav.triplet.current.alt
+        let target_alt: float = nav.pos_sp_triplet.current.alt
         let max_alt = ie.fmin(nav.lpos.hagl_max_z, nav.lpos.hagl_max_xy)
         let gpos = nav.gpos
         if not nav.status_in_transition_to_fw() and
@@ -731,7 +731,7 @@ pub class MissionBlock extends NavigatorMode {
             nav.mavlink_log(6, "Target altitude higher than max HAGL")
             nav.trigger_hagl_failsafe(self.state_id)
             self.set_loiter_item_from_current_position(self.mission_item)
-            self.mission_item_to_position_setpoint(self.mission_item, nav.triplet.current)
+            self.mission_item_to_position_setpoint(self.mission_item, nav.pos_sp_triplet.current)
             nav.set_position_setpoint_triplet_updated()
         }
     }

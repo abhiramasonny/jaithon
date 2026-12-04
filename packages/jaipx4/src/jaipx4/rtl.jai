@@ -64,7 +64,7 @@ pub class RtlDirect extends MissionBlock {
     pub fn on_activation(self) -> void {
         let nav = self.nav
         self.rtl_state = self.get_activation_state()
-        self.setpoint_on_activation = nav.triplet.current.copy()
+        self.setpoint_on_activation = nav.pos_sp_triplet.current.copy()
         nav.reset_triplets()
         nav.reset_cruising_speed()
         nav.set_cruising_throttle(math.NAN)
@@ -186,7 +186,7 @@ pub class RtlDirect extends MissionBlock {
 
     fn set_rtl_item(self) -> void {
         let nav = self.nav
-        let t = nav.triplet
+        let t = nav.pos_sp_triplet
         let gpos = nav.gpos
         let wv_en = nav.params.get_int("WV_EN") != 0
         let destination_dist = geo.get_distance_to_next_waypoint(

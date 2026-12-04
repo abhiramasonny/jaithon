@@ -144,7 +144,7 @@ pub class MissionMode extends MissionBlock {
         if status.arming_state == ARMING_STATE_ARMED and
             on_ground_before_first_takeoff and
             self.mission_check_state == CHECK_COMPLETE and
-            nav.mission_result.home_position_counter != nav.home.update_count {
+            nav.mission_result_state.home_position_counter != nav.home.update_count {
             self.mission_check_state = CHECK_UNCHECKED
         }
     }
@@ -167,7 +167,7 @@ pub class MissionMode extends MissionBlock {
         nav.stop_capturing_images()
         if not nav.land_detected.landed { nav.activate_set_gimbal_neutral_timer(nav.now) }
         self.work_item_type = WORK_ITEM_TYPE_DEFAULT
-        nav.mission_result.seq_reached = -1
+        nav.mission_result_state.seq_reached = -1
         self.mission_type = MISSION_TYPE_NONE
         self.inactivation_index = self.mission.current_seq
     }
@@ -231,7 +231,7 @@ pub class MissionMode extends MissionBlock {
                     self.mission_item.force_heading = true
                 }
             }
-            self.mission_item_to_position_setpoint(self.mission_item, nav.triplet.current)
+            self.mission_item_to_position_setpoint(self.mission_item, nav.pos_sp_triplet.current)
             self.reset_mission_item_reached()
             nav.set_position_setpoint_triplet_updated()
             self.align_heading_necessary = false
@@ -289,7 +289,7 @@ pub class MissionMode extends MissionBlock {
                         loiter_radius_abs(nav, self.mission_item)
                 )
             }
-            return nav.mission_result.valid and on_landing_stage
+            return nav.mission_result_state.valid and on_landing_stage
         }
         return false
     }
@@ -310,14 +310,14 @@ pub class MissionMode extends MissionBlock {
             self.mission_type = MISSION_TYPE_MISSION
         }
         nav.reset_vroi()
-        if nav.mission_result.valid {
+        if nav.mission_result_state.valid {
             if nav.land_detected.landed or self.work_item_type == WORK_ITEM_TYPE_CLIMB {
                 self.check_climb_required(self.mission.current_seq)
             }
             self.work_item_type = WORK_ITEM_TYPE_DEFAULT
-            nav.mission_result.failure = false
-            nav.mission_result.seq_reached = -1
-            nav.mission_result.seq_total = self.mission.count
+            nav.mission_result_state.failure = false
+            nav.mission_result_state.seq_reached = -1
+            nav.mission_result_state.seq_total = self.mission.count
         }
         if self.mission.current_seq == 0 { self.reset_item_cache() }
         self.set_mission_result()
@@ -381,7 +381,7 @@ pub class MissionMode extends MissionBlock {
 
     fn set_end_of_mission_items(self) -> void {
         let nav = self.nav
-        let t = nav.triplet
+        let t = nav.pos_sp_triplet
         if nav.land_detected.landed {
             self.mission_item.nav_cmd = NAV_CMD_IDLE
         } elif t.current.valid and (t.current.type_ == 2 or t.current.type_ == 0) {
@@ -392,7 +392,7 @@ pub class MissionMode extends MissionBlock {
         t.previous.valid = false
         self.mission_item_to_position_setpoint(self.mission_item, t.current)
         t.next.valid = false
-        nav.mission_result.finished = true
+        nav.mission_result_state.finished = true
         nav.set_mission_result_updated()
         self.publish_navigator_mission_item()
         nav.set_position_setpoint_triplet_updated()
@@ -400,13 +400,13 @@ pub class MissionMode extends MissionBlock {
     }
 
     fn set_mission_item_reached(self) -> void {
-        self.nav.mission_result.seq_reached = self.mission.current_seq
+        self.nav.mission_result_state.seq_reached = self.mission.current_seq
         self.nav.set_mission_result_updated()
         self.reset_mission_item_reached()
     }
 
     fn set_mission_result(self) -> void {
-        let r = self.nav.mission_result
+        let r = self.nav.mission_result_state
         r.finished = false
         r.seq_current = if self.mission.current_seq > 0 { self.mission.current_seq } else { 0 }
         self.nav.set_mission_result_updated()
@@ -447,7 +447,7 @@ pub class MissionMode extends MissionBlock {
     #: `check_mission_valid`: run the feasibility check when its inputs changed and navigation and fence are ready.
     pub fn check_mission_valid(self, forced: bool) -> void {
         let nav = self.nav
-        let result = nav.mission_result
+        let result = nav.mission_result_state
         let fence = nav.geofence
         let mission_changed = result.mission_id != self.mission.mission_id
         if mission_changed and result.valid {
@@ -495,7 +495,7 @@ pub class MissionMode extends MissionBlock {
 
     fn heading_sp_update(self) -> void {
         let nav = self.nav
-        let t = nav.triplet
+        let t = nav.pos_sp_triplet
         if not t.current.valid { return }
         let from_lat: float = nav.gpos.lat
         let from_lon: float = nav.gpos.lon
@@ -535,7 +535,7 @@ pub class MissionMode extends MissionBlock {
     #: `isMissionValid`: index in range, mission published and checked valid.
     pub fn is_mission_valid(self) -> bool {
         let m = self.mission
-        let r = self.nav.mission_result
+        let r = self.nav.mission_result_state
         return (m.current_seq < m.count or m.count == 0 and m.current_seq <= 0) and
             m.timestamp != 0 and
             r.mission_id == m.mission_id and
@@ -611,7 +611,7 @@ pub class MissionMode extends MissionBlock {
     }
 
     fn report_do_jump_mission_changed(self, index: int, remaining: int) -> void {
-        let r = self.nav.mission_result
+        let r = self.nav.mission_result_state
         r.item_do_jump_changed = true
         r.item_changed_index = index
         r.item_do_jump_remaining = remaining
@@ -823,7 +823,7 @@ pub class MissionMode extends MissionBlock {
         let nav = self.nav
         if nav.home.update_count > self.home_update_counter {
             if item_contains_position(self.mission_item) {
-                let t = nav.triplet
+                let t = nav.pos_sp_triplet
                 let diff = self.abs_alt(self.mission_item) - t.current.alt
                 if t.previous.valid and ie.finite(t.previous.alt) { t.previous.alt += diff }
                 t.current.alt += diff
@@ -837,7 +837,7 @@ pub class MissionMode extends MissionBlock {
     #: `Mission::set_current_mission_index` (DO_SET_MISSION_CURRENT, MISSION_START): false when rejected.
     pub fn set_current_mission_index(self, index: int, reset_jump_counters: bool) -> bool {
         let nav = self.nav
-        if not nav.mission_result.valid or self.mission.count == 0 { return false }
+        if not nav.mission_result_state.valid or self.mission.count == 0 { return false }
         if index != -1 and (index < 0 or index >= self.mission.count) { return false }
         if index == -1 or index == self.mission.current_seq {
             if reset_jump_counters {
@@ -879,7 +879,7 @@ pub class MissionMode extends MissionBlock {
             next_items.push(loaded ?? NavItem())
         }
         var new_work_item_type = WORK_ITEM_TYPE_DEFAULT
-        let t = nav.triplet
+        let t = nav.pos_sp_triplet
         let current_copy = t.current.copy()
         let c0 = self.mission_item.nav_cmd
         if (c0 == NAV_CMD_VTOL_TAKEOFF or c0 == NAV_CMD_TAKEOFF) and
@@ -1013,7 +1013,7 @@ pub class MissionMode extends MissionBlock {
             if self.do_need_move_to_takeoff() { new_type = WORK_ITEM_TYPE_TRANSITION_AFTER_TAKEOFF }
             self.set_vtol_transition_item(item, VTOL_STATE_FW)
             item.yaw = math.NAN
-            nav.triplet.current.type_ = 0
+            nav.pos_sp_triplet.current.type_ = 0
         }
         if item.nav_cmd == NAV_CMD_VTOL_TAKEOFF and
             self.work_item_type == WORK_ITEM_TYPE_TRANSITION_AFTER_TAKEOFF {
@@ -1028,7 +1028,7 @@ pub class MissionMode extends MissionBlock {
     fn handle_landing(self, work_type: int, next_items: list[NavItem]) -> int {
         let nav = self.nav
         var new_type = work_type
-        let t = nav.triplet
+        let t = nav.pos_sp_triplet
         let item = self.mission_item
         let landed: bool = nav.land_detected.landed
         let mc = nav.status.vehicle_type == VEHICLE_TYPE_ROTARY_WING
@@ -1102,7 +1102,7 @@ pub class MissionMode extends MissionBlock {
     fn handle_vtol_transition(self, work_type: int, next_items: list[NavItem]) -> int {
         let nav = self.nav
         var new_type = work_type
-        let t = nav.triplet
+        let t = nav.pos_sp_triplet
         if self.mission_item.nav_cmd == NAV_CMD_DO_VTOL_TRANSITION and
             self.work_item_type == WORK_ITEM_TYPE_DEFAULT and
             new_type == WORK_ITEM_TYPE_DEFAULT and

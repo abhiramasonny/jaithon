@@ -56,10 +56,10 @@ pub class Navigator {
     pub var home: HomePosition
     pub var land_detected: VehicleLandDetected
     pub var takeoff_state: int
-    pub var triplet: PositionSetpointTriplet
+    pub var pos_sp_triplet: PositionSetpointTriplet
     pub var reposition_triplet: PositionSetpointTriplet
     pub var takeoff_triplet: PositionSetpointTriplet
-    pub var mission_result: MissionResult
+    pub var mission_result_state: MissionResult
     pub var geofence_result: GeofenceResult
     pub var vroi: VehicleRoi
     pub var navigator_mission_item: NavigatorMissionItem
@@ -87,9 +87,9 @@ pub class Navigator {
     pub var message_log: list[tuple[int, str]]
     pub var modes_completed: list[ModeCompleted]
     pub var triplet_published: bool
-    pub var published_triplet: PositionSetpointTriplet
+    pub var triplet: PositionSetpointTriplet
     pub var mission_result_published: bool
-    pub var published_mission_result: MissionResult
+    pub var mission_result: MissionResult
     pub var hagl_failure_nav_state: int
     var cmd_queue: list[VehicleCommand]
     var wait_for_vehicle_status_timestamp: int
@@ -115,16 +115,16 @@ pub class Navigator {
         self.home = HomePosition()
         self.land_detected = VehicleLandDetected()
         self.takeoff_state = TAKEOFF_STATE_UNINITIALIZED
-        self.triplet = PositionSetpointTriplet()
+        self.pos_sp_triplet = PositionSetpointTriplet()
         self.reposition_triplet = PositionSetpointTriplet()
         self.takeoff_triplet = PositionSetpointTriplet()
-        for t in [self.triplet, self.reposition_triplet, self.takeoff_triplet] {
+        for t in [self.pos_sp_triplet, self.reposition_triplet, self.takeoff_triplet] {
             t.previous = zero_setpoint()
             t.current = zero_setpoint()
             t.next = zero_setpoint()
         }
-        self.mission_result = MissionResult()
-        self.mission_result.seq_reached = 0
+        self.mission_result_state = MissionResult()
+        self.mission_result_state.seq_reached = 0
         self.geofence_result = GeofenceResult()
         self.vroi = VehicleRoi()
         self.navigator_mission_item = NavigatorMissionItem()
@@ -144,9 +144,9 @@ pub class Navigator {
         self.message_log = []
         self.modes_completed = []
         self.triplet_published = false
-        self.published_triplet = PositionSetpointTriplet()
+        self.triplet = PositionSetpointTriplet()
         self.mission_result_published = false
-        self.published_mission_result = MissionResult()
+        self.mission_result = MissionResult()
         self.hagl_failure_nav_state = -1
         self.cmd_queue = []
         self.wait_for_vehicle_status_timestamp = 0
@@ -337,6 +337,7 @@ pub class Navigator {
         self.gpos = gpos
         self.home = home
         self.land_detected = land_detected
+        self.mission.command_timeout = self.params.get("MIS_COMMAND_TOUT")
         if self.mission_generation != self.seen_mission_generation {
             self.seen_mission_generation = self.mission_generation
             if self.mission_topic.timestamp == 0 { self.mission_topic.timestamp = now_us }
@@ -449,7 +450,7 @@ pub class Navigator {
             }
             self.publish_vehicle_command_ack(cmd, result)
         } elif c == VEHICLE_CMD_MISSION_START {
-            if self.mission_result.valid and ie.finite(cmd.param1) and ie.ge(cmd.param1, 0.0) {
+            if self.mission_result_state.valid and ie.finite(cmd.param1) and ie.ge(cmd.param1, 0.0) {
                 let _ok = self.mission.set_current_mission_index(int(cmd.param1), false)
             }
         } elif c == VEHICLE_CMD_DO_CHANGE_SPEED {
@@ -516,7 +517,7 @@ pub class Navigator {
             return
         }
         let rep = self.reposition_triplet
-        let curr = self.triplet.current
+        let curr = self.pos_sp_triplet.current
         rep.previous.yaw = self.lpos.heading
         rep.previous.lat = g.lat
         rep.previous.lon = g.lon
@@ -557,7 +558,7 @@ pub class Navigator {
                 rep.current.loiter_pattern = curr.loiter_pattern
                 rep.current.loiter_direction_counter_clockwise = curr.loiter_direction_counter_clockwise
             } elif self.status.vehicle_type == VEHICLE_TYPE_ROTARY_WING and
-                self.triplet.current.type_ != SETPOINT_TYPE_TAKEOFF {
+                self.pos_sp_triplet.current.type_ != SETPOINT_TYPE_TAKEOFF {
                 rep.current.loiter_pattern = 0
                 let (plat, plon) = self.preproject_stop_point()
                 rep.current.lat = plat
@@ -609,7 +610,7 @@ pub class Navigator {
             return
         }
         let rep = self.reposition_triplet
-        let curr = self.triplet.current
+        let curr = self.pos_sp_triplet.current
         rep.previous.yaw = self.lpos.heading
         rep.previous.lat = g.lat
         rep.previous.lon = g.lon
@@ -711,7 +712,7 @@ pub class Navigator {
             if not self.geofence_reposition_sent and
                 self.status.arming_state == ARMING_STATE_ARMED and
                 fence.get_geofence_action() == GF_ACTION_LOITER {
-                let current = self.triplet.current
+                let current = self.pos_sp_triplet.current
                 var c_lat = g.lat
                 var c_lon = g.lon
                 if self.is_established_on_loiter(current) {
@@ -749,19 +750,19 @@ pub class Navigator {
     }
 
     fn publish_position_setpoint_triplet(self) -> void {
-        self.triplet.timestamp = self.now
+        self.pos_sp_triplet.timestamp = self.now
         let p = PositionSetpointTriplet()
-        p.timestamp = self.triplet.timestamp
-        p.previous = self.triplet.previous.copy()
-        p.current = self.triplet.current.copy()
-        p.next = self.triplet.next.copy()
-        self.published_triplet = p
+        p.timestamp = self.pos_sp_triplet.timestamp
+        p.previous = self.pos_sp_triplet.previous.copy()
+        p.current = self.pos_sp_triplet.current.copy()
+        p.next = self.pos_sp_triplet.next.copy()
+        self.triplet = p
         self.triplet_published = true
         self.pos_sp_triplet_updated = false
     }
 
     fn publish_mission_result(self) -> void {
-        let r = self.mission_result
+        let r = self.mission_result_state
         r.timestamp = self.now
         let p = MissionResult()
         p.timestamp = r.timestamp
@@ -779,7 +780,7 @@ pub class Navigator {
         p.item_changed_index = r.item_changed_index
         p.item_do_jump_remaining = r.item_do_jump_remaining
         p.execution_mode = r.execution_mode
-        self.published_mission_result = p
+        self.mission_result = p
         self.mission_result_published = true
         r.item_do_jump_changed = false
         r.item_changed_index = 0
@@ -862,9 +863,9 @@ pub class Navigator {
 
     #: Reset the three setpoints to invalid idle ones.
     pub fn reset_triplets(self) -> void {
-        self.reset_position_setpoint(self.triplet.previous)
-        self.reset_position_setpoint(self.triplet.current)
-        self.reset_position_setpoint(self.triplet.next)
+        self.reset_position_setpoint(self.pos_sp_triplet.previous)
+        self.reset_position_setpoint(self.pos_sp_triplet.current)
+        self.reset_position_setpoint(self.pos_sp_triplet.next)
         self.pos_sp_triplet_updated = true
     }
 
@@ -919,7 +920,7 @@ pub class Navigator {
 
     #: NAV_MC_ALT_RAD, or the current setpoint's own altitude acceptance radius.
     pub fn get_altitude_acceptance_radius(self) -> float {
-        let curr = self.triplet.current
+        let curr = self.pos_sp_triplet.current
         if self.status.vehicle_type == VEHICLE_TYPE_FIXED_WING {
             if ie.finite(curr.alt_acceptance_radius) and
                 ie.gt(curr.alt_acceptance_radius, FLT_EPSILON) {
@@ -996,8 +997,8 @@ pub class Navigator {
     }
 
     pub fn set_mission_failure_heading_timeout(self) -> void {
-        if not self.mission_result.failure {
-            self.mission_result.failure = true
+        if not self.mission_result_state.failure {
+            self.mission_result_state.failure = true
             self.set_mission_result_updated()
             self.mavlink_log(2, "unable to reach heading within timeout")
         }

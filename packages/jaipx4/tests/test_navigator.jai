@@ -479,3 +479,204 @@ fn test_geofence_max_distance_breach() -> void {
     assert_near(t.current.alt, 498.0, 1e-9)
     assert_near(t.current.loiter_radius, 80.0, 1e-9)
 }
+
+fn upload(s: Sim, items: list[MissionItem]) -> void {
+    assert_eq(s.nav.set_mission(items), MAV_MISSION_ACCEPTED)
+    let _a = s.step()
+    let _b = s.step()
+    assert_true(s.nav.mission_result.valid)
+}
+
+#: A land item 40 m away with a 90 deg yaw: mission_base.cpp handleLanding first inserts MOVE_TO_LAND (a position
+#: setpoint over the land point at the held altitude and the LAND item next; previous is reset, then restored to the
+#: old current because the restore check reads the old work item type), then ALIGN_TO_LAND at the
+#: commanded yaw, accepted within MIS_YAW_ERR (mission_block.cpp, test_mission_block_yaw.cpp
+#: HeadingIsAcceptedWhenReached), then the LAND setpoint.
+fn test_mission_move_to_land_and_align() -> void {
+    let s = Sim()
+    let land = wp(1, 21, 40.0, 0.0, 0.0)
+    land.param4 = 90.0
+    upload(s, [wp(0, 16, 0.0, 0.0, 5.0), land])
+    s.arm_flying()
+    s.place(0.0, 0.0, 5.0)
+    s.status.nav_state = NAV_AUTO_MISSION
+    var t = s.step()
+    assert_false(s.said(6, "Climb to 5.0 meters above home"))
+    assert_wp(t.current, 0.0, 0.0, 493.0, SETPOINT_TYPE_POSITION)
+    t = s.step()
+    assert_true(s.nav.triplet_published)
+    assert_eq(s.nav.mission_result.seq_reached, 0)
+    assert_wp(t.current, 40.0, 0.0, 493.0, SETPOINT_TYPE_POSITION)
+    assert_wp(t.previous, 0.0, 0.0, 493.0, SETPOINT_TYPE_POSITION)
+    assert_wp(t.next, 40.0, 0.0, 488.0, SETPOINT_TYPE_LAND)
+    assert_true(math.is_nan(t.current.yaw))
+    s.place(40.0, 0.0, 5.0)
+    s.lpos.heading = 0.0
+    t = s.step()
+    assert_true(s.nav.triplet_published)
+    assert_wp(t.current, 40.0, 0.0, 493.0, SETPOINT_TYPE_POSITION)
+    assert_near(t.current.yaw, 1.5707963267948966, 1e-9)
+    let _c = s.step()
+    assert_eq(s.nav.mission.work_item_type, 3)
+    s.lpos.heading = 1.55
+    t = s.step()
+    assert_true(s.nav.triplet_published)
+    assert_wp(t.current, 40.0, 0.0, 488.0, SETPOINT_TYPE_LAND)
+    assert_near(t.current.yaw, 1.5707963267948966, 1e-9)
+}
+
+#: MIS_YAW_TMT: a heading not reached within 10 s of the item being commanded is given up unless forced
+#: (mission_block.cpp; test_mission_block_yaw.cpp ContinuesWithoutHeadingAfterTimeout).
+fn test_mission_yaw_timeout() -> void {
+    let s = Sim()
+    let w0 = wp(0, 16, 0.0, 0.0, 5.0)
+    w0.param4 = 90.0
+    upload(s, [w0, wp(1, 16, 20.0, 0.0, 5.0)])
+    s.arm_flying()
+    s.place(0.0, 0.0, 5.0)
+    s.lpos.heading = 0.0
+    s.status.nav_state = NAV_AUTO_MISSION
+    var t = s.step()
+    let start = s.now
+    var steps = 0
+    while s.nav.mission_result.seq_reached != 0 and steps < 400 {
+        t = s.step()
+        steps += 1
+    }
+    assert_eq(s.nav.mission_result.seq_reached, 0)
+    let waited = s.now - start
+    assert_true(waited > 10000000 and waited <= 10150000)
+    assert_wp(t.current, 20.0, 0.0, 493.0, SETPOINT_TYPE_POSITION)
+}
+
+#: An explicit takeoff item and a 2 s hold: the CLIMB work item turns the takeoff into a waypoint without reporting it
+#: (mission.cpp handleTakeoff), a waypoint with a hold time invalidates next for braking (setActiveMissionItems) and is
+#: reported only after param1 seconds inside the acceptance radius (get_time_inside).
+fn test_mission_takeoff_item_and_hold_time() -> void {
+    let s = Sim()
+    let hold = wp(1, 16, 10.0, 0.0, 5.0)
+    hold.param1 = 2.0
+    upload(s, [wp(0, 22, 0.0, 0.0, 5.0), hold, wp(2, 16, 20.0, 0.0, 5.0)])
+    s.status.arming_state = ARMING_STATE_ARMED
+    s.status.nav_state = NAV_AUTO_MISSION
+    var t = s.step()
+    assert_true(s.said(6, "Climb to 5.0 meters above home"))
+    assert_eq(t.current.type_, SETPOINT_TYPE_TAKEOFF)
+    s.arm_flying()
+    s.place(0.0, 0.0, 4.5)
+    t = s.step()
+    assert_eq(s.nav.mission_result.seq_reached, -1)
+    assert_wp(t.current, 0.0, 0.0, 493.0, SETPOINT_TYPE_POSITION)
+    s.place(0.0, 0.0, 5.0)
+    t = s.step()
+    assert_eq(s.nav.mission_result.seq_reached, 0)
+    assert_wp(t.current, 10.0, 0.0, 493.0, SETPOINT_TYPE_POSITION)
+    assert_false(t.next.valid)
+    s.place(10.0, 0.0, 5.0)
+    let start = s.now
+    while s.nav.mission_result.seq_reached != 1 and s.now - start < 5000000 { t = s.step() }
+    assert_true(s.now - start >= 2000000 and s.now - start <= 2150000)
+    assert_wp(t.current, 20.0, 0.0, 493.0, SETPOINT_TYPE_POSITION)
+}
+
+fn jump_item(seq: int, target: float, repeat: float) -> MissionItem {
+    let m = MissionItem()
+    m.seq = seq
+    m.frame = 2
+    m.command = 177
+    m.param1 = target
+    m.param2 = repeat
+    return m
+}
+
+#: DO_JUMP repeat 1 (mission_base.cpp getNonJumpItem): next looks through the active jump, the jump is counted with
+#: item_do_jump_changed/remaining in mission_result, the second pass skips it, and the counter resets at mission end.
+fn test_mission_do_jump() -> void {
+    let s = Sim()
+    upload(
+        s,
+        [
+            wp(0, 16, 0.0, 0.0, 5.0),
+            wp(1, 16, 20.0, 0.0, 5.0),
+            jump_item(2, 0.0, 1.0),
+            wp(3, 16, 40.0, 0.0, 5.0),
+        ]
+    )
+    s.arm_flying()
+    s.place(0.0, 0.0, 5.0)
+    s.status.nav_state = NAV_AUTO_MISSION
+    var t = s.step()
+    t = s.step()
+    assert_wp(t.current, 20.0, 0.0, 493.0, SETPOINT_TYPE_POSITION)
+    assert_wp(t.next, 0.0, 0.0, 493.0, SETPOINT_TYPE_POSITION)
+    s.place(20.0, 0.0, 5.0)
+    t = s.step()
+    let r = s.nav.mission_result
+    assert_true(r.item_do_jump_changed)
+    assert_eq(r.item_changed_index, 2)
+    assert_eq(r.item_do_jump_remaining, 0)
+    assert_eq(r.seq_current, 0)
+    assert_eq(s.nav.mission_store[2].do_jump_current_count, 1)
+    assert_wp(t.current, 0.0, 0.0, 493.0, SETPOINT_TYPE_POSITION)
+    s.place(0.0, 0.0, 5.0)
+    t = s.step()
+    assert_wp(t.next, 40.0, 0.0, 493.0, SETPOINT_TYPE_POSITION)
+    s.place(20.0, 0.0, 5.0)
+    t = s.step()
+    assert_eq(s.nav.mission_result.seq_current, 3)
+    assert_wp(t.current, 40.0, 0.0, 493.0, SETPOINT_TYPE_POSITION)
+    s.place(40.0, 0.0, 5.0)
+    t = s.step()
+    assert_true(s.nav.mission_result.finished)
+    assert_eq(s.nav.mission_store[2].do_jump_current_count, 0)
+}
+
+#: Land mode (land.cpp): a LAND setpoint at the multicopter braking point (Navigator::preproject_stop_point with
+#: MPC_ACC_HOR 3 and MPC_JERK_AUTO: v (v / 2a + 0.6)) at altitude 0, finished and mode_completed once landed.
+fn test_land_mode() -> void {
+    let s = Sim()
+    s.arm_flying()
+    s.place(0.0, 0.0, 10.0)
+    s.lpos.vx = 2.0
+    s.status.nav_state = 18
+    var t = s.step()
+    let (lat, lon) = geo.waypoint_from_heading_and_distance(
+        s.gpos.lat,
+        s.gpos.lon,
+        0.0,
+        2.0 * (2.0 / 6.0 + 0.6)
+    )
+    assert_eq(t.current.type_, SETPOINT_TYPE_LAND)
+    assert_near(t.current.lat, lat, 1e-12)
+    assert_near(t.current.lon, lon, 1e-12)
+    assert_near(t.current.alt, 0.0, 0.0)
+    assert_false(s.nav.mission_result.finished)
+    s.land.landed = true
+    t = s.step()
+    assert_true(s.nav.mission_result.finished)
+    assert_eq(s.nav.modes_completed[0].nav_state, 18)
+}
+
+#: Hold entered in flight (loiter.cpp set_loiter_position): a multicopter loiters at its braking point at the current
+#: altitude with NAV_LOITER_RAD and NAV_ACC_RAD, previous and next invalid.
+fn test_hold_at_braking_point() -> void {
+    let s = Sim()
+    s.arm_flying()
+    s.place(0.0, 0.0, 10.0)
+    s.lpos.vy = 3.0
+    let t = s.step()
+    let (lat, lon) = geo.waypoint_from_heading_and_distance(
+        s.gpos.lat,
+        s.gpos.lon,
+        math.atan2(3.0, 0.0),
+        3.0 * (3.0 / 6.0 + 0.6)
+    )
+    assert_eq(t.current.type_, SETPOINT_TYPE_LOITER)
+    assert_near(t.current.lat, lat, 1e-12)
+    assert_near(t.current.lon, lon, 1e-12)
+    assert_near(t.current.alt, 498.0, 1e-9)
+    assert_near(t.current.loiter_radius, 80.0, 1e-9)
+    assert_near(t.current.acceptance_radius, 10.0, 1e-9)
+    assert_false(t.previous.valid)
+    assert_false(t.next.valid)
+}
