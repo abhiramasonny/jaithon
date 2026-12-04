@@ -57,23 +57,6 @@ pub fn open_payload(mode: int, key: bytes, segment: str, seq: int, ts: int, payl
 
 fn _truthy(v: str?) -> bool { return v != null and v.lower() == "true" }
 
-let _NODE_SERVICES: list[str] = [
-    "/get_parameters", "/get_parameter_types", "/set_parameters", "/set_parameters_atomically",
-    "/describe_parameters", "/list_parameters", "/get_type_description", "/get_logger_levels",
-    "/set_logger_levels",
-]
-
-#: The endpoints every node creates for itself (`/rosout`, `/parameter_events`, and serving its own
-#: parameter, type description and logger services), which every enclave may use.
-pub fn infrastructure(kind: str, name: str) -> bool {
-    if kind == "publish" { return name == "/rosout" or name == "/parameter_events" }
-    if kind == "subscribe" { return name == "/parameter_events" }
-    if kind == "reply" {
-        for s in _NODE_SERVICES { if name.ends_with(s) { return true } }
-    }
-    return false
-}
-
 #: The security state of one context.
 pub class Security {
     pub let identity: Identity
@@ -154,7 +137,7 @@ pub class Security {
     #: `AccessDeniedError` under Enforce, warns under Permissive.
     pub fn check_local(self, topic: str, publishes: bool, who: str) -> void {
         let (kind, name) = classify(topic, publishes)
-        if not self.needs_check(kind, name, publishes) or infrastructure(kind, name) { return }
+        if not self.needs_check(kind, name, publishes) { return }
         if self.identity.permissions.allows(kind, name) { return }
         let message = f"enclave {self.identity.enclave} may not {kind} {name} ({who}); its permissions in {self.keystore} do not allow it. Add it to the policy and run `jros security create_permission`"
         if self.enforcing() { throw AccessDeniedError(message) }
@@ -213,7 +196,7 @@ pub class Security {
             return self.deny(f"anon {rec["pid"]} {kind} {name}", f"refusing {who}: it is not authenticated by keystore {self.keystore}, so it may not {kind} {name}")
         }
         let p: Peer = peer
-        if not self.needs_check(kind, name, publishes) or infrastructure(kind, name) or p.permissions.allows(kind, name) { return true }
+        if not self.needs_check(kind, name, publishes) or p.permissions.allows(kind, name) { return true }
         return self.deny(f"perm {rec["pid"]} {kind} {name}", f"refusing {who}: enclave {p.enclave} may not {kind} {name}")
     }
 

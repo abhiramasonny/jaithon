@@ -26,7 +26,7 @@ let POLICY: str = "\n".join([
     "        <profile ns=\"/\" node=\"talker\">",
     "          <topics publish=\"ALLOW\"><topic>chatter*</topic><topic>rosout</topic><topic>parameter_events</topic></topics>",
     "          <topics subscribe=\"ALLOW\"><topic>chatter*_quit</topic></topics>",
-    "          <services reply=\"ALLOW\"><service>~/get_*</service></services>",
+    "          <services reply=\"ALLOW\"><service>~/get_*</service><service>/peer_*/*</service></services>",
     "        </profile>",
     "      </profiles>",
     "    </enclave>",
@@ -36,6 +36,7 @@ let POLICY: str = "\n".join([
     "          <topics subscribe=\"ALLOW\"><topic>chatter*</topic></topics>",
     "          <topics publish=\"ALLOW\"><topic>chatter*_quit</topic><topic>parameter_events</topic></topics>",
     "          <actions call=\"ALLOW\"><action>fibonacci</action></actions>",
+    "          <services reply=\"ALLOW\"><service>/listener/*</service></services>",
     "        </profile>",
     "      </profiles>",
     "    </enclave>",
@@ -45,6 +46,7 @@ let POLICY: str = "\n".join([
     "          <topics subscribe=\"ALLOW\"><topic>chatter*_quit</topic></topics>",
     "          <topics publish=\"DENY\"><topic>chatter*</topic></topics>",
     "          <topics publish=\"ALLOW\"><topic>parameter_events</topic></topics>",
+    "          <services reply=\"ALLOW\"><service>/peer_rogue/*</service><service>/rogue/*</service></services>",
     "        </profile>",
     "      </profiles>",
     "    </enclave>",
@@ -207,6 +209,9 @@ fn test_local_endpoints_are_checked_enforce_raises_permissive_warns() -> void {
     assert_throws(AccessDeniedError, || n.publisher(String, "/chatter_local"))
     n.subscribe(String, "/chatter_local_quit", |m| null)
     ctx.shutdown()
+    let strict = Context(args: [], host: false, security_env: env("/demo/talker"))
+    assert_throws(AccessDeniedError, || Node("unlisted", context: strict, enable_rosout: false))
+    strict.shutdown()
     let lax = Context(args: [], host: false, security_env: env("/demo/rogue", "Permissive"))
     let m = Node("rogue", context: lax, enable_rosout: false, start_parameter_services: false)
     m.publisher(String, "/chatter_local")
