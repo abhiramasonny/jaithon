@@ -74,7 +74,8 @@ pub class FlightStack {
         self.sensors = SensorFrontEnd(
             params.get("SENS_BARO_RATE"),
             params.get("SENS_MAG_RATE"),
-            params.get_int("SENS_GNSS0_DELAY")
+            params.get_int("SENS_GNSS0_DELAY"),
+            params
         )
         self.sensors.qnh_pa = params.get("SENS_BARO_QNH") * 100.0
         self.ekf2 = Ekf2(params)
@@ -140,12 +141,9 @@ pub class FlightStack {
     #: A ground station heartbeat at `now`.
     pub fn gcs_heartbeat(self, now: int) -> void { self.gcs_heartbeat_time = now }
 
-    #: The rate loop on the newest gyro FIFO sample: bias-corrected rates, rate control, allocation.
+    #: The rate loop on each new `vehicle_angular_velocity` sample: rate control and allocation.
     pub fn rate_loop(self) -> void {
         let s = self.sensors
-        let e = self.ekf2
-        let g: list[float] = [0.0, 0.0, 0.0]
-        for k in 0..3 { g[k] = s.gyro_fifo[k] - (if e.bias_valid { e.gyro_bias[k] } else { 0.0 }) }
         let landed = self.land.maybe_landed or self.land.landed
         let mode = self.commander.control_mode
         let rsp = self.att.rates_sp
@@ -154,7 +152,17 @@ pub class FlightStack {
         } else {
             [0.0, 0.0, 0.0]
         }
-        self.rate.run(s.gyro_fifo_ts, g, rsp, self.thrust_sp, self.armed(), landed)
+        if s.rates_new {
+            self.rate.run_filtered(
+                s.rates_ts,
+                s.rates,
+                s.rates_derivative,
+                rsp,
+                self.thrust_sp,
+                self.armed(),
+                landed
+            )
+        }
         self.motors = if self.armed() { self.rate.motors.copy() } else { [0.0, 0.0, 0.0, 0.0] }
     }
 
@@ -178,10 +186,8 @@ pub class FlightStack {
             l.dist_bottom_valid,
             l.dead_reckoning
         )
-        ld.vehicle_angular_velocity(self.sensors.gyro_fifo_ts, self.rate.rates())
-        let a = self.sensors.sensor_accel
-        let ab = self.ekf2.accel_bias
-        ld.vehicle_acceleration(self.sensors.imu_ts, [a[0] - ab[0], a[1] - ab[1], a[2] - ab[2]])
+        ld.vehicle_angular_velocity(self.sensors.rates_ts, self.sensors.rates)
+        ld.vehicle_acceleration(self.sensors.accel_filtered_ts, self.sensors.accel_filtered)
         ld.vehicle_thrust_setpoint(self.thrust_sp)
         ld.actuator_armed(self.armed())
         ld.vehicle_control_mode(self.commander.control_mode.flag_control_climb_rate_enabled)

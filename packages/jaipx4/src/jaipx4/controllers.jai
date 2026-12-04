@@ -559,6 +559,37 @@ pub class RateControlModule {
         }
     }
 
+    #: One cycle on a `vehicle_angular_velocity` sample at `ts` (already filtered, estimator bias removed, as
+    #: VehicleAngularVelocity publishes it): the rate controller and allocation.
+    pub fn run_filtered(
+        self,
+        ts: int,
+        rates: list[float],
+        rates_derivative: list[float],
+        rates_sp: list[float],
+        thrust_sp: list[float],
+        armed: bool,
+        landed: bool
+    ) -> void {
+        let il = self.inner_loop
+        il.iv[inner.IV_TS] = ts
+        il.bv[inner.BV_ARMED] = armed
+        il.bv[inner.BV_LANDED] = landed
+        for k in 0..3 {
+            il.io[inner.OUT_RATES + k] = rates[k]
+            il.io[inner.OUT_ACCEL + k] = rates_derivative[k]
+            il.io[inner.IN_RATE_SP + k] = rates_sp[k]
+            il.io[inner.IN_THRUST_SP + k] = thrust_sp[k]
+        }
+        inner.rate_update(il.rc, il.iv, il.bv, il.io)
+        inner.allocator_update(il.ca, il.iv, il.bv, il.io)
+        for k in 0..4 { self.motors[k] = il.io[inner.OUT_MOTORS + k] }
+        for k in 0..3 {
+            self.torque[k] = il.io[inner.OUT_TORQUE + k]
+            self.thrust[k] = thrust_sp[k]
+        }
+    }
+
     #: Filtered body rates of the last cycle (`vehicle_angular_velocity`).
     pub fn rates(self) -> list[float] {
         let il = self.inner_loop

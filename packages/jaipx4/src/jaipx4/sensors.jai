@@ -2960,9 +2960,10 @@ pub class SensorFrontEnd {
 
     fn _drain(self) -> void {
         let bus = self.bus
-        bus.published = []
         bus.drain()
-        for t in bus.published {
+        let published = bus.published
+        bus.published = []
+        for t in published {
             let m = t.data[if t.queue > 1 { (t.gen - 1) % t.queue } else { 0 }]
             if t.name == "sensor_combined" {
                 let c: SensorCombined = m
