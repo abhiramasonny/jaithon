@@ -156,6 +156,40 @@ fn test_type_mismatch_is_an_error() -> void {
     ctx.shutdown()
 }
 
+fn test_incompatible_type_callback_replaces_the_error() -> void {
+    let ctx = fresh()
+    let n = Node("n", context: ctx)
+    let p = n.publisher(String, "t")
+    var sub_events: list[any] = []
+    var pub_events: list[any] = []
+    let s = n.subscribe(Int32, "t", fn(m: any) -> void {
+        throw RuntimeError("no message may cross types")
+    }, on_incompatible_type: fn(st: any) -> void {
+        sub_events.push(st)
+    })
+    let p2 = n.publisher(Int32, "t", on_incompatible_type: fn(st: any) -> void {
+        pub_events.push(st)
+    })
+    let ex = SingleThreadedExecutor(ctx)
+    ex.add_node(n)
+    p.publish(String(data: "x"))
+    ex.spin_some()
+    ex.spin_some()
+    assert_eq(sub_events.len(), 1)
+    assert_eq((sub_events[0].total_count, sub_events[0].total_count_change), (1, 1))
+    assert_eq(pub_events.len(), 1)
+    assert_eq(pub_events[0].total_count, 1)
+    assert_eq(s.get_publisher_count(), 1)
+    assert_eq(p.get_subscription_count(), 0)
+    assert_throws(ros.TypeMismatchError, || n.publisher(String, "t"))
+    n.publisher(String, "t", on_incompatible_type: |st| null)
+    ex.spin_some()
+    assert_eq(sub_events.len(), 2)
+    assert_eq((sub_events[1].total_count, sub_events[1].total_count_change), (2, 1))
+    p2.publish(Int32(data: 3))
+    ctx.shutdown()
+}
+
 fn test_best_available_matches_any_offer() -> void {
     let ctx = fresh()
     let n = Node("n", context: ctx)
@@ -194,4 +228,24 @@ fn test_matched_events_and_counts() -> void {
     assert_eq(seen, [(1, 1), (2, 1), (1, -1)])
     assert_eq(s2.get_publisher_count(), 1)
     ctx.shutdown()
+}
+
+fn test_preset_profiles_by_short_key() -> void {
+    assert_eq(ros.preset_short_keys().len(), 9)
+    let sd = ros.qos_profile_from_short_key("SENSOR_DATA")
+    assert_eq((sd.reliability, sd.depth), (Reliability.BEST_EFFORT, 5))
+    assert_eq(
+        ros.preset_profile(ros.QoSPresetProfiles.ACTION_STATUS_DEFAULT).durability,
+        Durability.TRANSIENT_LOCAL
+    )
+    assert_eq(ros.preset_profile(ros.QoSPresetProfiles.UNKNOWN).reliability, Reliability.UNKNOWN)
+    assert_eq(
+        ros.preset_profile(ros.QoSPresetProfiles.SYSTEM_DEFAULT).history,
+        History.SYSTEM_DEFAULT
+    )
+    assert_eq(
+        ros.qos_profile_from_short_key("best_available").reliability,
+        Reliability.BEST_AVAILABLE
+    )
+    assert_throws(ValueError, || ros.qos_profile_from_short_key("fast"))
 }

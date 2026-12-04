@@ -1,0 +1,7 @@
+<root BTCPP_format="4" main_tree_to_execute="Main" ticks="5">
+  <BehaviorTree ID="Main">
+    <KeepRunningUntilFailure name="krf">
+      <Step name="a" plan="S,S,F"/>
+    </KeepRunningUntilFailure>
+  </BehaviorTree>
+</root>

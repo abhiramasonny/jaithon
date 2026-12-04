@@ -2003,7 +2003,11 @@ pub fn make_rows(
     ten_state: list[float],
     site_bodyid: list[int],
     site_xpos: list[float],
-    site_xquat: list[float]
+    site_xquat: list[float],
+    servo_force: list[float],
+    servo_vel: list[float],
+    servo_solref: list[float],
+    servo_solimp: list[float]
 ) -> int {
     var n = 0
     let nt = ten_int[0]
@@ -2080,6 +2084,37 @@ pub fn make_rows(
                 n
             )
             efc_floss[n] = fl
+            efc_mu[n] = 0.0
+            n += 1
+        }
+    }
+    for d in 0..nv {
+        let fmax = servo_force[d]
+        if fmax > 0.0 {
+            if n >= cap { return -1 }
+            efc_type[n] = 1
+            efc_id[n] = d
+            efc_nnz[n] = 1
+            efc_ind[n * nv] = d
+            efc_J[n * nv] = 1.0
+            row_params(
+                timestep,
+                0.0,
+                0.0,
+                qvel[d] - servo_vel[d],
+                dof_invweight0[d],
+                servo_solref[0],
+                servo_solref[1],
+                servo_solimp[0],
+                servo_solimp[1],
+                servo_solimp[2],
+                servo_solimp[3],
+                servo_solimp[4],
+                efc_D,
+                efc_aref,
+                n
+            )
+            efc_floss[n] = fmax
             efc_mu[n] = 0.0
             n += 1
         }
@@ -3771,6 +3806,51 @@ pub fn warmstart(
 }
 
 @compile
+pub fn xfrc_accumulate(
+    nbody: int,
+    body_lastdof: list[int],
+    body_rootid: list[int],
+    dof_parentid: list[int],
+    xipos: list[float],
+    subtree_com: list[float],
+    cdof: list[float],
+    xfrc: list[float],
+    qfrc: list[float]
+) -> void {
+    #: Add each body's external wrench `xfrc` (force then torque, world frame, at the body's center of mass `xipos`) to
+    #: `qfrc` through the body Jacobian, as MuJoCo's mj_xfrcAccumulate.
+    for b in 1..nbody {
+        let o = 6 * b
+        if xfrc[o] == 0.0 and
+            xfrc[o + 1] == 0.0 and
+            xfrc[o + 2] == 0.0 and
+            xfrc[o + 3] == 0.0 and
+            xfrc[o + 4] == 0.0 and
+            xfrc[o + 5] == 0.0 {
+            continue
+        }
+        let c = 3 * body_rootid[b]
+        let ox = xipos[3 * b] - subtree_com[c]
+        let oy = xipos[3 * b + 1] - subtree_com[c + 1]
+        let oz = xipos[3 * b + 2] - subtree_com[c + 2]
+        var d = body_lastdof[b]
+        while d >= 0 {
+            let q = 6 * d
+            let wx = cdof[q]
+            let wy = cdof[q + 1]
+            let wz = cdof[q + 2]
+            let jx = cdof[q + 3] + (wy * oz - wz * oy)
+            let jy = cdof[q + 4] + (wz * ox - wx * oz)
+            let jz = cdof[q + 5] + (wx * oy - wy * ox)
+            qfrc[d] += xfrc[o] * jx +
+                xfrc[o + 1] * jy +
+                xfrc[o + 2] * jz +
+                (xfrc[o + 3] * wx + xfrc[o + 4] * wy + xfrc[o + 5] * wz)
+            d = dof_parentid[d]
+        }
+    }
+}
+
 pub fn smooth_forces(
     nv: int,
     njnt: int,
@@ -4535,6 +4615,11 @@ pub fn step_fused(
     site_xmat: list[float],
     site_xquat: list[float],
     ten_state: list[float],
+    servo_force: list[float],
+    servo_vel: list[float],
+    servo_solref: list[float],
+    servo_solimp: list[float],
+    xfrc_applied: list[float],
     rk: list[float],
     nsteps: int
 ) -> int {
@@ -4778,7 +4863,11 @@ pub fn step_fused(
                 ten_state,
                 site_bodyid,
                 site_xpos,
-                site_xquat
+                site_xquat,
+                servo_force,
+                servo_vel,
+                servo_solref,
+                servo_solimp
             )
             if nefc < 0 {
                 if rk4 and stage > 0 { rk_restore(nq, nv, rk, qpos, qvel) }
@@ -4875,6 +4964,17 @@ pub fn step_fused(
                 actuator_force,
                 qfrc_smooth,
                 extra
+            )
+            xfrc_accumulate(
+                nbody,
+                body_lastdof,
+                body_rootid,
+                dof_parentid,
+                xipos,
+                subtree_com,
+                cdof,
+                xfrc_applied,
+                qfrc_smooth
             )
             var implicit = false
             for i in 0..nv {

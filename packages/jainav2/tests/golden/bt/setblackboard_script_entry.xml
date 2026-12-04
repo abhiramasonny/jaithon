@@ -1,0 +1,9 @@
+<root BTCPP_format="4" main_tree_to_execute="Main" ticks="1">
+  <BehaviorTree ID="Main">
+    <Sequence>
+      <Script code="x := 5"/>
+      <SetBlackboard output_key="x" value="7"/>
+      <Script code="y := x + 1"/>
+    </Sequence>
+  </BehaviorTree>
+</root>

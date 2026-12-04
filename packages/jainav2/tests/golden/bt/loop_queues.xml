@@ -1,0 +1,21 @@
+<root BTCPP_format="4" main_tree_to_execute="Main" ticks="4">
+  <BehaviorTree ID="Main">
+    <Sequence>
+      <LoopInt name="ints" queue="1;2;3" value="{n}">
+        <AddInts a="{n}" b="100" sum="{total}"/>
+      </LoopInt>
+      <LoopString name="strs" queue="a;b" value="{s}">
+        <Concat a="{s}" out="{joined}"/>
+      </LoopString>
+      <LoopBool name="bools" queue="true;false" value="{flag}">
+        <Step plan="S"/>
+      </LoopBool>
+      <LoopDouble name="reals" queue="1.5;2.5" value="{r}">
+        <Scale x="{r}" y="{scaled}"/>
+      </LoopDouble>
+      <LoopInt name="empty" queue="" if_empty="SKIPPED" value="{e}">
+        <Step plan="F"/>
+      </LoopInt>
+    </Sequence>
+  </BehaviorTree>
+</root>

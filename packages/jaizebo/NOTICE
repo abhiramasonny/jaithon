@@ -15,3 +15,20 @@ full PX4 license text.
 Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
 Robot models (MuJoCo Menagerie, PX4 gz models) are loaded from their own repositories at run
 time and are not redistributed here, except small test fixtures written for this repository.
+
+Ported gz-sim, gz-msgs and gz-transport files (packages/jaizebo/src/jaizebo/gz/):
+
+jaiZebo includes code ported from Gazebo (https://gazebosim.org), Copyright Open Source Robotics Foundation,
+licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0).
+
+Ported files and their upstream sources:
+
+src/jaizebo/gz/server.jai        gz-sim 8: src/SimulationRunner.cc, src/ServerConfig.cc, include/gz/sim/server.config
+src/jaizebo/gz/sys_physics.jai   gz-sim 8: src/systems/physics/Physics.cc, src/Link.cc
+src/jaizebo/gz/sys_drive.jai     gz-sim 8: src/systems/diff_drive/DiffDrive.cc
+src/jaizebo/gz/gzmath.jai        gz-math 7: src/PID.cc, src/SpeedLimiter.cc, src/RollingMean.cc, src/DiffDriveOdometry.cc;
+                                 gz-transport 13: src/TopicUtils.cc
+src/jaizebo/gz/gzwire.jai        gz-transport 13: include/gz/transport/Discovery.hh, src/NodeShared.cc, src/Publisher.cc,
+                                 src/TopicUtils.cc
+src/jaizebo/gz/gzmsgs_schema.jai generated from gz-msgs 10's descriptor set (share/gz/protos/gz-msgs10.gz_desc)
+tests/golden/gz/worlds/*.sdf     gz-sim 8: examples/worlds

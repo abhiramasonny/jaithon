@@ -278,6 +278,9 @@ pub class Clock {
     var override_active: bool
     var override_ns: int
     var handlers: list[JumpHandle]
+    #: Called before reading an overridden ROS time, to apply pending time samples.
+    pub var feeder: any
+    var feeding: bool
 
     pub fn init(self, clock_type: ClockType = ClockType.SYSTEM_TIME, source: TimeSource? = null) {
         if clock_type == ClockType.UNINITIALIZED { throw ValueError("a Clock needs a clock type") }
@@ -286,6 +289,8 @@ pub class Clock {
         self.override_active = false
         self.override_ns = 0
         self.handlers = []
+        self.feeder = null
+        self.feeding = false
     }
 
     #: The current time on this clock.
@@ -296,7 +301,17 @@ pub class Clock {
     #: The current time in nanoseconds.
     pub fn now_ns(self) -> int {
         if self.clock_type == ClockType.STEADY_TIME { return self.source.steady_ns() }
-        if self.override_active { return self.override_ns }
+        if self.override_active {
+            if self.feeder != null and not self.feeding {
+                self.feeding = true
+                try {
+                    self.feeder()
+                } finally {
+                    self.feeding = false
+                }
+            }
+            return self.override_ns
+        }
         return self.source.system_ns()
     }
 

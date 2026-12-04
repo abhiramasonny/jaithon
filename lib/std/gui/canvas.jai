@@ -457,11 +457,21 @@ pub class Canvas {
         y2: int,
         color: int
     ) -> void {
-        let vertices = [(y0, x0), (y1, x1), (y2, x2)]
-        vertices.sort()
-        let (top_y, top_x) = vertices[0]
-        let (middle_y, middle_x) = vertices[1]
-        let (bottom_y, bottom_x) = vertices[2]
+        var top_y = y0
+        var top_x = x0
+        var middle_y = y1
+        var middle_x = x1
+        var bottom_y = y2
+        var bottom_x = x2
+        if middle_y < top_y or middle_y == top_y and middle_x < top_x {
+            (top_y, top_x, middle_y, middle_x) = (middle_y, middle_x, top_y, top_x)
+        }
+        if bottom_y < middle_y or bottom_y == middle_y and bottom_x < middle_x {
+            (middle_y, middle_x, bottom_y, bottom_x) = (bottom_y, bottom_x, middle_y, middle_x)
+        }
+        if middle_y < top_y or middle_y == top_y and middle_x < top_x {
+            (top_y, top_x, middle_y, middle_x) = (middle_y, middle_x, top_y, top_x)
+        }
         if top_y == bottom_y {
             self._span(min(min(x0, x1), x2), max(max(x0, x1), x2), top_y, color)
             return

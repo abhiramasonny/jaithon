@@ -1,0 +1,8 @@
+<root BTCPP_format="4" main_tree_to_execute="Main" ticks="6" halt_after="2">
+  <BehaviorTree ID="Main">
+    <ReactiveSequence name="rs">
+      <Cond name="cond" plan="S,S,S,F,S"/>
+      <Plan name="work" plan="R,R,R,S"/>
+    </ReactiveSequence>
+  </BehaviorTree>
+</root>

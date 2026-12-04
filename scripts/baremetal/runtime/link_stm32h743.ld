@@ -5,6 +5,7 @@ MEMORY
 {
     FLASH (rx) : ORIGIN = 0x08000000, LENGTH = 2M
     RAM (rwx)  : ORIGIN = 0x20000000, LENGTH = 128K
+    AXI (rwx)  : ORIGIN = 0x24000000, LENGTH = 512K
 }
 
 _estack = ORIGIN(RAM) + LENGTH(RAM);
@@ -38,6 +39,24 @@ SECTIONS
         _ebss = .;
     } > RAM AT > RAM
 
+
+    _sibig = LOADADDR(.bm_bigdata);
+
+    .bm_bigdata : ALIGN(8)
+    {
+        _sbigdata = .;
+        *(.bm_bigdata*)
+        . = ALIGN(8);
+        _ebigdata = .;
+    } > AXI AT > FLASH
+
+    .bm_big (NOLOAD) : ALIGN(8)
+    {
+        _sbigbss = .;
+        *(.bm_big*)
+        . = ALIGN(8);
+        _ebigbss = .;
+    } > AXI
 
     /DISCARD/ : { *(.ARM.exidx*) *(.comment) }
 }

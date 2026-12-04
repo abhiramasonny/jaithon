@@ -1,0 +1,18 @@
+<root BTCPP_format="4" main_tree_to_execute="Main" ticks="2">
+  <BehaviorTree ID="Main">
+    <Sequence>
+      <SubTree ID="Scaled" x="2.5" y="{result}"/>
+      <SubTree ID="Scaled" name="second" x="4" factor="3.0" y="{result2}"/>
+    </Sequence>
+  </BehaviorTree>
+  <BehaviorTree ID="Scaled">
+    <Scale x="{x}" k="{factor}" y="{y}"/>
+  </BehaviorTree>
+  <TreeNodesModel>
+    <SubTree ID="Scaled">
+      <input_port name="x"/>
+      <input_port name="factor" default="2.0"/>
+      <output_port name="y"/>
+    </SubTree>
+  </TreeNodesModel>
+</root>

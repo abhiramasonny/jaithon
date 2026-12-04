@@ -1,0 +1,9 @@
+<root BTCPP_format="4" main_tree_to_execute="Main" ticks="6">
+  <BehaviorTree ID="Main">
+    <SequenceWithMemory name="mem">
+      <Step name="a" plan="S"/>
+      <Step name="b" plan="F,F,S"/>
+      <Plan name="c" plan="R,S"/>
+    </SequenceWithMemory>
+  </BehaviorTree>
+</root>

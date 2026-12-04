@@ -1,0 +1,7 @@
+f767 clock ok 1 source 2 hz 216000000
+gpio led 1 0
+tim6 interrupts 5
+dma2 copy 1 words 8
+usart1 to usart2 irq bytes 2 value 17975
+spi1 icm20948 who_am_i 234
+i2c1 bmp180 chip id 85

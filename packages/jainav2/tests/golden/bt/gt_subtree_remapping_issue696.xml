@@ -1,0 +1,18 @@
+<root BTCPP_format="4" ticks="2">
+  <!-- gtest_subtree.cpp SubTree.RemappingIssue696 -->
+  <BehaviorTree ID="Subtree1">
+    <Sequence>
+      <Say message="{msg1}" echo="{seen1}"/>
+      <Say message="{msg2}" echo="{seen2}"/>
+    </Sequence>
+  </BehaviorTree>
+  <BehaviorTree ID="Subtree2">
+    <Sequence>
+      <SubTree ID="Subtree1" msg1="foo1" _autoremap="true"/>
+      <SubTree ID="Subtree1" msg1="foo2" _autoremap="true"/>
+    </Sequence>
+  </BehaviorTree>
+  <BehaviorTree ID="MainTree">
+    <SubTree ID="Subtree2" msg2="bar"/>
+  </BehaviorTree>
+</root>

@@ -52,23 +52,35 @@ pub class LoanedCommandInterface {
     pub let interface_name: str
     pub let slot: int
     pub let values: list[float]
+    pub let owner: any
 
-    pub fn init(self, name: str, slot: int, values: list[float]) {
+    pub fn init(self, name: str, slot: int, values: list[float], owner: any = null) {
         self.name = name
         let cut = name.rfind("/")
         self.prefix_name = if cut >= 0 { name.slice(0, cut) } else { "" }
         self.interface_name = if cut >= 0 { name.slice(cut + 1, name.len()) } else { name }
         self.slot = slot
         self.values = values
+        self.owner = owner
     }
 
     #: The current value.
     pub fn get_value(self) -> float { return self.values[self.slot] }
 
-    #: Write the command.
+    #: Write the command, through the joint limiter when command limits are enforced (Jazzy's
+    #: `set_limited_value`).
     pub fn set_value(self, value: float) -> bool {
-        self.values[self.slot] = value
+        self.values[self.slot] = if self.owner != null {
+            self.owner.limited_value(self.name, value)
+        } else {
+            value
+        }
         return true
+    }
+
+    #: Whether the last `set_value` was changed by the limiter.
+    pub fn is_limited(self) -> bool {
+        return self.owner != null and self.owner.command_limited.get(self.name) == true
     }
 
     #: `<prefix>/<interface>`.
@@ -106,6 +118,10 @@ pub class ResourceManager {
     pub var rw: list[HardwareComponent]
     pub var writers: list[HardwareComponent]
     pub var limiter: JointSaturationLimiter
+    pub var limit_on_set: bool
+    pub var set_period: float
+    pub var set_this_cycle: dict[str, bool]
+    pub var command_limited: dict[str, bool]
 
     #: Load and initialize every component of `urdf` (an empty string loads nothing; `load_urdf` later).
     pub fn init(self, urdf: str = "") {
@@ -126,6 +142,10 @@ pub class ResourceManager {
         self.rw = []
         self.writers = []
         self.limiter = JointSaturationLimiter()
+        self.limit_on_set = false
+        self.set_period = 0.01
+        self.set_this_cycle = {}
+        self.command_limited = {}
         if urdf != "" { self.load_urdf(urdf) }
     }
 
@@ -169,6 +189,29 @@ pub class ResourceManager {
     #: `JointLimitsError` when an actual position is out of bounds.
     pub fn enforce_command_limits(self, period: Duration) -> int {
         return self.limiter.enforce(self.values, float(period.nanoseconds) / 1e9, self.claimed)
+    }
+
+    #: `value` for command interface `name` as Jazzy's per-set limiter returns it: with `limit_on_set`, a
+    #: position, velocity, effort or acceleration command of a limited joint goes through that joint's
+    #: limiter (sharing its previous command) over one controller manager period; anything else is unchanged.
+    pub fn limited_value(self, name: str, value: float) -> float {
+        if not self.limit_on_set { return value }
+        let cut = name.rfind("/")
+        if cut < 0 { return value }
+        let joint = self.limiter.index.get(name.slice(0, cut))
+        let kinds: dict[str, int] = {"position": 0, "velocity": 1, "effort": 2, "acceleration": 3}
+        let kind = kinds.get(name.slice(cut + 1, name.len()))
+        if joint == null or kind == null { return value }
+        let out = self.limiter.enforce_one(
+            joint ?? 0,
+            kind ?? 0,
+            value,
+            self.values,
+            self.set_period
+        )
+        self.command_limited[name] = out != value and not (out != out and value != value)
+        self.set_this_cycle[name] = true
+        return out
     }
 
     fn add_state(self, owner: str, name: str, info: InterfaceInfo) -> void {
@@ -449,7 +492,7 @@ pub class ResourceManager {
             )
         }
         self.claimed[name] = owner
-        return LoanedCommandInterface(name, self.command_slots[name], self.values)
+        return LoanedCommandInterface(name, self.command_slots[name], self.values, self)
     }
 
     #: Release a claim on command interface `name`.

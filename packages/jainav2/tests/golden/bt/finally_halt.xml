@@ -1,0 +1,8 @@
+<root BTCPP_format="4" main_tree_to_execute="Main" ticks="4" halt_after="2">
+  <BehaviorTree ID="Main">
+    <Finally name="fin">
+      <Plan name="main" plan="R,R,R"/>
+      <Step name="cleanup" plan="S"/>
+    </Finally>
+  </BehaviorTree>
+</root>

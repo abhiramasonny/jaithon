@@ -2,6 +2,7 @@
 #include "rt.h"
 
 extern uint32_t _sidata, _sdata, _edata, _sbss, _ebss, _estack;
+extern uint32_t _sibig, _sbigdata, _ebigdata, _sbigbss, _ebigbss;
 
 #define SCB_CPACR (*(volatile uint32_t *)0xE000ED88u)
 #define SCB_CCR (*(volatile uint32_t *)0xE000ED14u)
@@ -14,13 +15,38 @@ extern uint32_t _sidata, _sdata, _edata, _sbss, _ebss, _estack;
 void Reset_Handler(void);
 void SysTick_Handler(void);
 static void fault(void);
+static void irq_entry(void);
 
 typedef void (*Vector)(void);
 
-__attribute__((section(".isr_vector"), used)) const Vector vectors[16] = {
+void (*bm_irq_handlers[BM_NUM_IRQS])(void);
+
+#define IRQ8 irq_entry, irq_entry, irq_entry, irq_entry, irq_entry, irq_entry, irq_entry, irq_entry
+#define IRQ32 IRQ8, IRQ8, IRQ8, IRQ8
+
+__attribute__((section(".isr_vector"), used)) const Vector vectors[16 + BM_NUM_IRQS] = {
     (Vector)&_estack, Reset_Handler, fault, fault, fault, fault, fault, 0,
     0,                0,             0,     fault, fault, 0,     fault, SysTick_Handler,
+    IRQ32, IRQ32, IRQ32, IRQ32, IRQ32,
 };
+
+/* Every external interrupt lands here and runs the Jaithon handler `attach_interrupt` bound. */
+static void irq_entry(void)
+{
+    uint32_t ipsr;
+    __asm volatile("mrs %0, ipsr" : "=r"(ipsr));
+    uint32_t n = (ipsr & 0x1ffu) - 16u;
+    if (n < BM_NUM_IRQS && bm_irq_handlers[n]) {
+        bm_irq_handlers[n]();
+        return;
+    }
+    bm_puts("unhandled interrupt ");
+    char buf[24];
+    bm_fmt_int(buf, (int64_t)n);
+    bm_puts(buf);
+    bm_putnl();
+    bm_exit(3);
+}
 
 static void fault(void)
 {
@@ -64,7 +90,8 @@ void Reset_Handler(void)
     __asm volatile("dsb\n isb" ::: "memory");
     for (uint32_t *src = &_sidata, *dst = &_sdata; dst < &_edata;) *dst++ = *src++;
     for (uint32_t *dst = &_sbss; dst < &_ebss;) *dst++ = 0;
-    bm_board_init();
+    for (uint32_t *src = &_sibig, *dst = &_sbigdata; dst < &_ebigdata;) *dst++ = *src++;
+    for (uint32_t *dst = &_sbigbss; dst < &_ebigbss;) *dst++ = 0;
     enable_caches();
     bm_cycles_init();
     bm_systick_init();

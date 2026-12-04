@@ -1,0 +1,1 @@
+{"ticks":[{"root":"RUNNING","events":[[2,"Hold","IDLE","RUNNING"],[1,"Precondition","IDLE","RUNNING"]]},{"root":"HALT","events":[[2,"Hold","RUNNING","IDLE"],[1,"Precondition","RUNNING","IDLE"]]},{"root":"FAILURE","events":[[1,"Precondition","IDLE","FAILURE"],[1,"Precondition","FAILURE","IDLE"]]}],"blackboards":{"<root>":{"A":{"t":"int","v":1}}},"error":null}

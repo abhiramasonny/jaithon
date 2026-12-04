@@ -103,7 +103,8 @@ pub fn default_model_paths(path: str, extra: list[str] = []) -> list[str] {
     return out
 }
 
-#: Reads SDF worlds and models; `issues` lists what the physics does not model.
+#: Reads SDF worlds and models; `issues` lists what the physics does not model. `loader` replaces the default
+#: `SdfLoader(model_paths)` (for example one with a Fuel `uri_resolver`).
 pub class SdfImporter {
     #: Warnings for unsupported joints, shapes and settings.
     pub var issues: list[str]
@@ -114,10 +115,10 @@ pub class SdfImporter {
     var wquat: list[list[float]]
     var moving: list[bool]
 
-    pub fn init(self, model_paths: list[str] = []) {
+    pub fn init(self, model_paths: list[str] = [], loader: SdfLoader? = null) {
         self.issues = []
         self.b = Builder()
-        self.loader = SdfLoader(model_paths)
+        self.loader = loader ?? SdfLoader(model_paths)
         self.top_dir = "."
         self.wpos = [[0.0, 0.0, 0.0]]
         self.wquat = [[1.0, 0.0, 0.0, 0.0]]

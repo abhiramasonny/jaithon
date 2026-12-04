@@ -1,0 +1,9 @@
+<root BTCPP_format="4" main_tree_to_execute="Main" ticks="5" exactly="true">
+  <BehaviorTree ID="Main">
+    <AsyncSequence name="aseq">
+      <Step name="a" plan="S"/>
+      <Step name="b" plan="S"/>
+      <Plan name="c" plan="R,S"/>
+    </AsyncSequence>
+  </BehaviorTree>
+</root>

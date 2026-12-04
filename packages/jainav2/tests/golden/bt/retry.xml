@@ -1,0 +1,12 @@
+<root BTCPP_format="4" main_tree_to_execute="Main" ticks="6">
+  <BehaviorTree ID="Main">
+    <Fallback>
+      <RetryUntilSuccessful name="retry_ok" num_attempts="3">
+        <Step name="a" plan="F,F,S"/>
+      </RetryUntilSuccessful>
+      <RetryUntilSuccessful name="retry_fail" num_attempts="2">
+        <Plan name="b" plan="R,F"/>
+      </RetryUntilSuccessful>
+    </Fallback>
+  </BehaviorTree>
+</root>

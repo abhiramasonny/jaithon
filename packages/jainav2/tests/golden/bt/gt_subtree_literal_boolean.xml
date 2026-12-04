@@ -1,0 +1,26 @@
+<root BTCPP_format="4" main_tree_to_execute="MainTree" ticks="2" init="enabled_numeric := 1; disabled_numeric := 0">
+  <!-- gtest_subtree.cpp SubTree.LiteralBooleanPortsSupportLogicalNot -->
+  <BehaviorTree ID="MainTree">
+    <SubTree ID="CheckBooleans" enabled="true" disabled="false" enabled_upper="TRUE" disabled_title="False" enabled_numeric="{enabled_numeric}" disabled_numeric="{disabled_numeric}"/>
+  </BehaviorTree>
+  <BehaviorTree ID="CheckBooleans">
+    <Sequence>
+      <AlwaysSuccess _skipIf="!enabled"/>
+      <ScriptCondition code="!disabled"/>
+      <ScriptCondition code="!!enabled_upper"/>
+      <ScriptCondition code="!disabled_title"/>
+      <ScriptCondition code="!!enabled_numeric"/>
+      <ScriptCondition code="!disabled_numeric"/>
+    </Sequence>
+  </BehaviorTree>
+  <TreeNodesModel>
+    <SubTree ID="CheckBooleans">
+      <input_port name="enabled" type="bool"/>
+      <input_port name="disabled" type="bool"/>
+      <input_port name="enabled_upper" type="bool"/>
+      <input_port name="disabled_title" type="bool"/>
+      <input_port name="enabled_numeric" type="bool"/>
+      <input_port name="disabled_numeric" type="bool"/>
+    </SubTree>
+  </TreeNodesModel>
+</root>

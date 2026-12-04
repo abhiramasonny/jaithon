@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<sdf version="1.11">
+  <model name="fuel_box">
+    <link name="body">
+      <collision name="c"><geometry><box><size>1 1 1</size></box></geometry></collision>
+    </link>
+  </model>
+</sdf>

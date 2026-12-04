@@ -121,6 +121,7 @@ unit_args+=(
     "$ROOT/packages/jainum/tests"
     "$ROOT/packages/jaiframe/tests"
     "$ROOT/packages/jailearn/tests"
+    "$ROOT/packages/jailocalization/tests"
     "$ROOT/packages/jaisci/tests"
     "$ROOT/packages/jaitoml/tests"
     "$ROOT/packages/jaiyaml/tests"
@@ -128,6 +129,8 @@ unit_args+=(
     "$ROOT/packages/jaiviz/tests"
     "$ROOT/packages/jaizebo/tests"
     "$ROOT/packages/jaipx4/tests"
+    "$ROOT/packages/jainav2/tests"
+    "$ROOT/packages/jaimove/tests"
 )
 
 unit_pid=""

@@ -12,9 +12,11 @@ from jairos.demos.turtlesim import Turtlesim, Mimic
 from jairos.demos.turtle_tf2 import FramePublisher, FrameListener
 from jairos.testing import claim_test_domain, release_test_domain
 
-fn _spin(ex: SingleThreadedExecutor, seconds: float) -> void {
-    let end = monotonic_ns() + int(seconds * 1e9)
-    while monotonic_ns() < end { ex.spin_once(0.02) }
+#: Spin until `done` holds, or for at most `limit_s`: the checks wait for what happened, not for
+#: how long it took, so a slowed run (`--gc-stress`, a loaded machine) checks the same thing.
+fn _spin_until(ex: SingleThreadedExecutor, done: fn() -> bool, limit_s: float = 120.0) -> void {
+    let end = monotonic_ns() + int(limit_s * 1e9)
+    while not done() and monotonic_ns() < end { ex.spin_once(0.02) }
 }
 
 fn test_rendered_camera_pipeline_hands_one_message_through() -> void {
@@ -32,7 +34,7 @@ fn test_rendered_camera_pipeline_hands_one_message_through() -> void {
             seen.push(m)
         }, qos: ros.QoS.sensor_data())
         ex.add_node(probe)
-        _spin(ex, 1.5)
+        _spin_until(ex, || p.frame >= 5 and seen.len() >= 3)
         assert_true(p.frame >= 5, f"only {p.frame} frames rendered")
         assert_true(seen.len() >= 3, f"only {seen.len()} watermarked frames")
         let img = seen[seen.len() - 1]
@@ -78,11 +80,19 @@ fn test_turtle_tf2_listener_drives_turtle2_to_turtle1() -> void {
         let listener = FrameListener()
         let ex = SingleThreadedExecutor(ctx)
         for n in [sim, b1, b2, listener] { ex.add_node(n) }
-        _spin(ex, 9.0)
+        let start = 1.6
+        let near = fn() -> bool {
+            if not sim.turtles.has("turtle2") {
+                return false
+            }
+            let a = sim.turtles["turtle1"]
+            let b = sim.turtles["turtle2"]
+            return (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) < start * start
+        }
+        _spin_until(ex, near)
         assert_true(sim.turtles.has("turtle2"), "turtle2 was not spawned")
         let t1 = sim.turtles["turtle1"]
         let t2 = sim.turtles["turtle2"]
-        let start = 1.6
         let dx = t1.x - t2.x
         let dy = t1.y - t2.y
         assert_true(
@@ -127,7 +137,8 @@ fn test_mimic_repeats_pose_as_velocity() -> void {
         pub_.publish(
             Pose(x: 1.0, y: 2.0, theta: 0.5, linear_velocity: 1.5, angular_velocity: -0.25)
         )
-        _spin(ex, 0.3)
+        _spin_until(ex, || got.len() >= 1)
+        _spin_until(ex, || false, 0.1)
         assert_eq(got.len(), 1)
         assert_eq((got[0].linear.x, got[0].angular.z), (1.5, -0.25))
     } finally {

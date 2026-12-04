@@ -1,0 +1,5 @@
+<root BTCPP_format="4" main_tree_to_execute="Main" ticks="1">
+  <BehaviorTree ID="Main">
+    <Script code="a := 5; a /= 2"/>
+  </BehaviorTree>
+</root>

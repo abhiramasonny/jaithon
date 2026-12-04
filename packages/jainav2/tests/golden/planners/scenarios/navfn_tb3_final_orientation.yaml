@@ -1,0 +1,33 @@
+name: GridBased
+type: nav2_navfn_planner::NavfnPlanner
+map: /w/share/nav2_bringup/maps/tb3_sandbox.yaml
+robot: [-2.0, -0.5, 0.0]
+costmap:
+  global_frame: 'map'
+  robot_base_frame: 'base_link'
+  robot_radius: 0.22
+  resolution: 0.05
+  track_unknown_space: true
+  plugins: ['static_layer', 'inflation_layer']
+  static_layer.plugin: 'nav2_costmap_2d::StaticLayer'
+  inflation_layer.plugin: 'nav2_costmap_2d::InflationLayer'
+  inflation_layer.cost_scaling_factor: 3.0
+  inflation_layer.inflation_radius: 0.55
+planner:
+  GridBased.tolerance: 0.0
+  GridBased.use_astar: false
+  GridBased.allow_unknown: false
+  GridBased.use_final_approach_orientation: true
+queries:
+  - [[1.8685, -0.5695, -1.8595], [0.0685, -0.5695, -1.9914]]
+  - [[2.0185, 0.3305, 1.6112], [0.6685, 1.0805, -1.5429]]
+  - [[0.3685, -0.5695, 1.1427], [0.8185, -1.7695, 0.2395]]
+  - [[0.2185, -1.6195, -0.4858], [-1.8815, 0.4805, 0.7019]]
+  - [[0.9685, 0.4805, 1.9984], [-0.3815, -0.5695, 2.2413]]
+  - [[0.6685, 0.4805, -0.2388], [-1.7315, 0.7805, -1.9902]]
+  - [[-0.0815, -2.0695, -2.5856], [-0.5315, -0.4195, 1.3434]]
+  - [[-0.0815, 1.6805, -1.1385], [-1.2815, -1.6195, -2.8356]]
+  - [[1.8685, -0.5695, -1.8595], [1.8685, -0.5695, -1.8595]]
+  - [[1.8685, -0.5695, -1.8595], [1.8685, -0.5695, -0.8594999999999999]]
+  - [[1.8685, -0.5695, -1.8595], [10.200000000000003, -9.0, 0.0]]
+  - [[1.8685, -0.5695, -1.8595], [-2.32, 8.624, 0.0]]

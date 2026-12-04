@@ -1,0 +1,15 @@
+<root BTCPP_format="4" main_tree_to_execute="MainTree" ticks="2" init="from_parent := 100">
+  <!-- gtest_subtree.cpp SubTree.LiteralNumericPortsPreserveType -->
+  <BehaviorTree ID="MainTree">
+    <Sequence>
+      <SubTree ID="DoMath" int_val="42" dbl_val="3.14" str_val="hello" remapped_val="{from_parent}"/>
+    </Sequence>
+  </BehaviorTree>
+  <BehaviorTree ID="DoMath">
+    <Sequence>
+      <ScriptCondition code=" int_val + 1 == 43 "/>
+      <ScriptCondition code=" dbl_val &gt; 3.0 "/>
+      <ScriptCondition code=" remapped_val + 1 == 101 "/>
+    </Sequence>
+  </BehaviorTree>
+</root>

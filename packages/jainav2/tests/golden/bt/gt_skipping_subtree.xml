@@ -1,0 +1,13 @@
+<root BTCPP_format="4" main_tree_to_execute="main" ticks="2">
+  <!-- gtest_skipping.cpp SkippingLogic.SkipSubtree -->
+  <BehaviorTree ID="main">
+    <Sequence>
+      <Step name="TestA"/>
+      <Script code=" data:=true "/>
+      <SubTree ID="sub" _skipIf="data"/>
+    </Sequence>
+  </BehaviorTree>
+  <BehaviorTree ID="sub">
+    <Step name="TestB"/>
+  </BehaviorTree>
+</root>

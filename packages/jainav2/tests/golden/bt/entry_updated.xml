@@ -1,0 +1,14 @@
+<root BTCPP_format="4" main_tree_to_execute="Main" ticks="4">
+  <BehaviorTree ID="Main">
+    <Sequence>
+      <Counter name="count" value="{c}"/>
+      <SkipUnlessUpdated name="skip" entry="{c}"><Step name="a" plan="S"/></SkipUnlessUpdated>
+      <SkipUnlessUpdated name="skip2" entry="{c}"><Step name="a2" plan="S"/></SkipUnlessUpdated>
+      <Fallback>
+        <WasEntryUpdated name="was" entry="{c}"/>
+        <Step name="b" plan="S"/>
+      </Fallback>
+      <WaitValueUpdate name="wait_new" entry="{other}"><Step name="w" plan="S"/></WaitValueUpdate>
+    </Sequence>
+  </BehaviorTree>
+</root>

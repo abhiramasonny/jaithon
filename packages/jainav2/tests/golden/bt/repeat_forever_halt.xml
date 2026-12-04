@@ -1,0 +1,7 @@
+<root BTCPP_format="4" main_tree_to_execute="Main" ticks="6" halt_after="3">
+  <BehaviorTree ID="Main">
+    <Repeat name="rep" num_cycles="-1">
+      <Plan name="p" plan="R,R,S"/>
+    </Repeat>
+  </BehaviorTree>
+</root>

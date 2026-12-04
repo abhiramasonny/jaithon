@@ -39,7 +39,10 @@ fn _not_in_env(line: str) -> bool {
         t.starts_with("controller_manager_msgs") or
         t.starts_with("ackermann_msgs") or
         t.starts_with("action_tutorials_interfaces") or
-        t.starts_with("turtlesim")
+        t.starts_with("turtlesim") or
+        t.starts_with("moveit_msgs") or
+        t.starts_with("object_recognition_msgs") or
+        t.starts_with("octomap_msgs")
 }
 
 fn test_interface_verbs_match_ros2() -> void {

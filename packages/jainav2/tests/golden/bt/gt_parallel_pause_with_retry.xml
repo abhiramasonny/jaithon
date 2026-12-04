@@ -1,0 +1,18 @@
+<root BTCPP_format="4" ticks="8" exactly="true">
+  <!-- gtest_parallel.cpp Parallel.PauseWithRetry (Sleep replaced by Plans) -->
+  <BehaviorTree ID="TestTree">
+    <Parallel>
+      <Sequence>
+        <Plan plan="R,R,S"/>
+        <Script code="paused := false"/>
+        <Plan plan="R,R,S"/>
+      </Sequence>
+      <Sequence>
+        <Script code="paused := true; done := false"/>
+        <RetryUntilSuccessful _while="paused" num_attempts="-1" _onHalted="done = true">
+          <AlwaysFailure/>
+        </RetryUntilSuccessful>
+      </Sequence>
+    </Parallel>
+  </BehaviorTree>
+</root>

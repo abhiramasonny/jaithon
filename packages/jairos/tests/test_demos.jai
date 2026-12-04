@@ -180,7 +180,16 @@ pub class DemoProc {
     }
 }
 
-fn _met(cond: any, procs: dict[str, DemoProc], norm: Normalizer, start: int) -> bool {
+#: Counts lines of `file` matching `pattern` and exits once there are `count`, polling every 10 ms.
+#: It runs as its own unstressed process, so a stop line is seen when it is printed even while the
+#: harness itself is slowed down (`--gc-stress`), and a periodic demo is stopped where ROS 2 was.
+let _WATCH = "my ($f, $re, $n) = @ARGV; my ($pos, $buf, $c) = (0, '', 0);" +
+    " while (1) { if (open(my $h, '<', $f)) { seek($h, $pos, 0); local $/; my $d = <$h>;" +
+    " if (defined $d) { $pos += length $d; $buf .= $d } close $h }" +
+    " while ($buf =~ s/^([^\\n]*)\\n//) { $c++ if $1 =~ /$re/ }" +
+    " exit 0 if $c + ($buf =~ /$re/ ? 1 : 0) >= $n; select(undef, undef, undef, 0.01) }"
+
+fn _met(cond: any, procs: dict[str, DemoProc], watchers: dict[str, Process], start: int) -> bool {
     if cond.has("elapsed") {
         let secs: float = float(cond["elapsed"])
         return monotonic_ns() - start >= int(secs * 1e9)
@@ -188,12 +197,15 @@ fn _met(cond: any, procs: dict[str, DemoProc], norm: Normalizer, start: int) -> 
     let p = procs[cond["proc"]]
     if cond.get("exit") ?? false { return p.proc != null and not p.running() }
     if p.proc == null { return false }
-    let re = Regex(cond.get("pattern") ?? "")
-    var n = 0
-    for line in p.lines(cond.get("stream") ?? "stderr", norm) {
-        if re.find(line) != null { n += 1 }
+    let stream = cond.get("stream") ?? "stderr"
+    let pattern = cond.get("pattern") ?? ""
+    let count: int = cond.get("count") ?? 1
+    let key = f"{p.id} {stream} {count} {pattern}"
+    if not watchers.has(key) {
+        let file = if stream == "stdout" { p.out } else { p.err }
+        watchers[key] = os.spawn(["/usr/bin/perl", "-e", _WATCH, file, pattern, str(count)])
     }
-    return n >= (cond.get("count") ?? 1)
+    return watchers[key].poll() != null
 }
 
 #: Run scenario `s` on jaiROS domain `domain`; returns the same shape as a golden's `procs`.
@@ -227,6 +239,7 @@ pub fn run_scenario(spec: any, s: any, domain: int) -> dict[str, any] {
     let started = monotonic_ns()
     let deadline = started + int(timeout_s * 1e9)
     var last_start = 0
+    var watchers: dict[str, Process] = {}
     try {
         loop {
             if monotonic_ns() > deadline {
@@ -240,7 +253,7 @@ pub fn run_scenario(spec: any, s: any, domain: int) -> dict[str, any] {
                 if p.proc != null { continue }
                 var ready = true
                 for c in p.conf.get("after") ?? [] {
-                    if not _met(c, procs, norm, started) { ready = false }
+                    if not _met(c, procs, watchers, started) { ready = false }
                 }
                 if not ready { break }
                 let delay: float = float(p.conf.get("delay") ?? 0)
@@ -250,13 +263,17 @@ pub fn run_scenario(spec: any, s: any, domain: int) -> dict[str, any] {
             }
             var done = true
             for c in s["until"] {
-                if not _met(c, procs, norm, started) { done = false }
+                if not _met(c, procs, watchers, started) { done = false }
             }
             if done { break }
             __prim__.sleep(0.05)
         }
         __prim__.sleep(float(s.get("settle") ?? 0))
     } finally {
+        for w in watchers.values() {
+            if w.poll() == null { w.kill() }
+            w.wait()
+        }
         for p in order.reversed() { p.stop(if p.conf.has("launch") { 20.0 } else { 5.0 }) }
     }
     var result: dict[str, any] = {}

@@ -1,0 +1,12 @@
+<root BTCPP_format="4" main_tree_to_execute="Main" ticks="6" halt_after="2">
+  <BehaviorTree ID="Main">
+    <Sequence name="seq">
+      <Step name="a" plan="S"/>
+      <Parallel name="par" success_count="2" failure_count="2">
+        <Plan name="p1" plan="R,R,R,S"/>
+        <Plan name="p2" plan="R,R,R,S"/>
+      </Parallel>
+      <Step name="b" plan="S"/>
+    </Sequence>
+  </BehaviorTree>
+</root>

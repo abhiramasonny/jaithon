@@ -1,0 +1,4 @@
+// Devices the STM32F767 driver check talks to: an ICM-20948 IMU on SPI1 and a BMP180 barometer on I2C1.
+imu: Sensors.ICM20948 @ spi1
+
+bmp: Sensors.BMP180 @ i2c1 0x77

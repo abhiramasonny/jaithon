@@ -227,8 +227,9 @@ bool emitDirectCall(Emit *e, ObjFunction *caller, ObjFunction *cfn,
         e->selfSlow[si].roots    = callRoots;
         e->selfSlow[si].stub     = -1;
         e->selfSlow[si].callee   = AS_CLOSURE(calleeVal);
-        e->selfSlow[si].retShape = rk == SLOT_INST ? rshape : 0;
-        e->selfSlow[si].retType  = rk == SLOT_INST ? (int)OBJ_INSTANCE
+        bool instRet = rk == SLOT_INST || rk == SLOT_MAYBE_INST;
+        e->selfSlow[si].retShape = instRet ? rshape : 0;
+        e->selfSlow[si].retType  = instRet ? (int)OBJ_INSTANCE
                                  : rk == SLOT_LIST ? (int)OBJ_LIST
                                                    : -1;
         if (!deoptRecordAt(e, callOff, false, &e->selfSlow[si].deoptBail)) {

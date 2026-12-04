@@ -248,10 +248,18 @@ fn _light(el: Element) -> Light {
 #: ```
 pub class SdfLoader {
     pub var model_paths: list[str]
+    #: Called as `uri_resolver(uri, base_dir)` for URIs with a scheme other than `model://` and `file://` (Fuel's
+    #: `https://`); returns a local file or directory, or null.
+    pub var uri_resolver: (fn(str, str) -> str?)?
     var depth: int
 
-    pub fn init(self, model_paths: list[str]? = null) {
+    pub fn init(
+        self,
+        model_paths: list[str]? = null,
+        uri_resolver: (fn(str, str) -> str?)? = null
+    ) {
         self.model_paths = model_paths ?? []
+        self.uri_resolver = uri_resolver
         self.depth = 0
         for name in _RESOURCE_VARS {
             for p in (os_env(name) ?? "").split(":") {
@@ -310,7 +318,14 @@ pub class SdfLoader {
             let relative = Path(base_dir).join(path)
             return if relative.exists() { relative.to_str() } else { null }
         }
-        if text.contains("://") { return null }
+        if text.contains("://") {
+            let r = self.uri_resolver
+            if r is null { return null }
+            let found = r(text, base_dir)
+            if found is null { return null }
+            let f = found ?? ""
+            return if Path(f).is_dir() { self.model_file(f) } else { f }
+        }
         if Path(text).is_absolute() { return if Path(text).exists() { text } else { null } }
         let relative = Path(base_dir).join(text)
         if relative.exists() and relative.is_file() { return relative.to_str() }
