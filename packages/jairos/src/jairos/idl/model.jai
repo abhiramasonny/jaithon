@@ -25,8 +25,21 @@ pub let ARRAY_UNBOUNDED = 3
 
 #: The primitive type names a `.msg` file may use.
 pub let PRIMITIVES = [
-    "bool", "byte", "char", "float32", "float64", "int8", "uint8", "int16", "uint16",
-    "int32", "uint32", "int64", "uint64", "string", "wstring",
+    "bool",
+    "byte",
+    "char",
+    "float32",
+    "float64",
+    "int8",
+    "uint8",
+    "int16",
+    "uint16",
+    "int32",
+    "uint32",
+    "int64",
+    "uint64",
+    "string",
+    "wstring",
 ]
 
 #: The type of one field: a primitive or nested message, an optional string bound and an
@@ -103,15 +116,27 @@ pub class FieldType {
     }
 
     fn __eq__(self, other: any) -> bool {
-        if not (other is FieldType) { return false }
-        return self.base == other.base and self.package == other.package and self.kind == other.kind and self.name == other.name and self.string_bound == other.string_bound and self.array == other.array and self.size == other.size
+        if not other is FieldType { return false }
+        return self.base == other.base and
+            self.package == other.package and
+            self.kind == other.kind and
+            self.name == other.name and
+            self.string_bound == other.string_bound and
+            self.array == other.array and
+            self.size == other.size
     }
 
     fn __str__(self) -> str {
         var text = self.base
         if self.base == "" { text = f"{self.package}/{self.name}" }
         if self.string_bound > 0 { text = f"{text}<={self.string_bound}" }
-        if self.array == ARRAY_FIXED { text = f"{text}[{self.size}]" } elif self.array == ARRAY_BOUNDED { text = f"{text}[<={self.size}]" } elif self.array == ARRAY_UNBOUNDED { text = f"{text}[]" }
+        if self.array == ARRAY_FIXED {
+            text = f"{text}[{self.size}]"
+        } elif self.array == ARRAY_BOUNDED {
+            text = f"{text}[<={self.size}]"
+        } elif self.array == ARRAY_UNBOUNDED {
+            text = f"{text}[]"
+        }
         return text
     }
 }
@@ -202,7 +227,14 @@ pub class ServiceDef {
     pub let request: MessageDef
     pub let response: MessageDef
 
-    fn init(self, package: str, name: str, request: MessageDef, response: MessageDef, kind: str = "srv") {
+    fn init(
+        self,
+        package: str,
+        name: str,
+        request: MessageDef,
+        response: MessageDef,
+        kind: str = "srv"
+    ) {
         self.package = package
         self.kind = kind
         self.name = name
@@ -221,8 +253,14 @@ pub class ServiceDef {
             f"{self.name}_Event",
             [
                 Field("info", _nested("service_msgs", "msg", "ServiceEventInfo")),
-                Field("request", _nested(self.package, self.kind, self.request.name, ARRAY_BOUNDED, 1)),
-                Field("response", _nested(self.package, self.kind, self.response.name, ARRAY_BOUNDED, 1)),
+                Field(
+                    "request",
+                    _nested(self.package, self.kind, self.request.name, ARRAY_BOUNDED, 1)
+                ),
+                Field(
+                    "response",
+                    _nested(self.package, self.kind, self.response.name, ARRAY_BOUNDED, 1)
+                ),
             ],
             [],
             self.request.file
@@ -241,7 +279,14 @@ pub class ActionDef {
     pub let result: MessageDef
     pub let feedback: MessageDef
 
-    fn init(self, package: str, name: str, goal: MessageDef, result: MessageDef, feedback: MessageDef) {
+    fn init(
+        self,
+        package: str,
+        name: str,
+        goal: MessageDef,
+        result: MessageDef,
+        feedback: MessageDef
+    ) {
         self.package = package
         self.name = name
         self.goal = goal
@@ -269,7 +314,10 @@ pub class ActionDef {
             self.package,
             "action",
             f"{self.name}_SendGoal_Response",
-            [Field("accepted", _prim("bool")), Field("stamp", _nested("builtin_interfaces", "msg", "Time"))],
+            [
+                Field("accepted", _prim("bool")),
+                Field("stamp", _nested("builtin_interfaces", "msg", "Time")),
+            ],
             [],
             self.goal.file
         )
@@ -290,7 +338,10 @@ pub class ActionDef {
             self.package,
             "action",
             f"{self.name}_GetResult_Response",
-            [Field("status", _prim("int8")), Field("result", _nested(self.package, "action", self.result.name))],
+            [
+                Field("status", _prim("int8")),
+                Field("result", _nested(self.package, "action", self.result.name)),
+            ],
             [],
             self.goal.file
         )

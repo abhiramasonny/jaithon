@@ -13,7 +13,9 @@ fn use_small(a: float, n: int) -> float {
 }
 
 @compile
-fn use_large(xs: list[float], n: int) -> float { return sum_list(xs, n) + sum_list(xs, n - 1) }
+fn use_large(xs: list[float], n: int) -> float {
+    return sum_list(xs, n) + sum_list(xs, n - 1)
+}
 
 @compile
 fn use_f32(x: f32, n: int) -> f32 {
@@ -24,10 +26,14 @@ fn use_f32(x: f32, n: int) -> f32 {
 
 @compile
 @ieee
-fn use_ieee(a: float, b: float) -> float { return safe_ratio(a, b) }
+fn use_ieee(a: float, b: float) -> float {
+    return safe_ratio(a, b)
+}
 
 @compile
-fn use_plain(a: float) -> float { return plain_add(a, 1.0) }
+fn use_plain(a: float) -> float {
+    return plain_add(a, 1.0)
+}
 
 fn main() -> int {
     var xs: list[float] = [0.0] * 40

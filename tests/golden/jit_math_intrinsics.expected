@@ -3,7 +3,7 @@
 caught sqrt is undefined for a negative argument, got -1.0
 caught sqrt is undefined for a negative argument, got -1.0
 -0.0
-caught '<' is not supported between 'float' and 'float'
+caught '<' is not supported between 'float' and 'float' (one is NaN: test with is_nan, or mark the function @ieee)
 22500
 caught abs(INT_MIN) is 2**63, too large for an int
 146025.0
@@ -13,9 +13,9 @@ caught min(): cannot compare float with float
 145425.0
 0.0 -0.0 -0.0
 0.0 0.0 0.0
-caught '<' is not supported between 'float' and 'float'
-caught '<' is not supported between 'float' and 'float'
-caught '<' is not supported between 'float' and 'float'
+caught min(): cannot compare float with float
+caught min(): cannot compare float with float
+caught min(): cannot compare float with float
 -3.0 -2.0 -2.0 -3.0 2.5
 -0.0 -0.0 -0.0 -0.0 0.0
 nan nan nan nan nan

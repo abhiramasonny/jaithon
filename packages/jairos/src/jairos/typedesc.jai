@@ -30,7 +30,15 @@ pub class DescField {
     pub let nested: str
     pub let default_value: str
 
-    fn init(self, name: str, type_id: int, capacity: int = 0, string_capacity: int = 0, nested: str = "", default_value: str = "") {
+    fn init(
+        self,
+        name: str,
+        type_id: int,
+        capacity: int = 0,
+        string_capacity: int = 0,
+        nested: str = "",
+        default_value: str = ""
+    ) {
         self.name = name
         self.type_id = type_id
         self.capacity = capacity
@@ -79,7 +87,11 @@ pub class FullDescription {
 
     #: The canonical JSON the hash is taken over.
     pub fn hash_json(self) -> str {
-        return "{\"type_description\": " + _type_json(self.top) + ", \"referenced_type_descriptions\": [" + ", ".join(self.referenced.map(|t| _type_json(t))) + "]}"
+        return "{\"type_description\": " +
+            _type_json(self.top) +
+            ", \"referenced_type_descriptions\": [" +
+            ", ".join(self.referenced.map(|t| _type_json(t))) +
+            "]}"
     }
 
     #: The `RIHS01_...` hash.
@@ -89,11 +101,25 @@ pub class FullDescription {
 }
 
 fn _field_json(f: DescField) -> str {
-    return "{\"name\": \"" + f.name + "\", \"type\": {\"type_id\": " + str(f.type_id) + ", \"capacity\": " + str(f.capacity) + ", \"string_capacity\": " + str(f.string_capacity) + ", \"nested_type_name\": \"" + f.nested + "\"}}"
+    return "{\"name\": \"" +
+        f.name +
+        "\", \"type\": {\"type_id\": " +
+        str(f.type_id) +
+        ", \"capacity\": " +
+        str(f.capacity) +
+        ", \"string_capacity\": " +
+        str(f.string_capacity) +
+        ", \"nested_type_name\": \"" +
+        f.nested +
+        "\"}}"
 }
 
 fn _type_json(t: DescType) -> str {
-    return "{\"type_name\": \"" + t.name + "\", \"fields\": [" + ", ".join(t.fields.map(|f| _field_json(f))) + "]}"
+    return "{\"type_name\": \"" +
+        t.name +
+        "\", \"fields\": [" +
+        ", ".join(t.fields.map(|f| _field_json(f))) +
+        "]}"
 }
 
 #: Read a `DescType` back from `name` and the `FIELDS` text of a generated class.

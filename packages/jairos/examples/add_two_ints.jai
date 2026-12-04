@@ -31,7 +31,9 @@ if is_main() {
     let client_node = Node("add_two_ints_client")
     ex.add_node(client_node)
     let client = client_node.client(AddTwoInts, "add_two_ints")
-    while not client.wait_for_service(1.0) { client_node.get_logger().info("service not available, waiting again...") }
+    while not client.wait_for_service(1.0) {
+        client_node.get_logger().info("service not available, waiting again...")
+    }
     var done = 0
     for i in 0..count {
         client.call_async(AddTwoInts.Request(a: 2 + i, b: 3)).add_done_callback(fn(f: any) -> void {

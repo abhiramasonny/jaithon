@@ -14,13 +14,13 @@ fn mix(n: int) -> tuple[int, int] {
     var acc: int = 0
     var ones: int = 0
     for i in 0..n {
-        let v: int = (i *% P3) & M32
-        h = (h +% ((v *% P2) & M32)) & M32
+        let v: int = i *% P3 & M32
+        h = h +% (v *% P2 & M32) & M32
         h = rotl32(h, 13)
-        h = (h *% P1) & M32
+        h = h *% P1 & M32
         h ^= h >> 15
         ones += popcount32(h)
-        acc = (acc +% h) & M32
+        acc = acc +% h & M32
     }
     return (ones, acc)
 }

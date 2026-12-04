@@ -281,10 +281,12 @@ int jitCompareOrder(JitCallDesc *d) {
     OpCode op = (OpCode)d->aux;
     if (!ok) {
         unsigned at = op == OP_LT ? 0u : op == OP_LE ? 1u : op == OP_GT ? 2u : 3u;
+        bool nan = IS_FLOAT(d->args[0]) && IS_FLOAT(d->args[1]);
         (void)jaiThrow(vm.cTypeError,
-                       "'%s' is not supported between '%s' and '%s'",
+                       "'%s' is not supported between '%s' and '%s'%s",
                        symbols[at], jaiTypeNameStatic(d->args[0]),
-                       jaiTypeNameStatic(d->args[1]));
+                       jaiTypeNameStatic(d->args[1]),
+                       nan ? " (one is NaN: test with is_nan, or mark the function @ieee)" : "");
         return 1;
     }
     d->result = BOOL_VAL(op == OP_LT ? cmp < 0

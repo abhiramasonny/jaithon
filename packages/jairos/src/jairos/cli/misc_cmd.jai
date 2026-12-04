@@ -126,7 +126,9 @@ fn sec_create_keystore(args: list[str]) -> int {
     let a = p.parse(args)
     if a == null { return p.status }
     return _guarded(fn() -> int {
-        if not _keystore().create_keystore(a["ROOT"]) { print(f"keystore {a["ROOT"]} already exists") }
+        if not _keystore().create_keystore(a["ROOT"]) {
+            print(f"keystore {a["ROOT"]} already exists")
+        }
         return 0
     })
 }
@@ -138,7 +140,9 @@ fn sec_create_enclave(args: list[str]) -> int {
     let a = p.parse(args)
     if a == null { return p.status }
     return _guarded(fn() -> int {
-        if not _keystore().create_enclave(a["ROOT"], a["NAME"]) { print(f"enclave {a["NAME"]} already exists") }
+        if not _keystore().create_enclave(a["ROOT"], a["NAME"]) {
+            print(f"enclave {a["NAME"]} already exists")
+        }
         return 0
     })
 }
@@ -162,7 +166,9 @@ fn sec_list_enclaves(args: list[str]) -> int {
     let a = p.parse(args)
     if a == null { return p.status }
     return _guarded(fn() -> int {
-        for e in _keystore().list_enclaves(a["ROOT"]) { print(e) }
+        for e in _keystore().list_enclaves(a["ROOT"]) {
+            print(e)
+        }
         return 0
     })
 }
@@ -180,8 +186,12 @@ fn sec_generate_artifacts(args: list[str]) -> int {
     return _guarded(fn() -> int {
         let from_env = __prim__.os_env().get("ROS_SECURITY_KEYSTORE") ?? ""
         let root = a["keystore"] ?? from_env
-        if root == "" { throw RuntimeError("give the keystore with -k or ROS_SECURITY_KEYSTORE") }
-        for e in _keystore().generate_artifacts(root, a["enclaves"], a["policies"]) { print(f"generated {e}") }
+        if root == "" {
+            throw RuntimeError("give the keystore with -k or ROS_SECURITY_KEYSTORE")
+        }
+        for e in _keystore().generate_artifacts(root, a["enclaves"], a["policies"]) {
+            print(f"generated {e}")
+        }
         return 0
     })
 }
@@ -191,7 +201,9 @@ fn sec_generate_policy(args: list[str]) -> int {
         print("usage: jros security generate_policy [-h] POLICY_FILE_PATH")
         return 0
     }
-    eprint("jros security generate_policy is not implemented: write the policy XML by hand (SROS2 format) and apply it with create_permission")
+    eprint(
+        "jros security generate_policy is not implemented: write the policy XML by hand (SROS2 format) and apply it with create_permission"
+    )
     return 1
 }
 

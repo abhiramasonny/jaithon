@@ -137,7 +137,9 @@ pub fn run_component(exe: Executable, argv: list[str]) -> int {
         if not node.spin_driver(ex) { ex.spin() }
     } catch e: RuntimeError {
         if e.message != "interrupted" { throw e }
-        if not _is_python_package(exe.package) { ros.get_logger("rclcpp").info("signal_handler(SIGINT/SIGTERM)") }
+        if not _is_python_package(exe.package) {
+            ros.get_logger("rclcpp").info("signal_handler(SIGINT/SIGTERM)")
+        }
     }
     if not node.is_destroyed() { node.destroy_node() }
     if ctx.ok() { ctx.shutdown("jros run finished") }

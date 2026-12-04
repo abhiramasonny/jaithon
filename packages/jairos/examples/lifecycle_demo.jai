@@ -25,7 +25,9 @@ class LifecycleTalker extends LifecycleNode {
         if self.pub_.is_activated() {
             self.get_logger().info(f"Lifecycle publisher is active. Publishing: [{msg.data}]")
         } else {
-            self.get_logger().info("Lifecycle publisher is currently inactive. Messages are not published.")
+            self.get_logger().info(
+                "Lifecycle publisher is currently inactive. Messages are not published."
+            )
         }
         self.pub_.publish(msg)
     }
@@ -62,8 +64,16 @@ class LifecycleTalker extends LifecycleNode {
 class LifecycleListener extends Node {
     fn init(self) {
         super.init("listener")
-        self.subscribe(String, "lifecycle_chatter", |m| self.get_logger().info(f"data_callback: {m.data}"))
-        self.subscribe(TransitionEvent, "/lc_talker/transition_event", |e| self.get_logger().info(f"notify callback: Transition from state {e.start_state.label} to {e.goal_state.label}"))
+        self.subscribe(
+            String,
+            "lifecycle_chatter",
+            |m| self.get_logger().info(f"data_callback: {m.data}")
+        )
+        self.subscribe(
+            TransitionEvent,
+            "/lc_talker/transition_event",
+            |e| self.get_logger().info(f"notify callback: Transition from state {e.start_state.label} to {e.goal_state.label}")
+        )
     }
 }
 
@@ -85,10 +95,18 @@ fn wait_a_bit(ex: SingleThreadedExecutor, seconds: float) -> void {
     while ros.default_context().domain.time.steady_ns() < stop_at { ex.spin_once(0.05) }
 }
 
-for id in [Transition.TRANSITION_CONFIGURE, Transition.TRANSITION_ACTIVATE, Transition.TRANSITION_DEACTIVATE, Transition.TRANSITION_CLEANUP, Transition.TRANSITION_UNCONFIGURED_SHUTDOWN] {
+for id in [
+    Transition.TRANSITION_CONFIGURE,
+    Transition.TRANSITION_ACTIVATE,
+    Transition.TRANSITION_DEACTIVATE,
+    Transition.TRANSITION_CLEANUP,
+    Transition.TRANSITION_UNCONFIGURED_SHUTDOWN,
+] {
     let ok = change.call(ChangeState.Request(transition: Transition(id, "")), 2.0).success
     let state = get.call(GetState.Request(), 2.0).current_state
-    log.info(f"Transition {id} {if ok { "successfully triggered" } else { "failed" }}. Node lc_talker has current state {state.label}.")
+    log.info(
+        f"Transition {id} {if ok { "successfully triggered" } else { "failed" }}. Node lc_talker has current state {state.label}."
+    )
     wait_a_bit(ex, 0.5)
 }
 ros.shutdown()

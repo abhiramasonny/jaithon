@@ -69,8 +69,8 @@ fn main() -> int {
         wi[k] = sin(ang)
     }
     for i in 0..N {
-        re[i] = float((i * 7919) % 1009 - 504) / 504.0
-        im[i] = float((i * 104729) % 733 - 366) / 366.0
+        re[i] = float(i * 7919 % 1009 - 504) / 504.0
+        im[i] = float(i * 104729 % 733 - 366) / 366.0
     }
     for _r in 0..REPS {
         fft(re, im, wr, wi, N)

@@ -84,10 +84,10 @@ pub fn approx_eq(
     absolute_tolerance: float = 1e-12,
     relative_tolerance: float = 1e-9
 ) -> bool {
-    if absolute_tolerance < 0.0 {
+    if is_nan(absolute_tolerance) or absolute_tolerance < 0.0 {
         throw ValueError(f"absolute_tolerance must be non-negative, got {absolute_tolerance}")
     }
-    if relative_tolerance < 0.0 {
+    if is_nan(relative_tolerance) or relative_tolerance < 0.0 {
         throw ValueError(f"relative_tolerance must be non-negative, got {relative_tolerance}")
     }
     if a == b { return true }
@@ -102,6 +102,7 @@ pub fn approx_eq(
 #:
 #: Total: `fabs(-0.0)` is `0.0` and `fabs(NAN)` is NaN.
 pub fn fabs(x: float) -> float {
+    if is_nan(x) { return x }
     if x < 0.0 { return -x }
     if x == 0.0 { return 0.0 }
     return x
@@ -272,6 +273,7 @@ pub fn exp2(x: float) -> float { return 2.0 ** x }
 #: approx_eq(expm1(1e-12), 1e-12)   # true
 #: ```
 pub fn expm1(x: float) -> float {
+    if is_nan(x) { return x }
     let u = exp(x)
     if is_inf(u) { return u }
     if u == 1.0 { return x }
@@ -304,6 +306,7 @@ pub fn hypot(x: float, y: float) -> float {
 #:
 #: Raises `ValueError` for `x <= 0.0`; zero is a pole, not a value.
 pub fn ln(x: float) -> float {
+    if is_nan(x) { return x }
     if x < 0.0 { throw ValueError(f"ln is undefined for a negative argument, got {x}") }
     if x == 0.0 { throw ValueError("ln(0.0) is undefined; the limit is -inf") }
     return __prim__.f64_log(x)
@@ -357,6 +360,7 @@ pub fn log10(x: float) -> float {
 #:
 #: Raises `ValueError` for `x <= -1.0`.
 pub fn log1p(x: float) -> float {
+    if is_nan(x) { return x }
     if x < -1.0 { throw ValueError(f"log1p is undefined below -1.0, got {x}") }
     if x == -1.0 { throw ValueError("log1p(-1.0) is undefined; the limit is -inf") }
     if is_inf(x) { return x }
@@ -375,6 +379,7 @@ pub fn log1p(x: float) -> float {
 #: log_base(1000.0, 10.0)                # 3.0
 #: ```
 pub fn log_base(x: float, base: float) -> float {
+    if is_nan(x) or is_nan(base) { return NAN }
     if base <= 0.0 { throw ValueError(f"log_base expects a positive base, got {base}") }
     if base == 1.0 {
         throw ValueError("log_base is undefined for base 1.0; every power of 1 is 1")
@@ -409,6 +414,7 @@ pub fn tan(x: float) -> float {
 #:
 #: Raises `ValueError` outside `[-1.0, 1.0]`.
 pub fn asin(x: float) -> float {
+    if is_nan(x) { return x }
     if x < -1.0 or x > 1.0 {
         throw ValueError(f"asin expects an argument in [-1.0, 1.0], got {x}")
     }
@@ -419,6 +425,7 @@ pub fn asin(x: float) -> float {
 #:
 #: Raises `ValueError` outside `[-1.0, 1.0]`.
 pub fn acos(x: float) -> float {
+    if is_nan(x) { return x }
     if x < -1.0 or x > 1.0 {
         throw ValueError(f"acos expects an argument in [-1.0, 1.0], got {x}")
     }
@@ -527,6 +534,7 @@ pub fn atanh(x: float) -> float {
 #: clamp(-0.5, 0.0, 1.0)   # 0.0
 #: ```
 pub fn clamp(value: float, low: float, high: float) -> float {
+    if is_nan(value) or is_nan(low) or is_nan(high) { return NAN }
     if low > high {
         throw ValueError(f"clamp expects low <= high, got low={low}, high={high}")
     }
@@ -911,9 +919,9 @@ pub fn mean(values: list[float]) -> float {
 
 #: Return the sign bit of `x`, distinguishing -0.0 from 0.0.
 fn _signbit(x: float) -> bool {
+    if is_nan(x) { return false }
     if x < 0.0 { return true }
     if x > 0.0 { return false }
-    if is_nan(x) { return false }
     return atan2(0.0, x) > 0.0
 }
 

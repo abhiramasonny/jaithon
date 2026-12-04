@@ -86,7 +86,7 @@ pub fn dtype_max(dtype: int) -> float {
 
 #: The dtype an operation on `a` and `b` produces.
 #:
-#: A plain lattice (`BOOL < INT32 < INT64 < FLOAT32 < FLOAT64 < COMPLEX64`) 
+#: A plain lattice (`BOOL < INT32 < INT64 < FLOAT32 < FLOAT64 < COMPLEX64`)
 #: because the constants are ordered to make it one. numpy's value-based
 #: promotion is not reproduced: with float32 storage underneath, the only
 #: distinctions this can honour are integer-versus-float and real-versus-

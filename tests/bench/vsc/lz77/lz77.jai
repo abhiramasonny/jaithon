@@ -9,11 +9,11 @@ fn gen(buf: list[int], n: int) -> void {
     var s: int = 7
     for i in 0..n {
         s = s *% 6364136223846793005 +% 1442695040888963407
-        let r: int = (s >> 33) & 0x7FFFFFFF
+        let r: int = s >> 33 & 0x7FFFFFFF
         if i > 300 and r % 8 != 0 {
             buf[i] = buf[i - 1 - (r >> 4) % 250]
         } else {
-            buf[i] = (r >> 8) & 255
+            buf[i] = r >> 8 & 255
         }
     }
 }
@@ -27,7 +27,8 @@ fn compress(buf: list[int], head: list[int], n: int) -> tuple[int, int, int, int
     var dsum: int = 0
     var i: int = 0
     while i < n - 3 {
-        let h: int = ((((buf[i] * 506832829 + buf[i + 1] * 2654435 + buf[i + 2]) & 0xFFFFFFFF) >> 8) & ((1 << HBITS) - 1))
+        let h: int = (buf[i] * 506832829 + buf[i + 1] * 2654435 + buf[i + 2] & 0xFFFFFFFF) >> 8 &
+            (1 << HBITS) - 1
         let cand: int = head[h]
         head[h] = i
         var len: int = 0
@@ -61,7 +62,7 @@ fn main() -> int {
         tm += b
         tn += c
         td += d
-        buf[_r] = (buf[_r] + 1) & 255
+        buf[_r] = buf[_r] + 1 & 255
     }
     print(tl)
     print(tm)

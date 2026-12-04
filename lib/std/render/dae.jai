@@ -204,7 +204,9 @@ fn _images(root: _Element, base_dir: str) -> dict[str, str] {
         let r = (init ?? root).child("ref")
         if r is not null { file = (r ?? root).text.strip() }
         if file.starts_with("file://") { file = file.slice(7, file.len()) }
-        if not file.starts_with("/") and base_dir != "" { file = Path(base_dir).join(file).to_str() }
+        if not file.starts_with("/") and base_dir != "" {
+            file = Path(base_dir).join(file).to_str()
+        }
         out[image.id()] = file
     }
     return out
