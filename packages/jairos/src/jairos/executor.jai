@@ -10,7 +10,7 @@ from std.time import monotonic_ns
 from .time import ClockType, to_ns
 from .runtime import Context, Runtime, default_context
 from .endpoint import Publisher, Subscription
-from .entities import Timer, GuardCondition, CallbackGroup, Future, enter_callback, exit_callback, set_spin_until, in_callback
+from .entities import Timer, GuardCondition, CallbackGroup, Future, Waitable, enter_callback, exit_callback, set_spin_until, in_callback
 from .node import Node
 
 const KIND_TIMER: int = 0
@@ -18,6 +18,7 @@ const KIND_SUB: int = 1
 const KIND_GUARD: int = 2
 const KIND_EVENT: int = 3
 const KIND_TASK: int = 4
+const KIND_WAITABLE: int = 5
 
 fn _timeout_ns(timeout: any) -> int {
     if timeout == null { return -1 }
@@ -49,6 +50,7 @@ pub class SingleThreadedExecutor {
     pub var sub_index: dict[int, int]
     var guards: list[GuardCondition]
     var carriers: list[any]
+    var waitables: list[Waitable]
     pub var built_for: int
     var pass_list: list[(int, any)]
     pub var static_mode: bool
@@ -66,6 +68,7 @@ pub class SingleThreadedExecutor {
         self.sub_index = {}
         self.guards = []
         self.carriers = []
+        self.waitables = []
         self.built_for = -1
         self.pass_list = []
         self.static_mode = false
@@ -132,6 +135,7 @@ pub class SingleThreadedExecutor {
         var subs: list[any] = []
         var guards: list[GuardCondition] = []
         var carriers: list[any] = []
+        var waitables: list[Waitable] = []
         for g in self.get_all_callback_groups() {
             for e in g.entities {
                 if e is Timer {
@@ -143,6 +147,8 @@ pub class SingleThreadedExecutor {
                     guards.push(e)
                 } elif e is Publisher {
                     carriers.push(e)
+                } elif e is Waitable {
+                    waitables.push(e)
                 }
             }
         }
@@ -156,6 +162,7 @@ pub class SingleThreadedExecutor {
         self.sub_index = index
         self.guards = guards
         self.carriers = carriers
+        self.waitables = waitables
     }
 
     fn collect(self) -> list[(int, any)] {
@@ -189,6 +196,7 @@ pub class SingleThreadedExecutor {
         if rt.event_backlog > 0 {
             for c in self.carriers { if c.has_events() { out.push((KIND_EVENT, c)) } }
         }
+        for w in self.waitables { if w.is_ready() { out.push((KIND_WAITABLE, w)) } }
         for t in self.tasks { out.push((KIND_TASK, t)) }
         return out
     }
@@ -210,6 +218,11 @@ pub class SingleThreadedExecutor {
         if kind == KIND_SUB { return e.execute() }
         if kind == KIND_GUARD { return e.execute() }
         if kind == KIND_EVENT { return e.run_event() }
+        if kind == KIND_WAITABLE {
+            if not e.is_ready() { return false }
+            e.execute()
+            return true
+        }
         self.tasks = self.tasks.filter(|t| id(t) != id(e))
         let task: _Task = e
         if task.future.done() { return false }
@@ -461,6 +474,11 @@ pub class WaitSet {
     pub var subscriptions: list[any]
     pub var timers: list[Timer]
     pub var guard_conditions: list[GuardCondition]
+    pub var services: list[any]
+    pub var clients: list[any]
+    pub var events: list[any]
+    pub var waitables: list[Waitable]
+    var fixed: bool
 
     pub fn init(self, context: Context? = null) {
         self.context = context ?? default_context()
@@ -468,29 +486,90 @@ pub class WaitSet {
         self.subscriptions = []
         self.timers = []
         self.guard_conditions = []
+        self.services = []
+        self.clients = []
+        self.events = []
+        self.waitables = []
+        self.fixed = false
+    }
+
+    fn check_open(self) -> void {
+        if self.fixed { throw RuntimeError("this StaticWaitSet's entities were fixed at construction") }
+    }
+
+    #: Wait on a service: its requests stay queued for `service.take_request()` instead of being
+    #: answered by its callback when they arrive.
+    pub fn add_service(self, s: any) -> void {
+        self.check_open()
+        s.waited = true
+        self.services.push(s)
+    }
+
+    #: Wait on a client: its responses stay queued for `client.take_response()`.
+    pub fn add_client(self, c: any) -> void {
+        self.check_open()
+        c.waited = true
+        self.clients.push(c)
+    }
+
+    #: Wait on the QoS events of a publisher or subscription (run them with `run_event()`).
+    pub fn add_event(self, entity: any) -> void {
+        self.check_open()
+        self.events.push(entity)
+    }
+
+    #: Wait on a custom `Waitable`.
+    pub fn add_waitable(self, w: Waitable) -> void {
+        self.check_open()
+        w.attach(self.rt)
+        self.waitables.push(w)
     }
 
     #: Wait on a subscription.
-    pub fn add_subscription(self, s: any) -> void { self.subscriptions.push(s) }
+    pub fn add_subscription(self, s: any) -> void {
+        self.check_open()
+        self.subscriptions.push(s)
+    }
 
     #: Wait on a timer.
-    pub fn add_timer(self, t: Timer) -> void { self.timers.push(t) }
+    pub fn add_timer(self, t: Timer) -> void {
+        self.check_open()
+        self.timers.push(t)
+    }
 
     #: Wait on a guard condition.
-    pub fn add_guard_condition(self, g: GuardCondition) -> void { self.guard_conditions.push(g) }
+    pub fn add_guard_condition(self, g: GuardCondition) -> void {
+        self.check_open()
+        self.guard_conditions.push(g)
+    }
 
     #: Forget every entity.
     pub fn clear(self) -> void {
+        self.check_open()
+        for s in self.services { s.waited = false }
+        for c in self.clients { c.waited = false }
         self.subscriptions = []
         self.timers = []
         self.guard_conditions = []
+        self.services = []
+        self.clients = []
+        self.events = []
+        self.waitables = []
     }
+
+    #: Fix the entities from now on (what `StaticWaitSet` does at construction).
+    pub fn freeze(self) -> void { self.fixed = true }
 
     fn ready(self) -> WaitResult {
         let subs = self.subscriptions.filter(|s| s.queued() > 0)
         let timers = self.timers.filter(|t| t.is_ready())
         let guards = self.guard_conditions.filter(|g| g.is_triggered())
-        return WaitResult(subs, timers, guards)
+        let r = WaitResult(subs, timers, guards)
+        r.services = self.services.filter(|s| s.request_sub.queued() > 0)
+        r.clients = self.clients.filter(|c| c.reply_sub.queued() > 0)
+        r.events = self.events.filter(|e| e.has_events())
+        r.waitables = self.waitables.filter(|w| w.is_ready())
+        return r
     }
 
     #: Wait until an entity is ready or `timeout_sec` passes. Ready timers are not advanced: call
@@ -526,15 +605,47 @@ pub class WaitResult {
     pub let subscriptions: list[any]
     pub let timers: list[Timer]
     pub let guard_conditions: list[GuardCondition]
+    pub var services: list[any]
+    pub var clients: list[any]
+    pub var events: list[any]
+    pub var waitables: list[Waitable]
 
     pub fn init(self, subscriptions: list[any], timers: list[Timer], guard_conditions: list[GuardCondition]) {
         self.subscriptions = subscriptions
         self.timers = timers
         self.guard_conditions = guard_conditions
+        self.services = []
+        self.clients = []
+        self.events = []
+        self.waitables = []
     }
 
     #: Nothing ready (a timeout)?
-    pub fn is_empty(self) -> bool { return self.subscriptions.len() == 0 and self.timers.len() == 0 and self.guard_conditions.len() == 0 }
+    pub fn is_empty(self) -> bool {
+        return self.subscriptions.len() == 0 and self.timers.len() == 0 and self.guard_conditions.len() == 0 and
+            self.services.len() == 0 and self.clients.len() == 0 and self.events.len() == 0 and self.waitables.len() == 0
+    }
+}
+
+#: rclcpp's `StaticWaitSet`: the entities are given at construction and fixed afterwards.
+pub fn static_wait_set(
+    context: Context? = null,
+    subscriptions: list[any] = [],
+    timers: list[Timer] = [],
+    guard_conditions: list[GuardCondition] = [],
+    services: list[any] = [],
+    clients: list[any] = [],
+    waitables: list[Waitable] = []
+) -> WaitSet {
+    let w = WaitSet(context)
+    for s in subscriptions { w.add_subscription(s) }
+    for t in timers { w.add_timer(t) }
+    for g in guard_conditions { w.add_guard_condition(g) }
+    for s in services { w.add_service(s) }
+    for c in clients { w.add_client(c) }
+    for x in waitables { w.add_waitable(x) }
+    w.freeze()
+    return w
 }
 
 var _global_executor: SingleThreadedExecutor? = null

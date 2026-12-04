@@ -48,7 +48,7 @@ from .endpoint import Publisher, Subscription, SerializedMessage, TypeAdapter, M
 from .endpoint import DeadlineMissedStatus, LivelinessLostStatus, LivelinessChangedStatus, MessageLostStatus
 from .endpoint import IncompatibleQoSStatus, MatchedStatus, PublisherEventCallbacks, SubscriptionEventCallbacks
 from .endpoint import TypeMismatchError, BackPressureError, MessageMutatedError, LoanError
-from .entities import Timer, TimerInfo, GuardCondition, GuardHandle, CallbackGroup, CallbackGroupType, Future
+from .entities import Timer, TimerInfo, GuardCondition, GuardHandle, CallbackGroup, CallbackGroupType, Future, Waitable
 from .node import Node, NodeOptions
 from .qos_overrides import QosOverridingOptions, QosCallbackResult, InvalidQosOverridesError
 from .params import Parameter, ParameterType, ParameterDescriptor, SetParametersResult, ParameterCallbackHandle, ParameterStore
@@ -59,7 +59,7 @@ from .yaml import parse_yaml, dump_yaml, YamlError
 from .param_services import ParameterService, TypeDescriptionService, LoggerService, ParameterEventHandler, ParameterEventCallbackHandle
 from .param_services import AsyncParametersClient, SyncParametersClient, get_parameter_from_event, get_parameters_from_event
 from .executor import SingleThreadedExecutor, StaticSingleThreadedExecutor, EventsExecutor, MultiThreadedExecutor
-from .executor import WaitSet, WaitResult, spin, spin_once, spin_until_future_complete, run
+from .executor import WaitSet, WaitResult, static_wait_set, spin, spin_once, spin_until_future_complete, run
 from .info import topic_info, describe_topic
 from .topic_stats import TopicStatisticsOptions, TopicStatisticsState, SubscriptionStatistics
 from .link import TopicLink, Loan, HostGraph
@@ -100,7 +100,7 @@ export { Publisher, Subscription, SerializedMessage, TypeAdapter, MessageInfo, L
 export { DeadlineMissedStatus, LivelinessLostStatus, LivelinessChangedStatus, MessageLostStatus }
 export { IncompatibleQoSStatus, MatchedStatus, PublisherEventCallbacks, SubscriptionEventCallbacks }
 export { TypeMismatchError, BackPressureError, MessageMutatedError, LoanError }
-export { Timer, TimerInfo, GuardCondition, GuardHandle, CallbackGroup, CallbackGroupType, Future }
+export { Timer, TimerInfo, GuardCondition, GuardHandle, CallbackGroup, CallbackGroupType, Future, Waitable }
 export { Node, NodeOptions }
 export { QosOverridingOptions, QosCallbackResult, InvalidQosOverridesError }
 export { Parameter, ParameterType, ParameterDescriptor, SetParametersResult, ParameterCallbackHandle, ParameterStore }
@@ -111,7 +111,7 @@ export { parse_yaml, dump_yaml, YamlError }
 export { ParameterService, TypeDescriptionService, LoggerService, ParameterEventHandler, ParameterEventCallbackHandle }
 export { AsyncParametersClient, SyncParametersClient, get_parameter_from_event, get_parameters_from_event }
 export { SingleThreadedExecutor, StaticSingleThreadedExecutor, EventsExecutor, MultiThreadedExecutor }
-export { WaitSet, WaitResult, spin, spin_once, spin_until_future_complete, run }
+export { WaitSet, WaitResult, static_wait_set, spin, spin_once, spin_until_future_complete, run }
 export { topic_info, describe_topic, TopicLink, Loan, HostGraph, RegistryError }
 export { NetConfig, net_config_from_env }
 export { TopicStatisticsOptions, TopicStatisticsState, SubscriptionStatistics }

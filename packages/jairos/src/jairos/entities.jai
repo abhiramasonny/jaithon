@@ -224,6 +224,29 @@ pub fn spin_node_until(node: any, future: any, timeout_sec: any) -> bool {
 
 #: The result of an asynchronous operation, completed from a callback. `spin_until_future_complete`
 #: spins until it is done.
+#: A custom entity an executor or wait set can wait on (rclcpp's `Waitable`): subclass it, override
+#: `is_ready` and `execute`, and add it with `node.add_waitable(w)` or `WaitSet.add_waitable(w)`.
+#: Call `notify()` from code that makes it ready so a sleeping executor looks again.
+pub class Waitable {
+    var rt: any
+
+    pub fn init(self) { self.rt = null }
+
+    #: Whether `execute` has work to do now.
+    pub fn is_ready(self) -> bool { return false }
+
+    #: Do the work (runs as a callback of the node it was added to).
+    pub fn execute(self) -> void {}
+
+    #: Wake the executor or wait set of the isolate this waitable was added in.
+    pub fn notify(self) -> void {
+        if self.rt != null { self.rt.inbox.try_send([1, 0]) }
+    }
+
+    #: Bind to runtime `rt` (done by `add_waitable`).
+    pub fn attach(self, rt: any) -> void { self.rt = rt }
+}
+
 pub class Future {
     var finished: bool
     var value: any

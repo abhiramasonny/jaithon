@@ -502,6 +502,21 @@ pub class Node {
     #: Keep `entity` (anything with `destroy()`) alive with the node and destroy it with the node.
     pub fn own(self, entity: any) -> void { self.owned.push(entity) }
 
+    #: Add a custom `Waitable` to `group` (default: the node's default group); executors run it
+    #: after timers, subscriptions, guard conditions and QoS events.
+    pub fn add_waitable(self, w: any, group: CallbackGroup? = null) -> void {
+        w.attach(self.rt)
+        let g = group ?? self.default_group
+        g.add(w)
+        self.rt.structure += 1
+    }
+
+    #: Remove a waitable added with `add_waitable`.
+    pub fn remove_waitable(self, w: any) -> void {
+        for g in self.groups { g.remove(w) }
+        self.rt.structure += 1
+    }
+
     #: Remove a publisher.
     pub fn destroy_publisher(self, p: any) -> void {
         p.destroy()

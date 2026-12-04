@@ -182,6 +182,8 @@ pub class Service {
     pub var introspection: any
     pub var handled: int
     pub var closed: bool
+    #: Added to a `WaitSet`: requests wait in the queue for `take_request()`.
+    pub var waited: bool
 
     pub fn init(self, node: any, srv_type: any, name: str, callback: any, qos: QoS, group: any, with_header: bool = false, deferred: bool = false) {
         _wire_types(node, name, srv_type.Event.TYPE_NAME, "service")
@@ -196,6 +198,7 @@ pub class Service {
         self.introspection = null
         self.handled = 0
         self.closed = false
+        self.waited = false
         if endpoints_on(node.rt.domain.snapshot(), request_topic(name), "sub").filter(|e| e.get("remote") != true).len() > 0 {
             node.get_logger().warn(f"service {name} already has a server; as in ROS every server answers each request and the client keeps the first reply")
         }
@@ -205,7 +208,7 @@ pub class Service {
         self.request_sub.framed = read_request
         self.request_sub.intercept = fn(entry: list[any]) -> bool {
             let raw = entry[2]
-            if entry[6] != 1 or not (raw is bytes) or raw.len() < 34 or raw[0] != 0xEE { return false }
+            if self.waited or entry[6] != 1 or not (raw is bytes) or raw.len() < 34 or raw[0] != 0xEE { return false }
             enter_callback()
             try {
                 self.on_request(read_request(raw))
@@ -219,25 +222,40 @@ pub class Service {
         node.rt.structure += 1
     }
 
+    fn unpack(self, ev: any) -> any {
+        let now = self.node.rt.domain.time.system_ns()
+        if ev is _Direct {
+            let header = RequestHeader(ev.client.gid, ev.seq, ev.sent_ns, now)
+            header.reply_to = ev.client
+            return (header, ev.request)
+        }
+        if ev is ServiceFrame { return (RequestHeader(ev.gid, ev.seq, ev.stamp, now), ev.body) }
+        if ev.request.len() == 0 { return null }
+        let info = ev.info
+        let src = info.stamp.sec * 1_000_000_000 + info.stamp.nanosec
+        return (RequestHeader(info.client_gid, info.sequence_number, src, now), ev.request[0])
+    }
+
+    #: Take the oldest queued request as `(header, request)`, or null (wait-set use: answer with
+    #: `send_response(header, response)`).
+    pub fn take_request(self) -> any {
+        loop {
+            let ev = self.request_sub.take()
+            if ev == null { return null }
+            let got = self.unpack(ev)
+            if got != null {
+                self.handled += 1
+                return got
+            }
+        }
+    }
+
     #: Handle one request event (the request subscription's callback).
     pub fn on_request(self, ev: any) -> void {
         if self.closed { return }
-        var req: any = null
-        var header: any = null
-        if ev is _Direct {
-            req = ev.request
-            header = RequestHeader(ev.client.gid, ev.seq, ev.sent_ns, self.node.rt.domain.time.system_ns())
-            header.reply_to = ev.client
-        } elif ev is ServiceFrame {
-            req = ev.body
-            header = RequestHeader(ev.gid, ev.seq, ev.stamp, self.node.rt.domain.time.system_ns())
-        } else {
-            if ev.request.len() == 0 { return }
-            let info = ev.info
-            req = ev.request[0]
-            let src = info.stamp.sec * 1_000_000_000 + info.stamp.nanosec
-            header = RequestHeader(info.client_gid, info.sequence_number, src, self.node.rt.domain.time.system_ns())
-        }
+        let got = self.unpack(ev)
+        if got == null { return }
+        let (header, req) = got
         self.handled += 1
         if self.introspection != null { self.introspection.emit(ServiceEventInfo.REQUEST_RECEIVED, header.writer_guid, header.sequence_number, req, null) }
         if self.deferred {
@@ -337,6 +355,8 @@ pub class Client {
     pub var in_flight: dict[int, bool]
     pub var seq: int
     pub var closed: bool
+    #: Added to a `WaitSet`: responses wait in the queue for `take_response()`.
+    pub var waited: bool
 
     pub fn init(self, node: any, srv_type: any, name: str, qos: QoS, group: any) {
         _wire_types(node, name, srv_type.Event.TYPE_NAME, "client")
@@ -351,12 +371,13 @@ pub class Client {
         self.in_flight = {}
         self.seq = 0
         self.closed = false
+        self.waited = false
         self.reply_sub = Subscription[any](node, srv_type.Event, reply_topic(name), self.on_reply, qos, SubscriptionEventCallbacks(), group: group)
         let read_reply = _frame_reader(srv_type.Response)
         self.reply_sub.framed = read_reply
         self.reply_sub.intercept = fn(entry: list[any]) -> bool {
             let raw = entry[2]
-            if entry[6] != 1 or not (raw is bytes) or raw.len() < 34 or raw[0] != 0xEE { return false }
+            if self.waited or entry[6] != 1 or not (raw is bytes) or raw.len() < 34 or raw[0] != 0xEE { return false }
             if raw.slice(18, 34) != self.gid { return true }
             let frame = read_reply(raw)
             self.complete(frame.seq, frame.body)
@@ -411,7 +432,7 @@ pub class Client {
 
     fn send(self, seq: int, sent_ns: int, request: any) -> void {
         self.in_flight[seq] = true
-        let sub = self.request_pub.sole_local()
+        let sub = if self.waited { null } else { self.request_pub.sole_local() }
         if sub != null {
             let server = _servers.get(sub.id)
             if server != null and id(server.request_sub) == id(sub) and not server.closed {
@@ -420,6 +441,25 @@ pub class Client {
             }
         }
         self.request_pub.publish(ServiceFrame(FRAME_REQUEST, self.gid, seq, sent_ns, request))
+    }
+
+    #: Take the oldest queued response of this client as `(header, response)` (the header carries the
+    #: sequence number `call_async` used), or null. Wait-set use; the futures stay as they are.
+    pub fn take_response(self) -> any {
+        loop {
+            let ev = self.reply_sub.take()
+            if ev == null { return null }
+            if ev is ServiceFrame {
+                if ev.gid == self.gid {
+                    self.in_flight.remove(ev.seq)
+                    return (RequestHeader(ev.gid, ev.seq, ev.stamp), ev.body)
+                }
+            } elif ev.info.client_gid == self.gid {
+                let seq = ev.info.sequence_number
+                self.in_flight.remove(seq)
+                return (RequestHeader(self.gid, seq), if ev.response.len() > 0 { ev.response[0] } else { null })
+            }
+        }
     }
 
     #: Handle one reply event (the reply subscription's callback).
